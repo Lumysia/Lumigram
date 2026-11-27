@@ -18,6 +18,7 @@ swift_library(
     ],
     deps = [
         "//submodules/TelegramCore/SyncCore:LeanSyncCoreC",
+        "//Lumigram/LumigramBase:LumigramBase",
         "//submodules/TelegramApi:TelegramApi",
         "//submodules/MtProtoKit:MtProtoKit",
         "//submodules/MediaPreuploadRegistry:MediaPreuploadRegistry",
