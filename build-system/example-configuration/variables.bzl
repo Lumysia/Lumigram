@@ -14,3 +14,4 @@ telegram_enable_icloud = True
 telegram_enable_watch = True
 telegram_has_widget_runtime_extension = False
 telegram_app_name = "Telegram"
+telegram_associated_domains = []
