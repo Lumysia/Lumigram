@@ -12,6 +12,7 @@ swift_library(
     ],
     deps = [
         "//submodules/AccountContext:AccountContext",
+        "//Lumigram/LumigramCore:LumigramCore",
         "//submodules/Display:Display",
         "//submodules/ComponentFlow:ComponentFlow",
         "//submodules/Components/ViewControllerComponent:ViewControllerComponent",

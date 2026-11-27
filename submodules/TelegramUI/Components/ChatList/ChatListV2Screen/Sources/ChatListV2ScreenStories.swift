@@ -21,6 +21,7 @@ import PremiumUI
 import PeerInfoStoryGridScreen
 import TelegramUIPreferences
 import TelegramStringFormatting
+import LumigramCore
 
 // Stories (reference 6.2), copied from `ChatListControllerImpl`: the strip's actions (CLC:3053-3396), the camera
 // (`openStoryCamera` CLC:2845-2997, `displayContinueLiveStream`, `storyCameraTransitionOut`), opening stories
@@ -30,7 +31,7 @@ extension ChatListV2Screen {
     /// preloaded, the archive row's ring from the hidden ones (root), upload progress and pending stories. The root
     /// is ready with the first subscriptions.
     func setupStories() {
-        guard case .chatList = self.location, !self.previewing else {
+        guard case .chatList = self.location, !self.previewing, !LumigramSettings.shared[.hideStories] else { // MARK: Lumigram
             self.storiesReady.set(true)
             return
         }
