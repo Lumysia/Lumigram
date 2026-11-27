@@ -20,7 +20,8 @@ class BuildConfiguration:
         app_specific_url_scheme,
         premium_iap_product_id,
         enable_siri,
-        enable_icloud
+        enable_icloud,
+        app_name
     ):
         self.bundle_id = bundle_id
         self.api_id = api_id
@@ -33,6 +34,7 @@ class BuildConfiguration:
         self.premium_iap_product_id = premium_iap_product_id
         self.enable_siri = enable_siri
         self.enable_icloud = enable_icloud
+        self.app_name = app_name
 
     def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, aps_environment, path, has_widget_runtime_profile=False):
         string = ''
@@ -53,6 +55,7 @@ class BuildConfiguration:
         string += 'telegram_enable_watch = True\n'
         # The message widget runtime extension is embedded only when its profile was found (Telegram/BUILD).
         string += 'telegram_has_widget_runtime_extension = {}\n'.format('True' if has_widget_runtime_profile else 'False')
+        string += 'telegram_app_name = "{}"\n'.format(self.app_name)
 
         if os.path.exists(path):
             os.remove(path)
@@ -93,7 +96,8 @@ def build_configuration_from_json(path):
             app_specific_url_scheme=configuration_dict['app_specific_url_scheme'],
             premium_iap_product_id=configuration_dict['premium_iap_product_id'],
             enable_siri=configuration_dict['enable_siri'],
-            enable_icloud=configuration_dict['enable_icloud']
+            enable_icloud=configuration_dict['enable_icloud'],
+            app_name=configuration_dict.get('app_name', 'Telegram')
         )
 
 
