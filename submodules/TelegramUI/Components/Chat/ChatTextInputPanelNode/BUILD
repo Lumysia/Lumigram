@@ -20,6 +20,7 @@ swift_library(
     ],
     deps = [
         "//submodules/TelegramUI/Components/AgentConnectScreen",
+        "//Lumigram/LumigramCore:LumigramCore",
         "//submodules/Display",
         "//submodules/AsyncDisplayKit",
         "//submodules/SSignalKit/SwiftSignalKit",
