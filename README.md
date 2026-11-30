@@ -119,3 +119,8 @@ If the generated project fails with "Telegram_xcodeproj: no such package" after 
 Telegram for iOS is licensed under the GNU General Public License v2.0 or later, and so is Lumigram. See
 [LICENSE](LICENSE). Credit for nearly all of this code goes to the Telegram developers; bundled
 third-party libraries keep their own licenses.
+
+The link cleaning rules (`Lumigram/LumigramUI/Sources/LumigramLinkRules.swift`) come from
+[ClearURLs](https://github.com/ClearURLs/Rules), licensed under the GNU LGPL v3; its license text is in
+`Lumigram/LumigramUI/LICENSE-ClearURLs`. The LGPL v3 allows combining them with GPL v3 code, so a Lumigram build, which
+contains both, is distributed under the GPL v3 option of "v2 or later".
