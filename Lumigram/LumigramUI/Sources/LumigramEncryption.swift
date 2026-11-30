@@ -1160,6 +1160,12 @@ public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, p
             result.append(message)
             continue
         }
+        if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
+            // Groups go through LumigramEncryptedSend like the message field: the member list is read again, posting
+            // as someone else is refused, and a change in who can read is told. TelegramCore's guard hands it over.
+            result.append(message)
+            continue
+        }
         switch LumigramEncryptionEngine.outgoing(text, account: account.peerId.toInt64(), chat: peerId.toInt64(), strings: strings) {
         case .plain:
             result.append(message)

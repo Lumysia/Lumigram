@@ -216,6 +216,7 @@ extension LumigramStrings {
     var keepPreviousKey: String { self.text("Keep Previous Key", zh: "保留之前的密钥") }
     var verify: String { self.text("Verify", zh: "验证") }
     var keySwitchedBubble: String { self.text("⚠️ Their key changed", zh: "⚠️ 对方的密钥变了") }
+    var canReadHeader: String { self.text("Can Read", zh: "能读") }
     var cantReadHeader: String { self.text("Can't Read", zh: "读不到") }
     func cantReadToast(_ names: String) -> String { self.text("\(names) can't read this.", zh: "\(names) 读不到这条。") }
     func sharedKeyToast(_ names: String) -> String { self.text("\(names) shared a key.", zh: "\(names) 共享了密钥。") }

@@ -50,6 +50,10 @@ public struct LumigramPeerKey: Codable, Equatable {
     public var lost = false
     /// A group, encrypted to every member's key (members' keys live in their own entries).
     public var isGroup = false
+    /// A group's readers at its last encrypted send, and the members left out then: the next send says who changed,
+    /// also after the app was closed in between.
+    public var readers: [Int64]?
+    public var leftOut: [Int64]?
 
     public init() {
     }
@@ -168,6 +172,18 @@ public enum LumigramEncryptionRules {
             return .unavailable
         }
         return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .on : .missingKeys
+    }
+
+    /// Who started reading a group, or can't any more, since its last encrypted send, remembered in the group's
+    /// entry. On the first send the readers are told (who can't read is on the group's Encryption screen).
+    public static func readerChanges(_ group: inout LumigramPeerKey, reading: Set<Int64>, leftOut: Set<Int64>) -> (sharedKey: [Int64], cantRead: [Int64]) {
+        let previousReaders = group.readers.map(Set.init)
+        let previousLeftOut = Set(group.leftOut ?? [])
+        group.readers = reading.sorted()
+        group.leftOut = leftOut.sorted()
+        let sharedKey = reading.subtracting(previousReaders ?? [])
+        let cantRead = previousReaders == nil ? [] : leftOut.subtracting(previousLeftOut)
+        return (sharedKey.sorted(), cantRead.sorted())
     }
 
     /// The user agreed to encrypt this group; our key goes out to it.
