@@ -146,7 +146,13 @@ encrypted in an encrypted chat and shown as short notes. Nothing is marked verif
 Text is never split: `ops::encrypt` returns one armored message or `tooLarge`, and then the text goes through the
 file path below as kind `text`, shown as a text bubble (up to 64 KB, else as a file). The input panel hands such a
 text, and anything for a group, to TelegramCore as one plain piece, which the guard holds back and passes to
-`LumigramEncryptedSend` (fail closed: with no one registered it is refused).
+`LumigramEncryptedSend` (fail closed: with no one registered it is refused). What `LumigramEncryptedSend` sends in
+its place is recorded with `LumigramEncryptedChats.decide(.pass)` first, so the guard lets exactly those messages
+through once and never hands them back; a refusal ends in an alert, never in another enqueue. The one-off choices
+work the same way: Send Without Encryption decides the message field's pieces while the menu's send runs, and a
+Send Encrypted text that becomes a file is decided `.encryptOnce`; media prepared later takes the choice at the
+guard. A notification reply to an encrypted group is prepared by `LumigramEncryptedSend.notificationReply`, and
+the app delegate waits for it before telling iOS the reply is done.
 
 Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, so other clients show a file GnuPG
 opens. The literal data is the original file; its name, kind and size ride in signed notations

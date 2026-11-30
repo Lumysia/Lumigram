@@ -12,6 +12,7 @@ import Display
 import ChatPresentationInterfaceState
 import ChatControllerInteraction
 import ChatTextInputPanelNode
+import LumigramUI
 
 extension ChatControllerImpl {
     /// Whether the reply shortcuts may make `message` the reply: not an EphemeralLocal message whose bot is unknown,
@@ -335,7 +336,7 @@ extension ChatControllerImpl {
             canEdit = true
         }
                 
-        if canEdit, let message = self.chatDisplayNode.historyNode.firstMessageForEditInCurrentHistoryView() {
+        if canEdit, let message = self.chatDisplayNode.historyNode.firstMessageForEditInCurrentHistoryView(), lumigramAllowsEditing(message.text, account: self.context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), id: message.id.id) { // MARK: Lumigram
             inputShortcuts.append(KeyShortcut(input: UIKeyCommand.inputUpArrow, action: { [weak self] in
                 if let strongSelf = self {
                     strongSelf.interfaceInteraction?.setupEditMessage(message.id, { _ in })
