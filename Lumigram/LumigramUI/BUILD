@@ -16,6 +16,7 @@ swift_library(
         "//submodules/ItemListUI:ItemListUI",
         "//submodules/AccountContext:AccountContext",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
+        "//submodules/TextFormat:TextFormat",
         "//Lumigram/LumigramCore:LumigramCore",
         "//Lumigram/LumigramBase:LumigramBase",
     ],

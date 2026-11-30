@@ -13,7 +13,9 @@ servers of our own, no accounts, no purchases.
   notifications, privacy (link previews, asking before calls) and faster uploads and downloads.
 - Passkeys work with Lumigram's own domain.
 - Chats are blurred in the app switcher even without a passcode, and aren't handed to Siri suggestions, the share
-  sheet or Spotlight, and photos sent as files lose their location, camera and time details (settings, on by default).
+  sheet or Spotlight, JPEG and HEIC photos sent as files lose their location and camera details, and links you send
+  or open lose tracking parameters (settings, on by default). The link rules are
+  [ClearURLs](https://github.com/ClearURLs/Rules)' (LGPL-3.0), refreshed weekly by `.github/workflows/lumigram-rules.yml`.
 - No usage telemetry: the app doesn't send Telegram its app-usage events, network statistics, diagnostic logs, reading
   times or music listening reports.
 
