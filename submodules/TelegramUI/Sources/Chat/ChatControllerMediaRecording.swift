@@ -119,6 +119,7 @@ import AudioWaveform
 import PeerNameColorScreen
 import ChatEmptyNode
 import ChatMediaInputStickerGridItem
+import LumigramUI
 
 extension ChatControllerImpl {
     func requestAudioRecorder(beginWithTone: Bool, existingDraft: ChatInterfaceMediaDraftState.Audio? = nil) {
@@ -165,6 +166,7 @@ extension ChatControllerImpl {
                 var viewOnceAvailable = false
                 if let peerId = self.chatLocation.peerId {
                     allowLiveUpload = peerId.namespace != Namespaces.Peer.SecretChat
+                    allowLiveUpload = allowLiveUpload && lumigramAllowsLinkPreviews(context: self.context, peerId: peerId) // MARK: Lumigram: no upload before encrypting
                     viewOnceAvailable = !isScheduledMessages && peerId.namespace == Namespaces.Peer.CloudUser && peerId != self.context.account.peerId && !isBot && self.presentationInterfaceState.sendPaidMessageStars == nil
                 } else if case .customChatContents = self.chatLocation {
                     allowLiveUpload = true

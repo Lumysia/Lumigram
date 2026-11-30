@@ -1139,6 +1139,16 @@ public func lumigramAllowsLinkPreviews(context: AccountContext, peerId: EnginePe
     return LumigramEncryptionEngine.state(account: context.account.peerId.toInt64(), chat: peerId.toInt64()) == .off
 }
 
+/// Whether the message field sends as "Send Without Formatting": in a chat that encrypts, or for a Send Encrypted
+/// choice, where a formatted message would leave as it is.
+public func lumigramSendsWithoutFormatting(context: AccountContext, peerId: EnginePeer.Id?) -> Bool {
+    guard let peerId else {
+        return false
+    }
+    let account = context.account.peerId.toInt64()
+    return LumigramEncryptionEngine.state(account: account, chat: peerId.toInt64()) != .off || LumigramEncryptedChats.hasEncryptOnce(account: account, peerId: peerId.toInt64())
+}
+
 /// Encrypted messages can't be edited: the editor would hold the OpenPGP text.
 public func lumigramAllowsEditing(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
     return !lumigramIsDecrypted(text, account: account, chat: chat, id: id)

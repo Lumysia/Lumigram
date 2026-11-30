@@ -32,4 +32,18 @@ final class AuditTests: XCTestCase {
         XCTAssertTrue(lumigramIsDecrypted("hello", account: 1, chat: 2, id: 3))
         XCTAssertFalse(lumigramIsDecrypted("hello", account: 1, chat: 2, id: 4))
     }
+
+    /// H2: a formatted message, an inline result or a send-as message is never let through as "already encrypted".
+    func testGuardHoldsBackContentItCannotSee() {
+        LumigramEncryptedChats.set([5], account: self.account)
+        var held: [Any] = []
+        LumigramEncryptedChats.encrypt = { _, _, messages, _ in held = messages }
+        defer { LumigramEncryptedChats.encrypt = nil }
+        let rich = LumigramEncryptedChats.Outgoing(text: "", hasMedia: false, fileName: nil, mimeType: nil, hasOtherContent: true)
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([rich], account: self.account, peerId: 5, messages: ["rich"]))
+        XCTAssertEqual(held.count, 1)
+        let empty = LumigramEncryptedChats.Outgoing(text: "", hasMedia: false, fileName: nil, mimeType: nil)
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([empty], account: self.account, peerId: 5))
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([rich], account: self.account, peerId: 6), "chats that don't encrypt are untouched")
+    }
 }

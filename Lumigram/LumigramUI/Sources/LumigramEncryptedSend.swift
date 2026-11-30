@@ -99,6 +99,11 @@ enum LumigramEncryptedSend {
         guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _) = message else {
             return .single([message])
         }
+        // A formatted message, an inline bot's result (posted by the server) or a message as someone else can't be
+        // encrypted here: refused, never sent as it is.
+        if attributes.contains(where: { $0 is RichTextMessageAttribute || $0 is OutgoingChatContextResultMessageAttribute || $0 is SendAsMessageAttribute }) {
+            return .fail(Refusal(reason: strings.contentRefused))
+        }
         // A quote would go to the server as plain text: the reply keeps only which message it answers.
         let reply = replyToMessageId.map { EngineMessageReplySubject(messageId: $0.messageId, quote: nil, innerSubject: $0.innerSubject) }
         let make = { (text: String, media: AnyMediaReference?) -> EnqueueMessage in
