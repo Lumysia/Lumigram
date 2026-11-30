@@ -43,6 +43,8 @@ private func symbolName(_ mark: String) -> String? {
         return "lock.fill"
     case LumigramEncryption.warningMark:
         return "exclamationmark.triangle.fill"
+    case LumigramEncryption.signedMark:
+        return "signature"
     default:
         return nil
     }
@@ -52,7 +54,7 @@ private func symbolName(_ mark: String) -> String? {
 /// figure space widened to the symbol's width).
 private func dateText(_ text: String, font: UIFont, textColor: UIColor) -> NSAttributedString {
     let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: textColor])
-    for mark in [LumigramEncryption.lockMark, LumigramEncryption.warningMark] {
+    for mark in [LumigramEncryption.lockMark, LumigramEncryption.warningMark, LumigramEncryption.signedMark] {
         let range = (text as NSString).range(of: mark + " ")
         guard range.location != NSNotFound, let name = symbolName(mark) else {
             continue

@@ -22,4 +22,7 @@ public extension LumigramSettings.Keys {
     static let confirmCalls = LumigramSettings.Key<Bool>("confirmCalls", default: true)
     static let speedBoost = LumigramSettings.Key<Int>(LumigramSpeedBoost.settingName, default: LumigramSpeedBoost.off.rawValue)
     static let encryptionKeySync = LumigramSettings.Key<Bool>("encryptionKeySync", default: true)
+    /// Decrypted text in notifications of encrypted chats (the notification service reads it).
+    static let encryptedNotificationText = LumigramSettings.Key<Bool>("encryptedNotificationText", default: true)
+    static let encryptedSearch = LumigramSettings.Key<Bool>("encryptedSearch", default: false)
 }

@@ -19,10 +19,23 @@ public enum LumigramEncryption {
         return LumigramArmor.isKeyMessage(text)
     }
 
+    /// Our own key message format, the only one that brings a chat partner's key.
+    public static func isMarkedKeyMessage(_ text: String) -> Bool {
+        return LumigramArmor.isMarkedKeyMessage(text)
+    }
+
+    public static func isClearsigned(_ text: String) -> Bool {
+        return LumigramArmor.isClearsigned(text)
+    }
+
     /// Marks before a decrypted message's time: its signature is the partner's (or ours), or it isn't. The date node
     /// draws them as symbols (EncryptionMarkGlyph.swift).
     public static let lockMark = "🔒"
     public static let warningMark = "⚠️"
+    /// The name of every encrypted photo, video or file on Telegram's servers: nothing about what it holds.
+    public static let mediaFileName = "encrypted.pgp"
+    /// A cleartext-signed message whose signature is the author's.
+    public static let signedMark = "✍️"
 
     public struct Shown {
         public let text: String
@@ -78,11 +91,15 @@ public enum LumigramEncryption {
     public static var chatState: ((_ account: Int64, _ chat: Int64) -> ChatState)?
     /// Set by LumigramUI: copies selected decrypted text to this device only, for a short time.
     public static var copyLocally: ((String) -> Void)?
+    /// Set by LumigramUI: asks before sending the next message to a chat unencrypted, then calls `send`.
+    public static var confirmUnencryptedSend: ((_ account: Int64, _ chat: Int64, _ send: @escaping () -> Void) -> Void)?
+    /// Set by LumigramUI: the mark of a message whose media was decrypted (its text is then a plain caption).
+    public static var decryptedMediaMark: ((Message) -> String?)?
 }
 
-/// The text a message bubble shows in place of an encrypted message or key message.
+/// The text a message bubble shows in place of an encrypted, signed or key message.
 public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? {
-    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) else {
+    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) || LumigramEncryption.isClearsigned(message.text) else {
         return nil
     }
     return LumigramEncryption.show?(message)?.text
@@ -90,8 +107,8 @@ public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? 
 
 /// The mark and a space for the time of a decrypted message, nil otherwise.
 public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> String? {
-    guard LumigramEncryption.isMessage(message.text) else {
-        return nil
+    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isClearsigned(message.text) else {
+        return LumigramEncryption.decryptedMediaMark?(message).map { $0 + " " }
     }
     return LumigramEncryption.show?(message)?.mark.map { $0 + " " }
 }
@@ -119,7 +136,7 @@ public func lumigramComposerPlaceholder(_ placeholder: String, account: Int64?, 
 /// The chat list's preview of an encrypted message or key message.
 public func lumigramChatListPreview(_ text: String, languageCode: String) -> String {
     let strings = LumigramEncryptionStrings(languageCode: languageCode)
-    if LumigramEncryption.isMessage(text) {
+    if LumigramEncryption.isMessage(text) || text == LumigramEncryption.mediaFileName {
         return "🔒 " + strings.encryptedMessage
     } else if LumigramEncryption.isKeyMessage(text) {
         return "🔑 " + strings.encryptionKey
@@ -148,6 +165,7 @@ public struct LumigramEncryptionStrings {
 
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+    public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encrypting" }
     public var encryptionPaused: String { self.isChinese ? "加密已暂停：对方的密钥变了" : "Encryption paused: their key changed" }
     public var membersWithoutKeys: String { self.isChinese ? "无法加密：有成员还没有密钥" : "Can't encrypt: someone has no key" }
     public var encryptionUnavailable: String { self.isChinese ? "无法加密：请查看你的密钥" : "Can't encrypt: check your key" }
