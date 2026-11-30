@@ -22,6 +22,28 @@ These live under Privacy in Settings > Lumigram. They are all on by default exce
 
 One thing has no switch, because it is always off: Lumigram doesn't send Telegram app-usage events, network statistics, diagnostic logs, how long you read channel posts, or what music you listen to. The official app does send these.
 
+## Encrypted messages
+
+Lumigram can encrypt one-to-one chats with OpenPGP, so Telegram's servers carry messages they can't read. It is off until you turn on Encrypt One-to-One Chats under Encrypted Messages in Settings > Lumigram.
+
+- Turning it on creates a key for that Telegram account, the Ed25519 kind GnuPG makes. To use a key you already have, open Your Key and import it from a file or the clipboard. Lumigram asks for its passphrase once.
+- To start in a chat, open the person's profile, tap Encryption, then Turn On. That sends your public key to the chat as an ordinary message. If they use Lumigram with encrypted messages on, their app adds your key and sends theirs with their first encrypted message. Someone on another app can import your key into any OpenPGP app and send theirs back.
+- Once both keys are known you type as usual. The message field says Encrypted message, and messages you receive open in the chat with 🔒 by the time. ⚠️ means a message decrypted but isn't signed with their key.
+- The first key someone sends is trusted. If a different key arrives later, Lumigram doesn't switch to it. It stops encrypting in that chat until you look at the new key. To be sure a key is really theirs, compare the 60-digit code on the Encryption screen with the one on their phone, in person or on a call.
+- Your key stays in the Keychain. Sync with iCloud Keychain (on) brings it to your other Apple devices on the same Apple ID. Export Private Key asks for Face ID or your passcode and a new passphrase, and saves a file GnuPG can import.
+
+In an encrypted chat Lumigram also keeps your draft on the phone instead of Telegram's cloud, fetches no link previews while you type, encrypts replies typed into a notification, and turns off quoting part of a message, since each of these would send the text to Telegram.
+
+What it can't do:
+
+- Only text is encrypted. Photos, videos, files, voice messages and captions go out as usual. Formatting and custom emoji are dropped, and a long message is sent in several parts.
+- Telegram still sees who you talk to, when, and how much.
+- Telegram's search can't find encrypted messages, and notifications say "🔒 Encrypted message".
+- Telegram Desktop, the web and other apps show the encrypted text as a block of letters.
+- Encrypted messages can't be edited, and a forwarded one stays readable only by the two of you.
+- There is no forward secrecy. Anyone who gets your key later can read the old messages, and if you lose your key, they can't be read again. Export it or keep iCloud sync on.
+- Groups and channels aren't encrypted, and it doesn't protect anything from someone holding your unlocked phone.
+
 ## Chats
 
 | Option | Default |
@@ -70,7 +92,7 @@ Lumigram follows Telegram's rules for apps that use its API, so some popular fea
 - It doesn't remove sponsored messages.
 - It doesn't unlock Premium features.
 
-Features that would need deep changes inside Telegram's code are also left out, because they make it harder to follow Telegram's releases. It doesn't try to match other clients feature for feature.
+Most features that would need deep changes inside Telegram's code are also left out, because they make it harder to follow Telegram's releases. It doesn't try to match other clients feature for feature.
 
 ## Getting it
 
