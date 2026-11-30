@@ -551,7 +551,17 @@ private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer
     let entry = store.peer(group)
     var sections = [encryptionSwitch(context: context, peerId: peerId, strings: strings, handle: handle)]
     if entry.enabled {
+        // Who can read it, not only who can't: the server supplies the member list, so a reader it added shows here.
         let leftOut = LumigramEncryptedGroups.membersLeftOut(account: account, group: group)
+        let readers = (LumigramEncryptedGroups.members(account: account, group: group) ?? []).filter { !leftOut.contains($0) }
+        if !readers.isEmpty {
+            sections.append(LumigramListSection(header: strings.canReadHeader, rows: readers.map { member -> LumigramListSection.Row in
+                let memberEntry = store.peer(member)
+                return .disclosure(names[member] ?? "", label: memberEntry.verified ? strings.verified : "", {
+                    handle.push(lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(member)))
+                })
+            }, footer: nil))
+        }
         if !leftOut.isEmpty {
             sections.append(LumigramListSection(header: strings.cantReadHeader, rows: leftOut.map { member -> LumigramListSection.Row in
                 let memberEntry = store.peer(member)
