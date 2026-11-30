@@ -118,7 +118,7 @@ public func lumigramDateLayout<Layout, Node>(_ text: String, font: UIFont, textC
         // The symbol's own baseline (above its bottom) on the time's baseline, both rounded to whole pixels.
         let baseline = rect.minY + glyph.ascent
         let size = image.size
-        let belowBaseline = glyph.image.hasBaseline ? glyph.image.baselineOffsetFromBottom : 0.0
+        let belowBaseline = glyph.image.baselineOffsetFromBottom ?? 0.0
         let scale = image.scale
         let origin = CGPoint(x: ((rect.midX - size.width / 2.0) * scale).rounded() / scale, y: ((baseline - size.height + belowBaseline) * scale).rounded() / scale)
         CATransaction.begin()
