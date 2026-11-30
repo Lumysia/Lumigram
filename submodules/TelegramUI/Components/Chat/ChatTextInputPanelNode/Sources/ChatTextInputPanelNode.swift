@@ -2323,6 +2323,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                         }
                     }
                 }
+                placeholder = lumigramComposerPlaceholder(placeholder, account: self.context?.account.peerId.toInt64(), chat: interfaceState.chatLocation.peerId?.toInt64(), languageCode: interfaceState.strings.baseLanguageCode) // MARK: Lumigram
                 if case let .customChatContents(customChatContents) = interfaceState.subject {
                     switch customChatContents.kind {
                     case .hashTagSearch:
