@@ -16,6 +16,7 @@ swift_library(
         "//submodules/AccountContext:AccountContext",
         "//submodules/TelegramPresentationData:TelegramPresentationData",
         "//submodules/AvatarNode:AvatarNode",
+        "//Lumigram/LumigramCore:LumigramCore",
     ],
     visibility = [
         "//visibility:public",
