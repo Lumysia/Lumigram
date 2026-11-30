@@ -214,7 +214,7 @@ enum LumigramEncryptionEngine {
             switch self.outcome(message) {
             case let .decrypted(text, signer):
                 let trusted = signer == .partner || signer == .partnerUnaddressed || signer == .own
-                return LumigramEncryption.Shown(text: text, mark: trusted ? "🔒" : "⚠️")
+                return LumigramEncryption.Shown(text: text, mark: trusted ? LumigramEncryption.lockMark : LumigramEncryption.warningMark)
             case .failed:
                 return nil
             }

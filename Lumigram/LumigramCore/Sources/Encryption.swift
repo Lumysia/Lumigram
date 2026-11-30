@@ -19,9 +19,14 @@ public enum LumigramEncryption {
         return LumigramArmor.isKeyMessage(text)
     }
 
+    /// Marks before a decrypted message's time: its signature is the partner's (or ours), or it isn't. The date node
+    /// draws them as symbols (EncryptionMarkGlyph.swift).
+    public static let lockMark = "🔒"
+    public static let warningMark = "⚠️"
+
     public struct Shown {
         public let text: String
-        /// "🔒" or "⚠️" before the time, nil for key messages.
+        /// `lockMark` or `warningMark` before the time, nil for key messages.
         public let mark: String?
 
         public init(text: String, mark: String?) {
@@ -81,7 +86,7 @@ public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? 
     return LumigramEncryption.show?(message)?.text
 }
 
-/// "🔒 " or "⚠️ " for the time of a decrypted message, nil otherwise.
+/// The mark and a space for the time of a decrypted message, nil otherwise.
 public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> String? {
     guard LumigramEncryption.isMessage(message.text) else {
         return nil
