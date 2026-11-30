@@ -26,22 +26,25 @@ One thing has no switch, because it is always off: Lumigram doesn't send Telegra
 
 Lumigram can encrypt one-to-one chats with OpenPGP, so Telegram's servers carry messages they can't read. It is off until you turn on Encrypt One-to-One Chats under Encrypted Messages in Settings > Lumigram.
 
-- Turning it on creates a key for that Telegram account, the Ed25519 kind GnuPG makes. To use a key you already have, open Your Key and import it from a file or the clipboard. Lumigram asks for its passphrase once.
-- To start in a chat, open the person's profile, tap Encryption, then Turn On. That sends your public key to the chat as an ordinary message. If they use Lumigram with encrypted messages on, their app adds your key and sends theirs with their first encrypted message. Someone on another app can import your key into any OpenPGP app and send theirs back.
-- Once both keys are known you type as usual. The message field says Encrypted message, and messages you receive open in the chat with 🔒 by the time. ⚠️ means a message decrypted but isn't signed with their key.
-- The first key someone sends is trusted. If a different key arrives later, Lumigram doesn't switch to it. It stops encrypting in that chat until you look at the new key. To be sure a key is really theirs, compare the 60-digit code on the Encryption screen with the one on their phone, in person or on a call.
-- Your key stays in the Keychain. Sync with iCloud Keychain (on) brings it to your other Apple devices on the same Apple ID. Export Private Key asks for Face ID or your passcode and a new passphrase, and saves a file GnuPG can import.
+- Turning it on creates a key for that Telegram account, the Ed25519 kind GnuPG makes. To use a key you already have, open Your Key and import it from a file or the clipboard. Lumigram asks for its passphrase once. If iCloud Keychain sync is on and this device has no key yet, Lumigram asks before creating one, since your other device's key may still be on its way.
+- To start in a chat, open the person's profile, tap Encryption, then Turn On. Lumigram shows the name your key carries (only its primary user ID is shared) and, once you agree, sends your public key to the chat as an ordinary message. If they use Lumigram with encrypted messages on, your key shows up for them as an offer: they hold it and choose Turn On Encryption, or use their profile's Encryption screen, and their key comes back to you. Nothing is encrypted and no key is sent until each of you agrees. Someone on another app can import your key into any OpenPGP app and send theirs back.
+- Once both keys are known you type as usual. The message field says Encrypted message, and messages you receive open in the chat with 🔒 by the time. ⚠️ means a message decrypted but isn't signed with their key, or was signed by them for someone else and sent on to you. Encryption Info in the message menu says which.
+- The first key someone sends is trusted. If a different key arrives later, Lumigram doesn't switch to it. It stops encrypting in that chat until you choose Use New Key or Keep Current Key. Key messages count in the order they were sent, not the order you scroll past them. Forget Their Key turns encryption off there, and the keys it knew are never trusted again on their own. To be sure a key is really theirs, compare the 60-digit code on the Encryption screen with the one on their phone, in person or on a call.
+- Your key stays in the Keychain. Sync with iCloud Keychain (on by default) brings it to your other Apple devices on the same Apple ID; turning it off asks first, because it removes the key from your other devices too. Importing or creating a new key keeps the old one for reading older messages. Export Private Key asks for Face ID or your passcode and a new passphrase of at least 12 characters, and saves a file GnuPG can import.
+- If your key expires or goes missing, encrypted chats stop sending and say why; nothing goes out unencrypted. Messages already sent to an expired key still open.
 
-In an encrypted chat Lumigram also keeps your draft on the phone instead of Telegram's cloud, fetches no link previews while you type, encrypts replies typed into a notification, and turns off quoting part of a message, since each of these would send the text to Telegram.
+In an encrypted chat Lumigram also keeps your draft on the phone instead of Telegram's cloud, fetches no link previews while you type, encrypts replies typed into a notification (or tells you in a notification when it couldn't), and turns off quoting, translating and sharing selected text, since each of these would send the text to Telegram. Copying selected text puts it on this device's clipboard only, for two minutes.
 
 What it can't do:
 
-- Only text is encrypted. Photos, videos, files, voice messages and captions go out as usual. Formatting and custom emoji are dropped, and a long message is sent in several parts.
+- Only text typed in the message field is encrypted. Lumigram asks before sending a photo, video, file, voice message, sticker, location or contact unencrypted, and doesn't send captions or text from other places (the share sheet's comment, Siri, the share extension). The share extension and Siri can't ask, so they send nothing to an encrypted chat. Formatting and custom emoji are dropped, and a long message is sent in several parts.
 - Telegram still sees who you talk to, when, and how much.
+- Lumigram's signatures name the recipients, so a message can't be passed on to someone else as if written to them. Someone with access to the chat could still resend an older message of theirs in the same chat, and GnuPG doesn't name recipients, so its messages can't say who they were written for.
 - Telegram's search can't find encrypted messages, and notifications say "🔒 Encrypted message".
 - Telegram Desktop, the web and other apps show the encrypted text as a block of letters.
 - Encrypted messages can't be edited, and a forwarded one stays readable only by the two of you.
 - There is no forward secrecy. Anyone who gets your key later can read the old messages, and if you lose your key, they can't be read again. Export it or keep iCloud sync on.
+- Logging out removes the list of keys you had from other people. Your own key stays in the Keychain so old messages open again when you log back in; remove it in Your Key first if you don't want that.
 - Groups and channels aren't encrypted, and it doesn't protect anything from someone holding your unlocked phone.
 
 ## Chats
