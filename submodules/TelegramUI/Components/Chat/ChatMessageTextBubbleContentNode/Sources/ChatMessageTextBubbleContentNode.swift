@@ -428,7 +428,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
-                if let shown = lumigramShownText(LumigramEncryption.Message(text: rawText, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), author: item.message.author?.id.toInt64(), incoming: incoming, trustedSender: item.message.forwardInfo == nil && !item.message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) && (item.message.author as? TelegramUser)?.botInfo == nil, stableId: item.message.stableId)) { rawText = shown; messageEntities = generateTextEntities(shown, enabledTypes: .all) } // MARK: Lumigram
+                if let shown = lumigramShownText(LumigramEncryption.Message(text: rawText, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), author: item.message.author?.id.toInt64(), incoming: incoming, trustedSender: item.message.forwardInfo == nil && !item.message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) && (item.message.author as? TelegramUser)?.botInfo == nil, stableId: item.message.stableId, id: item.message.id.id)) { rawText = shown; messageEntities = generateTextEntities(shown, enabledTypes: .all) } // MARK: Lumigram
                 
                 if incoming && item.associatedData.isSuspiciousPeer, let entities = messageEntities {
                     messageEntities = entities.filter(\.isShownFromSuspiciousPeer)
@@ -1635,6 +1635,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     guard let strongSelf = self, let item = strongSelf.item else {
                         return
                     }
+                    if case .copy = action, LumigramEncryption.isMessage(item.message.text), let copy = LumigramEncryption.copyLocally { copy(text.string); return } // MARK: Lumigram
                     item.controllerInteraction.performTextSelectionAction(item.message, true, text, nil, action)
                 })
                 textSelectionNode.updateRange = { [weak self] selectionRange in
@@ -1680,10 +1681,10 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     enableQuote = false
                 }
                 
-                if LumigramEncryption.isMessage(item.message.text) { enableQuote = false } // MARK: Lumigram
                 textSelectionNode.enableQuote = enableQuote
                 textSelectionNode.enableTranslate = enableOtherActions
                 textSelectionNode.enableShare = enableOtherActions && enableCopy
+                if LumigramEncryption.isMessage(item.message.text) { textSelectionNode.enableQuote = false; textSelectionNode.enableTranslate = false; textSelectionNode.enableShare = false } // MARK: Lumigram
                 textSelectionNode.menuSkipCoordnateConversion = !enableOtherActions
                 self.textSelectionNode = textSelectionNode
                 self.containerNode.addSubnode(textSelectionNode)
@@ -1784,6 +1785,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     private func getSelectionState(range: NSRange?) -> ChatControllerSubject.MessageOptionsInfo.SelectionState {
+        if let item = self.item, LumigramEncryption.isMessage(item.message.text) { return ChatControllerSubject.MessageOptionsInfo.SelectionState(canQuote: false, quote: nil) } // MARK: Lumigram
         var quote: ChatControllerSubject.MessageOptionsInfo.Quote?
         if let item = self.item, let range, let selection = self.getCurrentTextSelection(customRange: range) {
             quote = ChatControllerSubject.MessageOptionsInfo.Quote(messageId: item.message.id, text: selection.text, offset: selection.offset)
@@ -1848,6 +1850,7 @@ extension ChatMessageTextBubbleContentNode: ChatMessageQuoteSourceContentNode {
     }
 
     public func currentReplyQuote(maxLength: Int) -> EngineMessageReplyQuote? {
+        if let item = self.item, LumigramEncryption.isMessage(item.message.text) { return nil } // MARK: Lumigram
         guard let textSelection = self.getCurrentTextSelection() else {
             return nil
         }
