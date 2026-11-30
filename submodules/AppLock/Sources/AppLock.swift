@@ -14,6 +14,7 @@ import FastBlur
 import AppLockState
 import PassKit
 import PasscodeCore
+import LumigramCore
 
 private func isLocked(passcodeSettings: PresentationPasscodeSettings, state: LockState) -> Bool {
     if state.isManuallyLocked {
@@ -275,6 +276,10 @@ public final class AppLockContextImpl: AppLockContext {
                 }
             }
             
+            // MARK: Lumigram: without a passcode, cover the app switcher snapshot too, and leave presented screens alone.
+            let coversOnlyForPrivacy = !shouldDisplayCoveringView && !isApplicationActive && !strongSelf.biometricAuthenticationState.suppressCoveringView && LumigramSettings.shared[.hideInAppSwitcher]
+            if coversOnlyForPrivacy { shouldDisplayCoveringView = true }
+            
             strongSelf.updateTimestampRenewTimer(shouldRun: isApplicationActive && !isCurrentlyLocked)
             strongSelf.lockStatus.update(isPasscodeLocked: isCurrentlyLocked, isApplicationActive: isApplicationActive, isApplicationInForeground: isApplicationInForeground)
             
@@ -285,7 +290,7 @@ public final class AppLockContextImpl: AppLockContext {
                     strongSelf.coveringView = coveringView
                     window.coveringView = coveringView
                     
-                    if let rootViewController = strongSelf.rootController {
+                    if !coversOnlyForPrivacy, let rootViewController = strongSelf.rootController {
                         if let _ = rootViewController.presentedViewController as? UIActivityViewController {
                         } else if let _ = rootViewController.presentedViewController as? PKPaymentAuthorizationViewController {
                         } else {
