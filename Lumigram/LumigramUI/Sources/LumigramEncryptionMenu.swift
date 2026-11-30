@@ -8,6 +8,7 @@ import TelegramPresentationData
 import AppBundle
 import PresentationDataUtils
 import LumigramCore
+import LumigramPGP
 
 private func menuItem(_ title: String, icon: String, action: @escaping () -> Void) -> ContextMenuItem {
     return .action(ContextMenuActionItem(text: title, icon: { theme in

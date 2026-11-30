@@ -27,7 +27,8 @@ let package = Package(
             "Tests/Shims/Metadata.swift",
         ]),
         target("LumigramCore", dependencies: ["LumigramBase"], path: "LumigramCore", sources: ["Sources"]),
-        target("LumigramEncryptionRules", dependencies: ["LumigramBase", "LumigramCore"], path: "LumigramUI/Sources", sources: [
+        // The parts of LumigramPGP without the Rust core: rules, own keys and the contacts store.
+        target("LumigramEncryptionRules", dependencies: ["LumigramBase", "LumigramCore"], path: "LumigramPGP/Sources/Keys", sources: [
             "LumigramEncryptionRules.swift",
             "LumigramEncryptionContacts.swift",
         ]),
