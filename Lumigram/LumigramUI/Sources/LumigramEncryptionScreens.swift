@@ -294,6 +294,8 @@ private func peerStatus(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition, 
         return entry.verified ? strings.encryptionOnVerified : strings.encryptionOn
     case .paused:
         return strings.encryptionPausedShort
+    case .missingKeys:
+        return strings.encryptionWaiting
     case .unavailable:
         return entry.lost ? strings.encryptionLost : strings.encryptionNoOwnKey
     case .off:
