@@ -706,7 +706,7 @@ private struct NotificationContent: CustomStringConvertible {
 
                 let interaction = INInteraction(intent: donatedIntent, response: nil)
                 interaction.direction = .incoming
-                interaction.donate(completion: nil)
+                if lumigramDonatesToSiri() { interaction.donate(completion: nil) } // MARK: Lumigram: Keep Chats Out of Siri
 
                 // The system draws the notification from the intent it is updated from, not the
                 // donated one, so only the drawn copy names the recipient account. The title is
