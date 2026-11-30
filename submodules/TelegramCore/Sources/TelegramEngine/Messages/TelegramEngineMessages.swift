@@ -1992,6 +1992,7 @@ public extension TelegramEngine {
         }
         
         public func reportPeerReadMetrics(peerId: EnginePeer.Id, metrics: [TelegramMessageReadMetric]) -> Signal<Never, NoError> {
+            guard AppLogEventCollection.allowsLegacyEvents else { return .complete() } // MARK: Lumigram
             return self.account.postbox.transaction { transaction -> Api.InputPeer? in
                 return transaction.getPeer(peerId).flatMap(apiInputPeer)
             }
@@ -2020,6 +2021,7 @@ public extension TelegramEngine {
         }
         
         public func reportMusicListened(file: FileMediaReference, duration: Int) -> Signal<Never, NoError> {
+            guard AppLogEventCollection.allowsLegacyEvents else { return .complete() } // MARK: Lumigram
             guard let resource = file.media.resource as? CloudDocumentMediaResource, let reference = file.resourceReference(file.media.resource) as? TelegramCloudMediaResourceWithFileReference else {
                 return .complete()
             }

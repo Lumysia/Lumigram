@@ -37,11 +37,7 @@ enum AppLogEventCollection {
     private static var contexts: [ObjectIdentifier: Entry] = [:]
 
     static var allowsLegacyEvents: Bool {
-        #if os(macOS)
-        return false
-        #else
-        return true
-        #endif
+        return false // MARK: Lumigram: no usage events, statistics or logs sent to Telegram
     }
 
     @discardableResult
