@@ -12,11 +12,14 @@ servers of our own, no accounts, no purchases.
   the AI button or a channel's bottom bar, and more), stories, profiles (IDs, mutual contacts), quieter
   notifications, privacy (link previews, asking before calls) and faster uploads and downloads.
 - Passkeys work with Lumigram's own domain.
-- Chats are blurred in the app switcher even without a passcode, and aren't handed to Siri suggestions, the share
-  sheet or Spotlight, JPEG and HEIC photos sent as files lose their location and camera details, and links you send
-  or open lose tracking parameters (settings, on by default). A privacy checkup page lists who can see what on the
-  account next to the suggested audience. The link rules are
-  [ClearURLs](https://github.com/ClearURLs/Rules)' (LGPL-3.0), refreshed weekly by `.github/workflows/lumigram-rules.yml`.
+- Privacy settings, each on by default:
+  - Chats are blurred in the app switcher, with or without a passcode.
+  - Chats and contacts aren't offered to Siri suggestions, the share sheet or Spotlight.
+  - JPEG and HEIC photos sent as files lose their location and camera details.
+  - Tracking parameters (utm_source, fbclid, YouTube's si and the like) are removed from links you send or open. The
+    rules are [ClearURLs](https://github.com/ClearURLs/Rules)' (LGPL-3.0), refreshed weekly by
+    `.github/workflows/lumigram-rules.yml`.
+  - A privacy checkup page lists who can see what on the account next to the audience Lumigram suggests.
 - No usage telemetry: the app doesn't send Telegram its app-usage events, network statistics, diagnostic logs, reading
   times or music listening reports.
 
