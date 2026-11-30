@@ -17,6 +17,7 @@ private struct Section {
         case toggle(String, LumigramSettings.Key<Bool>)
         case choice(String, LumigramSettings.Key<Int>, value: Int)
         case link(String, url: String)
+        case screen(String)
     }
 
     let header: String?
@@ -50,6 +51,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.stripFileMetadata, .stripFileMetadata),
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
+            .screen(strings.privacyCheckup),
         ], footer: strings.privacyFooter),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
@@ -62,11 +64,13 @@ private final class Arguments {
     let set: (LumigramSettings.Key<Bool>, Bool) -> Void
     let choose: (LumigramSettings.Key<Int>, Int) -> Void
     let openUrl: (String) -> Void
+    let openPrivacyCheckup: () -> Void
 
-    init(set: @escaping (LumigramSettings.Key<Bool>, Bool) -> Void, choose: @escaping (LumigramSettings.Key<Int>, Int) -> Void, openUrl: @escaping (String) -> Void) {
+    init(set: @escaping (LumigramSettings.Key<Bool>, Bool) -> Void, choose: @escaping (LumigramSettings.Key<Int>, Int) -> Void, openUrl: @escaping (String) -> Void, openPrivacyCheckup: @escaping () -> Void) {
         self.set = set
         self.choose = choose
         self.openUrl = openUrl
+        self.openPrivacyCheckup = openPrivacyCheckup
     }
 }
 
@@ -76,6 +80,7 @@ private struct Entry: ItemListNodeEntry {
         case toggle(String, LumigramSettings.Key<Bool>, Bool)
         case choice(String, LumigramSettings.Key<Int>, value: Int, checked: Bool)
         case link(String, url: String)
+        case screen(String)
         case footer(String)
     }
 
@@ -104,6 +109,10 @@ private struct Entry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openUrl(url)
             })
+        case let .screen(title):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.openPrivacyCheckup()
+            })
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
@@ -128,6 +137,8 @@ private func entries(_ sections: [Section]) -> [Entry] {
                 append(.choice(title, key, value: value, checked: LumigramSettings.shared[key] == value))
             case let .link(title, url):
                 append(.link(title, url: url))
+            case let .screen(title):
+                append(.screen(title))
             }
         }
         if let footer = section.footer {
@@ -139,6 +150,7 @@ private func entries(_ sections: [Section]) -> [Entry] {
 
 public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
     let changed = ValuePipe<Void>()
+    var pushImpl: ((ViewController) -> Void)?
     let arguments = Arguments(set: { key, value in
         LumigramSettings.shared[key] = value
         if key == LumigramSettings.Keys.keepChatsOutOfSiri && value {
@@ -150,6 +162,8 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         changed.putNext(Void())
     }, openUrl: { url in
         context.sharedContext.applicationBindings.openUrl(url)
+    }, openPrivacyCheckup: {
+        pushImpl?(lumigramPrivacyCheckupScreen(context: context))
     })
     let settingsChanged: Signal<Void, NoError> = .single(Void()) |> then(changed.signal())
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, settingsChanged)
@@ -159,5 +173,9 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries(sections(strings)), style: .blocks, animateChanges: false)
         return (controllerState, (listState, arguments as Any))
     }
-    return ItemListController(context: context, state: signal)
+    let controller = ItemListController(context: context, state: signal)
+    pushImpl = { [weak controller] viewController in
+        controller?.push(viewController)
+    }
+    return controller
 }
