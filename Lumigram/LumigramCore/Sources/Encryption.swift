@@ -223,6 +223,12 @@ public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> Str
 }
 
 /// The message field's placeholder in an encrypted chat.
+/// Whether the notification service donates a message to Siri: not with Keep Chats Out of Siri on, which also keeps
+/// decrypted notification text out of it.
+public func lumigramDonatesToSiri() -> Bool {
+    return !LumigramSettings.shared[.keepChatsOutOfSiri]
+}
+
 /// The chat list's preview of an encrypted message or key message.
 public func lumigramChatListPreview(_ text: String, languageCode: String) -> String {
     let strings = LumigramEncryptionStrings(languageCode: languageCode)

@@ -395,6 +395,11 @@ enum LumigramEncryptionEngine {
         return store.peer(chat).replaced != nil
     }
 
+    /// The message id space of a chat, so key messages are ordered only by ids that compare.
+    static func idSpace(_ chat: Int64) -> Int64 {
+        return LumigramEncryptionRules.idSpace(chat: chat, isSupergroup: EnginePeer.Id(chat).namespace == Namespaces.Peer.CloudChannel)
+    }
+
     /// The chat's name in signatures, so a message signed for one chat shows as re-sent in another.
     static func chatName(account: Int64, chat: Int64) -> String {
         return LumigramEncryptionRules.chatName(account: account, chat: chat, isGroup: LumigramEncryptedGroups.isGroup(chat))
@@ -715,7 +720,7 @@ enum LumigramEncryptionEngine {
         let vouched = current.map { $0.fingerprint != info.fingerprint && self.vouched(block, by: $0.publicKey) } ?? false
         var bubble: LumigramKeyBubble?
         store.update(owner) { entry in
-            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, vouchedByCurrent: vouched, autoAccept: true, merge: { stored, incoming in
+            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, space: self.idSpace(message.chat), vouchedByCurrent: vouched, autoAccept: true, merge: { stored, incoming in
                 return try? LumigramPGP.mergePublic(stored: stored, incoming: incoming)
             })
         }
