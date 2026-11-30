@@ -143,6 +143,10 @@ extension LumigramStrings {
         )
     }
     var keyInUse: String { self.text("🔑 Encryption key · in use", zh: "🔑 加密密钥 · 使用中") }
+    var keyKnown: String { self.text("🔑 Their encryption key", zh: "🔑 对方的加密密钥") }
+    var keyKnownVerified: String { self.text("🔑 Their encryption key · verified", zh: "🔑 对方的加密密钥 · 已验证") }
+    var turnOffEncryption: String { self.text("Turn Off Encryption", zh: "关闭加密") }
+    var turnOffFooter: String { self.text("Their key stays; turning it on again is one tap.", zh: "对方的密钥会保留，再打开只要点一下。") }
     var keyInUseVerified: String { self.text("🔑 Encryption key · verified", zh: "🔑 加密密钥 · 已验证") }
     var keyOffered: String {
         self.text("🔑 Their encryption key · hold to turn on encryption", zh: "🔑 对方的加密密钥 · 长按可打开加密")
@@ -157,14 +161,15 @@ extension LumigramStrings {
     var ownKeyBubble: String { self.text("🔑 Your encryption key", zh: "🔑 我的加密密钥") }
     var copyDecrypted: String { self.text("Copy Decrypted Text", zh: "复制解密后的文字") }
     var encryptionInfo: String { self.text("Encryption Info", zh: "加密信息") }
-    var signedByPartner: String { self.text("Signed by them, written to you.", zh: "对方签名，写给你的。") }
-    var signedByPartnerUnaddressed: String { self.text("Signed by them, but it doesn't say who it was written for.", zh: "对方签名，但没注明是写给谁的。") }
-    var readdressed: String { self.text("Signed by them, but written for someone else and re-sent to you.", zh: "对方签名，但原本是写给别人的，被人重新加密发给了你。") }
-    var signedByYou: String { self.text("Decrypted. Signed with your key.", zh: "已解密。用你的密钥签了名。") }
-    var signedByNewKey: String { self.text("Signed with their new key, which you haven't accepted.", zh: "用对方的新密钥签名，你还没接受这把密钥。") }
-    var notSigned: String { self.text("Not signed: anyone could have written it.", zh: "没有签名：谁都可能写出这条。") }
-    var signedByOther: String { self.text("Signed by a key that isn't theirs.", zh: "签名的密钥不是对方的。") }
-    var badSignature: String { self.text("Decrypted, but the signature doesn't match. Don't trust it.", zh: "已解密，但签名对不上，别相信它。") }
+    var signedByPartner: String { self.text("Signed by them, to you.", zh: "对方签名，发给你的。") }
+    var signedByPartnerUnaddressed: String { self.text("Signed by them; it doesn't say who it was for.", zh: "对方签名，没写明发给谁。") }
+    var readdressed: String { self.text("Signed by them, but written for someone else.", zh: "对方签名，但原本是写给别人的。") }
+    var signedByYou: String { self.text("Signed by you.", zh: "你自己签名的。") }
+    var signedByNewKey: String { self.text("Signed by their new key, which you haven't accepted.", zh: "用对方的新密钥签名，你还没接受。") }
+    var notSigned: String { self.text("Not signed, so anyone could have written it.", zh: "没有签名，谁都可能写出这条。") }
+    var signedByUntrusted: String { self.text("Signed by their key, which you haven't trusted yet.", zh: "用对方的密钥签名，你还没信任它。") }
+    var signedByOther: String { self.text("Signed by a key you don't have for them.", zh: "签名用的不是你存的对方密钥。") }
+    var badSignature: String { self.text("The signature doesn't match. Don't trust it.", zh: "签名对不上，别相信它。") }
     func notDecrypted(_ code: String) -> String {
         switch code {
         case "notForUs":

@@ -59,7 +59,10 @@ enum LumigramEncryptionEngine {
         /// Their key, from an app that doesn't name recipients: it could be an older message of theirs sent on.
         case partnerUnaddressed
         case own
+        /// Their changed key, waiting for the user.
         case newKey
+        /// Their key, in strict mode before the user trusted it.
+        case notTrusted
         /// Their key, but written for someone else and re-encrypted to us.
         case readdressed
         case unsigned, other, bad
@@ -109,6 +112,9 @@ enum LumigramEncryptionEngine {
                 LumigramEncryptedSend.send(sharedContext: sharedContext, account: account, peerId: peerId, messages: messages, oneOff: oneOff)
             }
         }
+        LumigramEncryptionStore.changed = { account, peer in
+            self.redraw(sharedContext: sharedContext, account: account, peer: peer)
+        }
         let _ = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in
             self.shown.removeAllObjects()
         }
@@ -127,6 +133,7 @@ enum LumigramEncryptionEngine {
                 // Keychain (logging back in reads old messages again); Your Key removes it.
                 LumigramEncryptionStore.removeAccount(account)
                 LumigramEncryptionSearch.removeAccount(account)
+                LumigramShownMessages.shared.removeAccount(account)
                 self.forgetOwnKey(account: account)
             }
             for (_, context, _) in accounts {
@@ -140,6 +147,41 @@ enum LumigramEncryptionEngine {
             LumigramEncryptionStore.retiredSwitch.finish(accounts: current)
             known = current
         })
+    }
+
+    private static var redrawPending: [Int64: Set<Int64>] = [:]
+
+    /// Someone's key state changed (turned on or off, a key accepted, forgotten, trusted, verified): the messages
+    /// it decides the look of are drawn again, gathered over a moment so a burst of changes draws once.
+    private static func redraw(sharedContext: SharedAccountContext, account: Int64, peer: Int64) {
+        Queue.mainQueue().async {
+            let first = self.redrawPending.isEmpty
+            self.redrawPending[account, default: []].insert(peer)
+            guard first else {
+                return
+            }
+            Queue.mainQueue().after(0.25) {
+                let pending = self.redrawPending
+                self.redrawPending = [:]
+                self.forgetDecrypted()
+                let _ = (sharedContext.activeAccountContexts
+                |> take(1)
+                |> deliverOnMainQueue).start(next: { _, accounts, _ in
+                    for (account, peers) in pending {
+                        guard let context = accounts.first(where: { $0.1.account.peerId.toInt64() == account })?.1 else {
+                            continue
+                        }
+                        var ids: [EngineMessage.Id] = []
+                        for peer in peers {
+                            for (chat, messages) in LumigramShownMessages.shared.affected(account: account, peer: peer) {
+                                ids += messages.map { EngineMessage.Id(peerId: EnginePeer.Id(chat), namespace: Namespaces.Message.Cloud, id: $0) }
+                            }
+                        }
+                        LumigramEncryptedMedia.redisplay(context: context, ids: Array(Set(ids)))
+                    }
+                })
+            }
+        }
     }
 
     private static var upgraded = Set<Int64>()
@@ -292,6 +334,10 @@ enum LumigramEncryptionEngine {
         guard self.isEncryptableChat(message.chat) else {
             return nil
         }
+        if LumigramEncryption.isMessage(message.text) || LumigramEncryption.isClearsigned(message.text) || LumigramEncryption.isKeyMessage(message.text) {
+            // Drawn again when the author's key state changes (see `redraw`).
+            LumigramShownMessages.shared.note(account: message.account, chat: message.chat, id: message.id, author: message.incoming ? message.author : message.account)
+        }
         if LumigramEncryption.isMessage(message.text) {
             switch self.outcome(message) {
             case let .decrypted(text, signer):
@@ -384,7 +430,7 @@ enum LumigramEncryptionEngine {
         guard let verified = try? LumigramPGP.verifyClearsigned(message.text, senders: senders.publicKeys) else {
             return nil
         }
-        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, incoming: message.incoming, trusted: senders.trusted))
+        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, incoming: message.incoming, senders: senders))
         self.shown.setObject(ShownBox(outcome), forKey: key)
         return outcome
     }
@@ -414,7 +460,7 @@ enum LumigramEncryptionEngine {
             do {
                 let result = try LumigramPGP.decrypt(message: message.text, secretKey: secretKey, senders: senders.publicKeys)
                 self.noteDetails(Details(quantumSafe: result.quantumSafe, recipients: result.recipients), text: message.text)
-                return .decrypted(result.text, self.signer(result.signature, incoming: message.incoming, trusted: senders.trusted))
+                return .decrypted(result.text, self.signer(result.signature, incoming: message.incoming, senders: senders))
             } catch let error as LumigramPGP.Failure where error.code == .notForUs {
                 failure = error.code.rawValue
             } catch let error as LumigramPGP.Failure {
@@ -426,41 +472,46 @@ enum LumigramEncryptionEngine {
         return .failed(failure)
     }
 
-    /// Who may have signed `message`, and which of those keys count as theirs: the author's key in use and the
-    /// ones they used before (their pending key verifies, but shows a warning), or ours for our own messages.
-    static func senders(for message: LumigramEncryption.Message) -> (publicKeys: [String], trusted: Set<String>) {
+    /// The keys a message's signature is checked against, and which of them a fingerprint is.
+    struct Senders {
+        let publicKeys: [String]
+        let match: (String) -> LumigramSignerKey?
+    }
+
+    /// Who may have signed `message`: for their messages the author's key, whether or not the chat encrypts now,
+    /// the keys they used before and a changed key waiting for the user; ours for our own messages.
+    static func senders(for message: LumigramEncryption.Message) -> Senders {
         if !message.incoming {
             guard let own = self.ownKey(account: message.account) else {
-                return ([], [])
+                return Senders(publicKeys: [], match: { _ in nil })
             }
-            let keys = [own.info.publicKey] + own.older.map(\.publicKey)
-            return (keys, Set([own.info.fingerprint] + own.older.map(\.fingerprint)))
+            let ours = Set([own.info.fingerprint] + own.older.map(\.fingerprint))
+            return Senders(publicKeys: [own.info.publicKey] + own.older.map(\.publicKey), match: { ours.contains($0) ? .theirs : nil })
         }
         guard let author = message.author else {
-            return ([], [])
+            return Senders(publicKeys: [], match: { _ in nil })
         }
         // In a group the author's own entry holds their key; in a one-to-one chat that is the chat's entry.
         let store = LumigramEncryptionStore.shared(account: message.account)
         let entry = store.peer(LumigramEncryptedGroups.isGroup(message.chat) ? author : message.chat)
-        // In strict mode a key the user hasn't trusted yet verifies, but shows a warning.
-        if store.peer(message.chat).strict && !LumigramEncryptionRules.isTrusted(entry) {
-            let keys = ([entry.key, entry.pending].compactMap { $0 } + entry.retiredKeys).map(\.publicKey)
-            return (keys, [])
-        }
-        let trusted = [entry.key].compactMap { $0 } + entry.retiredKeys
-        let keys = trusted.map(\.publicKey) + [entry.pending?.publicKey].compactMap { $0 }
-        return (keys, Set(trusted.map(\.fingerprint)))
+        let strict = store.peer(message.chat).strict
+        return Senders(publicKeys: LumigramEncryptionRules.signatureKeys(entry).map(\.publicKey), match: { fingerprint in
+            LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: strict)
+        })
     }
 
-    private static func signer(_ signature: LumigramPGP.Signature, incoming: Bool, trusted: Set<String>) -> Signer {
+    private static func signer(_ signature: LumigramPGP.Signature, incoming: Bool, senders: Senders) -> Signer {
         switch signature {
         case let .verified(fingerprint, addressed):
-            if !incoming {
-                return trusted.contains(fingerprint) ? .own : .other
-            } else if trusted.contains(fingerprint) {
-                return addressed ? .partner : .partnerUnaddressed
-            } else {
+            switch senders.match(fingerprint) {
+            case .theirs?:
+                return !incoming ? .own : (addressed ? .partner : .partnerUnaddressed)
+            case .notTrusted?:
+                return .notTrusted
+            case .newKey?:
                 return .newKey
+            case nil:
+                return .other
             }
         case .readdressed:
             return .readdressed
@@ -549,14 +600,21 @@ enum LumigramEncryptionEngine {
         store.update(owner) { entry in
             bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, vouchedByCurrent: vouched, autoAccept: true)
         }
-        if isGroup, case .offered? = bubble {
-            return LumigramEncryption.Shown(text: strings.memberKey, mark: nil)
+        if isGroup {
+            switch bubble {
+            case .offered?, .known?:
+                return LumigramEncryption.Shown(text: strings.memberKey, mark: nil)
+            default:
+                break
+            }
         }
         switch bubble {
         case let .inUse(verified)?:
             return LumigramEncryption.Shown(text: verified ? strings.keyInUseVerified : strings.keyInUse, mark: nil)
         case .offered?:
             return LumigramEncryption.Shown(text: strings.keyOffered, mark: nil)
+        case let .known(verified)?:
+            return LumigramEncryption.Shown(text: verified ? strings.keyKnownVerified : strings.keyKnown, mark: nil)
         case .changed?:
             return LumigramEncryption.Shown(text: strings.keyChangedBubble, mark: nil)
         case .switched?:
@@ -742,7 +800,9 @@ enum LumigramEncryptionEngine {
             return
         }
         let isGroup = LumigramEncryptedGroups.isGroup(peerId.toInt64())
-        let alreadySent = !isGroup && store.peer(peerId.toInt64()).offeredOwnKey == version
+        // Turning on again after Turn Off, or after keys were exchanged: our key is there already.
+        let before = store.peer(peerId.toInt64())
+        let alreadySent = turnOn && !(before.enabled && !before.sendUnencrypted) && LumigramEncryptionRules.turnsOnWithoutSending(before, ownVersion: version)
         store.update(peerId.toInt64()) {
             if !turnOn {
                 $0.offeredOwnKey = version
@@ -873,8 +933,9 @@ func lumigramConfirmTurnOn(context: AccountContext, peerId: EnginePeer.Id, compl
             return
         }
         let entry = LumigramEncryptionStore.shared(account: account).peer(peerId.toInt64())
-        if !ownChat, entry.key != nil, entry.offeredOwnKey == LumigramEncryptionEngine.keyVersion(own) {
-            // Both keys are known already (Send My Key): turning on sends nothing, so it needs no confirmation.
+        if !ownChat, LumigramEncryptionRules.turnsOnWithoutSending(entry, ownVersion: LumigramEncryptionEngine.keyVersion(own)) {
+            // Both keys are known already (Send My Key, or it was on before): turning on sends nothing, so it needs
+            // no confirmation.
             LumigramEncryptionEngine.sendKey(context: context, peerId: peerId)
             completion()
             return

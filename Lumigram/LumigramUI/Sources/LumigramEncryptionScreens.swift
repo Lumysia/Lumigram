@@ -488,20 +488,20 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
                 }),
             ], footer: strings.verifyFooter))
         }
-        if entry.key != nil {
-            var toggles: [LumigramListSection.Row] = [
-                .toggle(strings.sendUnencrypted, entry.sendUnencrypted, { value in
-                    store.update(peer) { $0.sendUnencrypted = value }
-                    handle.reload()
-                }),
-            ]
-            if entry.enabled && !ownChat {
-                toggles.append(.toggle(strings.strictMode, entry.strict, { value in
+        if entry.enabled && !entry.sendUnencrypted && !ownChat {
+            sections.append(LumigramListSection(header: nil, rows: [
+                .toggle(strings.strictMode, entry.strict, { value in
                     store.update(peer) { $0.strict = value }
                     handle.reload()
-                }))
-            }
-            sections.append(LumigramListSection(header: nil, rows: toggles, footer: entry.enabled && !ownChat ? strings.strictFooter : nil))
+                }),
+            ], footer: strings.strictFooter))
+            // Off only stops encrypting what the user sends: their key, its trust and the keys exchanged stay.
+            sections.append(LumigramListSection(header: nil, rows: [
+                .button(strings.turnOffEncryption, destructive: false, {
+                    store.update(peer) { LumigramEncryptionRules.turnOff(&$0) }
+                    handle.reload()
+                }),
+            ], footer: strings.turnOffFooter))
         }
         var otherRows: [LumigramListSection.Row] = []
         if own?.condition == .usable, entry.enabled, entry.sentOwnKey != nil, !ownChat {
