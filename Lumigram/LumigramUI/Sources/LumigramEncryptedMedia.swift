@@ -351,7 +351,7 @@ enum LumigramEncryptedMedia {
             switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), mediaBox: mediaBox) {
             case let .success(record):
                 self.setState(key, .ready(record))
-                self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data)
+                self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data, message: message.id.id)
                 self.redisplay(context: context, id: message.id)
             case let .failure(code):
                 self.setState(key, .failed(code))
@@ -484,44 +484,94 @@ enum LumigramEncryptedMedia {
         return LumigramDefaults.key("decryptedMedia.\(account)")
     }
 
-    /// Notes which decrypted copies belong to which chat (ids only), so they can be removed.
-    private static func remember(account: Int64, chat: Int64, id: Int64) {
+    /// Notes which decrypted copies belong to which message (ids only, `"<copy>:<message>"` per chat), so they can be
+    /// removed with the chat, the key, or the message.
+    private static func remember(account: Int64, chat: Int64, id: Int64, message: Int32) {
         self.lock.lock()
         defer { self.lock.unlock() }
-        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [NSNumber]] ?? [:]
-        var ids = all["\(chat)"] ?? []
-        if !ids.contains(NSNumber(value: id)) {
-            ids.append(NSNumber(value: id))
+        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
+        var entries = all["\(chat)"] ?? []
+        let entry = "\(id):\(message)"
+        if !entries.contains(entry) {
+            entries.append(entry)
         }
-        all["\(chat)"] = ids
+        all["\(chat)"] = entries
         LumigramDefaults.store.set(all, forKey: self.storedIdsKey(account))
+    }
+
+    private static func copyId(_ entry: String) -> Int64? {
+        return entry.split(separator: ":").first.flatMap { Int64($0) }
+    }
+
+    private static func removeCopies(_ ids: [Int64], mediaBox: MediaBox?) {
+        let resources = ids.flatMap { [LocalFileMediaResource(fileId: $0).id, LocalFileMediaResource(fileId: $0 + 1).id] }
+        if let mediaBox, !resources.isEmpty {
+            let _ = mediaBox.removeCachedResources(resources, force: true).start()
+        }
     }
 
     /// Removes the decrypted copies of one chat, or of the whole account.
     static func remove(account: Int64, chat: Int64? = nil, mediaBox: MediaBox?) {
         self.lock.lock()
-        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [NSNumber]] ?? [:]
-        let removed: [Int64]
+        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
+        let removed: [String]
         if let chat {
-            removed = (all.removeValue(forKey: "\(chat)") ?? []).map(\.int64Value)
+            removed = all.removeValue(forKey: "\(chat)") ?? []
             LumigramDefaults.store.set(all, forKey: self.storedIdsKey(account))
         } else {
-            removed = all.values.flatMap { $0 }.map(\.int64Value)
+            removed = all.values.flatMap { $0 }
             LumigramDefaults.store.removeObject(forKey: self.storedIdsKey(account))
         }
         self.states = self.states.filter { key, _ in !key.hasPrefix("\(account):") }
         self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.lock.unlock()
-        let resources = removed.flatMap { [LocalFileMediaResource(fileId: $0).id, LocalFileMediaResource(fileId: $0 + 1).id] }
-        if let mediaBox, !resources.isEmpty {
-            let _ = mediaBox.removeCachedResources(resources, force: true).start()
+        self.removeCopies(removed.compactMap(self.copyId), mediaBox: mediaBox)
+    }
+
+    /// Removes the decrypted copies of messages that are gone (deleted, or removed by their timer), like Telegram
+    /// removes its own copy of a deleted message's media.
+    static func prune(context: AccountContext) {
+        let account = context.account.peerId.toInt64()
+        self.lock.lock()
+        let all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
+        self.lock.unlock()
+        var owners: [EngineMessage.Id: [String]] = [:]
+        for (chat, entries) in all {
+            guard let chat = Int64(chat) else {
+                continue
+            }
+            for entry in entries {
+                if let message = entry.split(separator: ":").last.flatMap({ Int32($0) }) {
+                    owners[EngineMessage.Id(peerId: EnginePeer.Id(chat), namespace: Namespaces.Message.Cloud, id: message), default: []].append(entry)
+                }
+            }
         }
+        if owners.isEmpty {
+            return
+        }
+        let mediaBox = context.account.postbox.mediaBox
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(owners.keys)))
+        |> deliverOn(self.queue)).start(next: { existing in
+            let gone = Set(owners.filter { existing[$0.key] == nil }.values.flatMap { $0 })
+            if gone.isEmpty {
+                return
+            }
+            self.lock.lock()
+            var current = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
+            for (chat, entries) in current {
+                current[chat] = entries.filter { !gone.contains($0) }
+            }
+            LumigramDefaults.store.set(current.filter { !$0.value.isEmpty }, forKey: self.storedIdsKey(account))
+            self.lock.unlock()
+            self.removeCopies(gone.compactMap(self.copyId), mediaBox: mediaBox)
+        })
     }
 }
 
 /// The message as the chat shows it: with decrypted media in place of an encrypted file (see
 /// `LumigramEncryptedMedia`), and its decrypted text noted for search when that is on.
 public func lumigramShownMessage(_ message: Message, context: AccountContext) -> Message {
+    lumigramPruneOnce(context: context)
     LumigramEncryptionSearch.note(message, context: context)
     return LumigramEncryptedMedia.shownMessage(message, context: context)
 }
@@ -529,4 +579,19 @@ public func lumigramShownMessage(_ message: Message, context: AccountContext) ->
 /// Whether the message shows decrypted media: the gallery and the player use the message itself then.
 public func lumigramIsDecryptedMedia(_ message: Message) -> Bool {
     return LumigramEncryptedMedia.isDecryptedMedia(message)
+}
+
+private let lumigramPruneLock = NSLock()
+private var lumigramPruned = Set<Int64>()
+
+/// Once per account and launch: what was kept for messages deleted since goes, from the media copies and the index.
+private func lumigramPruneOnce(context: AccountContext) {
+    let account = context.account.peerId.toInt64()
+    lumigramPruneLock.lock()
+    let first = lumigramPruned.insert(account).inserted
+    lumigramPruneLock.unlock()
+    if first {
+        LumigramEncryptedMedia.prune(context: context)
+        LumigramEncryptionSearch.prune(context: context)
+    }
 }
