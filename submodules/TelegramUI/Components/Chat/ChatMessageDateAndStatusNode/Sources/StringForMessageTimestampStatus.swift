@@ -165,6 +165,7 @@ public func stringForMessageTimestampStatus(
     }
     
     var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, withSeconds: LumigramSettings.shared[.secondsInTimestamps]) // MARK: Lumigram
+    dateText = (lumigramEncryptionMark(LumigramEncryption.Message(text: message.text, account: context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId)) ?? "") + dateText // MARK: Lumigram
     if timestamp == scheduleWhenOnlineTimestamp {
         dateText = "         "
     }
