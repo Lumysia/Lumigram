@@ -33,6 +33,7 @@ let package = Package(
             "LumigramEncryptionContacts.swift",
             "LumigramShownMessages.swift",
             "LumigramMediaDetails.swift",
+            "LumigramVerifyNote.swift",
         ]),
         .testTarget(
             name: "LumigramEncryptionTests",

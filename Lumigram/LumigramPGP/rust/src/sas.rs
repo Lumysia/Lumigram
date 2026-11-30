@@ -38,6 +38,35 @@ fn unhex32(text: &str, what: &str) -> Result<Zeroizing<[u8; 32]>> {
     Ok(out)
 }
 
+/// A one-time secret for the in-person QR code (32 random bytes, hex): only a phone that scanned the screen
+/// showing it knows it.
+pub fn note_secret() -> String {
+    let mut bytes = Zeroizing::new([0u8; 32]);
+    rand::RngCore::fill_bytes(&mut thread_rng(), &mut bytes[..]);
+    hex(&bytes[..])
+}
+
+fn note_hmac(secret: &str, scanner: &str, shown: &str) -> Result<Hmac<Sha256>> {
+    let key = unhex32(secret, "secret")?;
+    let mut m = Hmac::<Sha256>::new_from_slice(&key[..]).map_err(Failure::internal)?;
+    m.update(format!("LUMIGRAM_VERIFY_NOTE_V1|{scanner}|{shown}").as_bytes());
+    Ok(m)
+}
+
+/// The "I verified your key" note's MAC, under the secret read from the shown phone's QR code, over the scanner's
+/// fingerprint and the shown key's.
+pub fn note_mac(secret: &str, scanner: &str, shown: &str) -> Result<String> {
+    Ok(hex(&note_hmac(secret, scanner, shown)?.finalize().into_bytes()))
+}
+
+/// Whether `mac` is the note's MAC under this phone's pending secret (compared in constant time).
+pub fn check_note_mac(secret: &str, scanner: &str, shown: &str, mac: &str) -> Result<bool> {
+    let Ok(given) = unhex32(mac, "mac") else {
+        return Ok(false);
+    };
+    Ok(note_hmac(secret, scanner, shown)?.verify_slice(&given[..]).is_ok())
+}
+
 /// A new ephemeral key pair: (secret, public), both hex.
 pub fn keypair() -> (String, String) {
     let secret = StaticSecret::random_from_rng(thread_rng());
@@ -145,6 +174,18 @@ pub fn verify_mac(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_mac_needs_the_secret_and_both_fingerprints() {
+        let secret = note_secret();
+        assert_eq!(secret.len(), 64);
+        let mac = note_mac(&secret, "SCANNER", "SHOWN").unwrap();
+        assert!(check_note_mac(&secret, "SCANNER", "SHOWN", &mac).unwrap());
+        assert!(!check_note_mac(&note_secret(), "SCANNER", "SHOWN", &mac).unwrap());
+        assert!(!check_note_mac(&secret, "SHOWN", "SCANNER", &mac).unwrap());
+        assert!(!check_note_mac(&secret, "SCANNER", "OTHER", &mac).unwrap());
+        assert!(!check_note_mac(&secret, "SCANNER", "SHOWN", "zz").unwrap());
+    }
 
     const A: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     const B: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";

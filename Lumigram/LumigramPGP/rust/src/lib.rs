@@ -105,6 +105,18 @@ enum Request {
         limit: usize,
     },
     SasKeypair,
+    VerifyNoteSecret,
+    VerifyNoteMac {
+        secret: String,
+        scanner: String,
+        shown: String,
+    },
+    VerifyNoteCheck {
+        secret: String,
+        scanner: String,
+        shown: String,
+        mac: String,
+    },
     SasCommitment {
         public_key: String,
         start: String,
@@ -303,6 +315,13 @@ fn handle(request: Request) -> Result<Value, Failure> {
         Request::IndexSearch { path, mut key, query, account, chat, limit } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
             json!({ "hits": index::search(path.as_ref(), &k, &query, account, chat, limit)? })
+        }
+        Request::VerifyNoteSecret => json!({ "secret": sas::note_secret() }),
+        Request::VerifyNoteMac { mut secret, scanner, shown } => {
+            json!({ "mac": wiping(&mut [&mut secret], |s| sas::note_mac(s[0], &scanner, &shown))? })
+        }
+        Request::VerifyNoteCheck { mut secret, scanner, shown, mac } => {
+            json!({ "matches": wiping(&mut [&mut secret], |s| sas::check_note_mac(s[0], &scanner, &shown, &mac))? })
         }
         Request::SasKeypair => {
             let (secret, public) = sas::keypair();
