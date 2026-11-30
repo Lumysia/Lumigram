@@ -249,8 +249,8 @@ func infoItems(
                 }))
             }
             // MARK: Lumigram
-            for (index, row) in lumigramUserInfoRows(userId: user.id.id._internalGetInt64Value(), datacenterId: (user.photo.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId, isMutualContact: !isMyProfile && user.id != context.account.peerId && user.flags.contains(.mutualContact), strings: presentationData.strings).enumerated() {
-                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20000 + index, label: row.label, text: row.text, action: row.copyable ? { _, _ in UIPasteboard.general.string = row.text } : nil, requestLayout: { _ in }))
+            for (index, row) in lumigramUserInfoRows(context: context, peerId: user.id, isBot: user.botInfo != nil, userId: user.id.id._internalGetInt64Value(), datacenterId: (user.photo.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId, isMutualContact: !isMyProfile && user.id != context.account.peerId && user.flags.contains(.mutualContact), strings: presentationData.strings).enumerated() {
+                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20000 + index, label: row.label, text: row.text, action: row.tap == nil ? nil : { _, _ in row.tap?() }, requestLayout: { _ in }))
             }
             
             var hasAbout = false

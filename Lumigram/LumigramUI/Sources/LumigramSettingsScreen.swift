@@ -12,12 +12,19 @@ import LumigramBase
 
 private let sourceCodeUrl = "https://github.com/Lumysia/Lumigram"
 
+/// Screens a settings row opens.
+private enum Screen: Equatable {
+    case privacyCheckup
+    case encryptionKey
+    case encryptionContacts
+}
+
 private struct Section {
     enum Row {
         case toggle(String, LumigramSettings.Key<Bool>)
         case choice(String, LumigramSettings.Key<Int>, value: Int)
         case link(String, url: String)
-        case screen(String)
+        case screen(String, Screen)
     }
 
     let header: String?
@@ -51,8 +58,13 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.stripFileMetadata, .stripFileMetadata),
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
-            .screen(strings.privacyCheckup),
+            .screen(strings.privacyCheckup, .privacyCheckup),
         ], footer: strings.privacyFooter),
+        Section(header: strings.encryptionHeader, rows: LumigramSettings.shared[.encryptedMessages] ? [
+            .toggle(strings.encryptedMessages, .encryptedMessages),
+            .screen(strings.yourKey, .encryptionKey),
+            .screen(strings.contactsKeys, .encryptionContacts),
+        ] : [.toggle(strings.encryptedMessages, .encryptedMessages)], footer: strings.encryptionFooter),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings.speedBoostFooter),
@@ -64,13 +76,13 @@ private final class Arguments {
     let set: (LumigramSettings.Key<Bool>, Bool) -> Void
     let choose: (LumigramSettings.Key<Int>, Int) -> Void
     let openUrl: (String) -> Void
-    let openPrivacyCheckup: () -> Void
+    let openScreen: (Screen) -> Void
 
-    init(set: @escaping (LumigramSettings.Key<Bool>, Bool) -> Void, choose: @escaping (LumigramSettings.Key<Int>, Int) -> Void, openUrl: @escaping (String) -> Void, openPrivacyCheckup: @escaping () -> Void) {
+    init(set: @escaping (LumigramSettings.Key<Bool>, Bool) -> Void, choose: @escaping (LumigramSettings.Key<Int>, Int) -> Void, openUrl: @escaping (String) -> Void, openScreen: @escaping (Screen) -> Void) {
         self.set = set
         self.choose = choose
         self.openUrl = openUrl
-        self.openPrivacyCheckup = openPrivacyCheckup
+        self.openScreen = openScreen
     }
 }
 
@@ -80,7 +92,7 @@ private struct Entry: ItemListNodeEntry {
         case toggle(String, LumigramSettings.Key<Bool>, Bool)
         case choice(String, LumigramSettings.Key<Int>, value: Int, checked: Bool)
         case link(String, url: String)
-        case screen(String)
+        case screen(String, Screen)
         case footer(String)
     }
 
@@ -109,9 +121,9 @@ private struct Entry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openUrl(url)
             })
-        case let .screen(title):
+        case let .screen(title, screen):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
-                arguments.openPrivacyCheckup()
+                arguments.openScreen(screen)
             })
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
@@ -137,8 +149,8 @@ private func entries(_ sections: [Section]) -> [Entry] {
                 append(.choice(title, key, value: value, checked: LumigramSettings.shared[key] == value))
             case let .link(title, url):
                 append(.link(title, url: url))
-            case let .screen(title):
-                append(.screen(title))
+            case let .screen(title, screen):
+                append(.screen(title, screen))
             }
         }
         if let footer = section.footer {
@@ -156,14 +168,27 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         if key == LumigramSettings.Keys.keepChatsOutOfSiri && value {
             INInteraction.deleteAll()
         }
+        if key == LumigramSettings.Keys.encryptedMessages {
+            LumigramEncryptionEngine.forgetDecrypted()
+            if value {
+                LumigramEncryptionEngine.ensureOwnKey(context: context)
+            }
+        }
         changed.putNext(Void())
     }, choose: { key, value in
         LumigramSettings.shared[key] = value
         changed.putNext(Void())
     }, openUrl: { url in
         context.sharedContext.applicationBindings.openUrl(url)
-    }, openPrivacyCheckup: {
-        pushImpl?(lumigramPrivacyCheckupScreen(context: context))
+    }, openScreen: { screen in
+        switch screen {
+        case .privacyCheckup:
+            pushImpl?(lumigramPrivacyCheckupScreen(context: context))
+        case .encryptionKey:
+            pushImpl?(lumigramEncryptionKeyScreen(context: context))
+        case .encryptionContacts:
+            pushImpl?(lumigramEncryptionContactsScreen(context: context))
+        }
     })
     let settingsChanged: Signal<Void, NoError> = .single(Void()) |> then(changed.signal())
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, settingsChanged)
