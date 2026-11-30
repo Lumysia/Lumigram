@@ -8,11 +8,17 @@ use pgp::{
         KeyType, Message, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey,
         SubkeyParamsBuilder, SubpacketConfig, TheRing,
     },
-    crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    packet::{Signature, SignatureType, Subpacket, SubpacketData},
+    crypto::{
+        ecc_curve::ECCCurve, hash::HashAlgorithm, ml_kem768_x25519, public_key::PublicKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm,
+    },
+    packet::{
+        KeyFlags, PubKeyInner, PublicSubkey, SecretSubkey, Signature, SignatureConfig, SignatureType, Subpacket,
+        SubpacketData,
+    },
     types::{
-        CompressionAlgorithm, Fingerprint, KeyDetails, KeyVersion, Password, S2kParams, Seipdv1ReadMode, SigningKey,
-        StringToKey, Tag, Timestamp,
+        CompressionAlgorithm, Fingerprint, KeyDetails, KeyVersion, Password, PlainSecretParams, PublicParams,
+        S2kParams, SecretParams, Seipdv1ReadMode, SigningKey, StringToKey, Tag, Timestamp,
     },
 };
 use rand::{Rng, rngs::ThreadRng, thread_rng};
@@ -23,8 +29,6 @@ use crate::error::{Code, Failure, Result};
 
 /// Telegram's limit for one text message, in UTF-16 code units; armor is ASCII, so this counts bytes too.
 pub const MAX_MESSAGE_CHARS: usize = 4096;
-/// Plaintext bytes per chunk to start from. Ed25519/X25519 overhead keeps 2,000 bytes under 4,096 armored.
-const CHUNK_BYTES: usize = 2000;
 /// Telegram never delivers more than 4,096 characters; the rest is headroom for line endings and pasted messages.
 pub const MAX_ARMORED_MESSAGE: usize = 8 * 1024;
 pub const MAX_KEY: usize = 256 * 1024;
@@ -85,6 +89,8 @@ pub struct KeyInfo {
     pub created: u32,
     pub algorithm: String,
     pub public_key: String,
+    /// Has a post-quantum encryption subkey usable now.
+    pub pq: bool,
 }
 
 /// A certificate usable to talk with now: not revoked or expired, with keys to encrypt to and verify with.
@@ -138,6 +144,7 @@ fn key_info(cert: &SignedPublicKey, view: &CertView) -> Result<KeyInfo> {
         created: view.created,
         algorithm: format!("{:?}", cert.primary_key.algorithm()),
         public_key: armored_public(cert, view)?,
+        pq: view.pq_encryption_key(now()).is_some(),
     })
 }
 
@@ -278,7 +285,8 @@ pub fn own_key_status(armored: &str) -> Result<OwnKeyStatus> {
     Ok(OwnKeyStatus { info: key_info(&cert, &view)?, problem })
 }
 
-/// A v4 Ed25519 key with a Curve25519 encryption subkey: what GnuPG 2.4 and every other OpenPGP app reads.
+/// A v4 Ed25519 key with a Curve25519 encryption subkey, which GnuPG 2.4 and every other OpenPGP app reads, and the
+/// post-quantum subkey of [`with_pq_subkey`].
 pub fn generate(user_id: &str) -> Result<SecretInfo> {
     if user_id.trim().is_empty() || user_id.len() > 256 {
         return Err(Failure::new(Code::BadRequest, "user ID must be 1-256 bytes"));
@@ -303,8 +311,77 @@ pub fn generate(user_id: &str) -> Result<SecretInfo> {
         .feature_seipd_v1(true)
         .feature_seipd_v2(false)
         .subkeys(vec![encryption.build().map_err(Failure::internal)?]);
-    let key = params.build().map_err(Failure::internal)?.generate(thread_rng()).map_err(Failure::internal)?;
+    let mut key = params.build().map_err(Failure::internal)?.generate(thread_rng()).map_err(Failure::internal)?;
+    add_pq_subkey(&mut key)?;
     secret_info(&key)
+}
+
+/// Label for deriving the post-quantum subkey; a new derivation gets a new label.
+const PQ_SUBKEY_INFO: &[u8] = b"Lumigram RFC9980 ML-KEM-768+X25519 subkey v1";
+
+/// `armored` with an RFC 9980 ML-KEM-768+X25519 encryption subkey (algorithm 35, allowed on v4 keys), added if it has
+/// none. The fingerprint stays, so contacts' trust and verification carry over; GnuPG 2.4 ignores the subkey and
+/// keeps encrypting to the classic one. The subkey is derived from the primary secret key (HKDF-SHA256, salted with
+/// the fingerprint) and dated at the key's creation, so every device holding the key derives the same one: two
+/// devices upgrading the same synced key can't end up with different subkeys. Returns whether it changed.
+pub fn with_pq_subkey(armored: &str) -> Result<(SecretInfo, bool)> {
+    let mut key = parse_secret(armored)?;
+    let added = add_pq_subkey(&mut key)?;
+    Ok((secret_info(&key)?, added))
+}
+
+fn add_pq_subkey(key: &mut SignedSecretKey) -> Result<bool> {
+    let view = cert::evaluate(&key.to_public_key());
+    if key.primary_key.version() != KeyVersion::V4 || view.pq_encryption_key(now()).is_some() {
+        return Ok(false);
+    }
+    let SecretParams::Plain(primary_secret) = key.primary_key.secret_params() else {
+        return Ok(false);
+    };
+    let mut ikm = zeroize::Zeroizing::new(Vec::new());
+    primary_secret.to_writer(&mut *ikm, KeyVersion::V4).map_err(Failure::internal)?;
+    let fingerprint = key.primary_key.fingerprint();
+    let mut okm = zeroize::Zeroizing::new([0u8; 96]);
+    hkdf::Hkdf::<sha2::Sha256>::new(Some(fingerprint.as_bytes()), &ikm)
+        .expand(PQ_SUBKEY_INFO, &mut *okm)
+        .map_err(Failure::internal)?;
+    let x25519: [u8; 32] = okm[..32].try_into().expect("fixed size");
+    let ml_kem: [u8; 64] = okm[32..].try_into().expect("fixed size");
+    let secret = ml_kem768_x25519::SecretKey::try_from_bytes(x25519, ml_kem).map_err(Failure::internal)?;
+    let created = key.primary_key.created_at();
+    let public = PublicSubkey::from_inner(
+        PubKeyInner::new(
+            KeyVersion::V4,
+            PublicKeyAlgorithm::MlKem768X25519,
+            created,
+            None,
+            PublicParams::MlKem768X25519((&secret).into()),
+        )
+        .map_err(Failure::internal)?,
+    )
+    .map_err(Failure::internal)?;
+    let subkey = SecretSubkey::new(public.clone(), SecretParams::Plain(PlainSecretParams::MlKem768X25519(secret)))
+        .map_err(Failure::internal)?;
+    let mut flags = KeyFlags::default();
+    flags.set_encrypt_comms(true);
+    flags.set_encrypt_storage(true);
+    let primary = &key.primary_key;
+    let mut config =
+        SignatureConfig::from_key(thread_rng(), primary, SignatureType::SubkeyBinding).map_err(Failure::internal)?;
+    let collect = |v: Vec<pgp::errors::Result<Subpacket>>| v.into_iter().collect::<pgp::errors::Result<Vec<_>>>();
+    config.hashed_subpackets = collect(vec![
+        Subpacket::regular(SubpacketData::SignatureCreationTime(created)),
+        Subpacket::regular(SubpacketData::KeyFlags(flags)),
+        Subpacket::regular(SubpacketData::IssuerFingerprint(fingerprint)),
+    ])
+    .map_err(Failure::internal)?;
+    config.unhashed_subpackets = collect(vec![Subpacket::regular(SubpacketData::IssuerKeyId(primary.legacy_key_id()))])
+        .map_err(Failure::internal)?;
+    let binding = config
+        .sign_subkey_binding(primary, primary.public_key(), &Password::empty(), &public)
+        .map_err(Failure::internal)?;
+    key.secret_subkeys.push(pgp::composed::SignedSecretSubKey { key: subkey, signatures: vec![binding] });
+    Ok(true)
 }
 
 /// Imports a secret key, unlocking it with `passphrase` so it can be used without prompts.
@@ -370,47 +447,6 @@ fn secret_signer<'k>(key: &'k SignedSecretKey, view: &CertView) -> Option<&'k dy
     })
 }
 
-/// Splits `text` into pieces of at most `budget` bytes, preferring line breaks, then spaces, and never inside a
-/// character or right before a joiner, variation selector or combining mark.
-pub fn split_text(text: &str, budget: usize) -> Vec<&str> {
-    let mut pieces = Vec::new();
-    let mut rest = text;
-    while rest.len() > budget {
-        let mut cut = budget;
-        while cut > 0 && !(rest.is_char_boundary(cut) && !continues_cluster(&rest[cut..])) {
-            cut -= 1;
-        }
-        if cut == 0 {
-            // A single cluster longer than the budget: keep it whole.
-            let mut chars = rest.char_indices().skip(1);
-            cut = loop {
-                match chars.next() {
-                    Some((i, _)) if !continues_cluster(&rest[i..]) => break i,
-                    Some(_) => {}
-                    None => break rest.len(),
-                }
-            };
-        }
-        let head = &rest[..cut];
-        let soft = head.rfind('\n').or_else(|| head.rfind(' ')).filter(|&i| i >= cut / 2).map(|i| i + 1);
-        let cut = soft.unwrap_or(cut);
-        pieces.push(&rest[..cut]);
-        rest = &rest[cut..];
-    }
-    if !rest.is_empty() || pieces.is_empty() {
-        pieces.push(rest);
-    }
-    pieces
-}
-
-fn continues_cluster(next: &str) -> bool {
-    next.chars().next().is_some_and(|c| {
-        matches!(c as u32,
-            0x200D | 0xFE00..=0xFE0F | 0xE0100..=0xE01EF | 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF
-            | 0x20D0..=0x20FF | 0xFE20..=0xFE2F | 0x1F3FB..=0x1F3FF | 0xE0020..=0xE007F | 0x3099..=0x309A)
-    })
-}
-
 pub enum Recipient<'k> {
     Primary(&'k SignedPublicKey),
     Subkey(&'k pgp::composed::SignedPublicSubKey),
@@ -447,6 +483,8 @@ pub struct EncryptionSetup {
     certs: Vec<SignedPublicKey>,
     encryption_keys: Vec<(usize, KeyRef)>,
     pub intended: Vec<Fingerprint>,
+    /// Every recipient gets the message through a post-quantum key.
+    pub quantum_safe: bool,
 }
 
 impl EncryptionSetup {
@@ -463,11 +501,16 @@ impl EncryptionSetup {
         let t = now();
         let mut intended: Vec<Fingerprint> = Vec::new();
         let mut encryption_keys: Vec<(usize, KeyRef)> = Vec::new();
-        for (index, view) in views.iter().chain(std::iter::once(&own_view)).enumerate() {
+        // RFC 9980 3.1: one classic session key packet makes the whole message classic, so post-quantum keys are
+        // used only when everyone has one, and then only they (never also the classic subkey beside them).
+        let all = || views.iter().chain(std::iter::once(&own_view));
+        let quantum_safe = all().all(|v| v.pq_encryption_key(t).is_some());
+        for (index, view) in all().enumerate() {
             if !intended.contains(&view.fingerprint) {
                 intended.push(view.fingerprint.clone());
             }
-            let k = view.encryption_key(t).expect("usable_view checked it");
+            let k = if quantum_safe { view.pq_encryption_key(t) } else { view.encryption_key(t) }
+                .expect("usable_view checked it");
             if !encryption_keys.iter().any(|(_, e)| e.fingerprint == k.fingerprint) {
                 encryption_keys.push((index, k.clone()));
             }
@@ -475,7 +518,7 @@ impl EncryptionSetup {
         if secret_signer(&key, &own_view).is_none() {
             return Err(Failure::new(Code::NoSigningKey, "no secret signing key"));
         }
-        Ok(EncryptionSetup { key, own, own_view, certs, encryption_keys, intended })
+        Ok(EncryptionSetup { key, own, own_view, certs, encryption_keys, intended, quantum_safe })
     }
 
     pub fn signing(&self) -> &dyn SigningKey {
@@ -490,31 +533,24 @@ impl EncryptionSetup {
     }
 }
 
+pub struct Encrypted {
+    pub message: String,
+    pub quantum_safe: bool,
+}
+
 /// Encrypts `text` to every recipient and to the sender (so their other devices can read it too), signed by the
-/// sender. Returns one armored message per piece, each within Telegram's message limit.
-pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Vec<String>> {
+/// sender, as one armored message. `TooLarge` if it doesn't fit one Telegram message: the app sends it as a file.
+pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Encrypted> {
     check_size(text, MAX_PLAINTEXT)?;
     if text.is_empty() {
         return Err(Failure::new(Code::BadRequest, "empty text"));
     }
     let setup = EncryptionSetup::new(recipients, signer)?;
-    let targets = setup.targets();
-    let mut budget = CHUNK_BYTES;
-    'retry: loop {
-        let mut out = Vec::new();
-        for piece in split_text(text, budget) {
-            let armored = encrypt_one(piece, &targets, &setup.intended, setup.signing())?;
-            if armored.len() > MAX_MESSAGE_CHARS {
-                if budget <= 64 {
-                    return Err(Failure::new(Code::TooLarge, "recipients' keys leave no room for text"));
-                }
-                budget = budget * 3 / 4;
-                continue 'retry;
-            }
-            out.push(armored);
-        }
-        return Ok(out);
+    let message = encrypt_one(text, &setup.targets(), &setup.intended, setup.signing())?;
+    if message.len() > MAX_MESSAGE_CHARS {
+        return Err(Failure::new(Code::TooLarge, "doesn't fit one message"));
     }
+    Ok(Encrypted { message, quantum_safe: setup.quantum_safe })
 }
 
 /// The signature names every recipient (RFC 9580 Intended Recipient Fingerprint), so it can't be re-encrypted to
@@ -585,6 +621,16 @@ pub enum SignatureStatus {
 pub struct Decrypted {
     pub text: String,
     pub signature: SignatureStatus,
+    pub quantum_safe: bool,
+}
+
+/// Whether every public-key session key packet uses a post-quantum algorithm (and there is at least one).
+pub fn quantum_safe(esk: &[pgp::composed::Esk]) -> bool {
+    !esk.is_empty()
+        && esk.iter().all(|e| match e {
+            pgp::composed::Esk::PublicKeyEncryptedSessionKey(p) => p.algorithm().is_ok_and(cert::is_pq),
+            pgp::composed::Esk::SymKeyEncryptedSessionKey(_) => false,
+        })
 }
 
 /// Decrypts one armored message with `secret`, and checks its signature against `senders`.
@@ -595,13 +641,13 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decryp
     let sender_certs = senders.iter().filter_map(|s| parse_public(s).ok()).collect::<Vec<_>>();
 
     let (message, _) = Message::from_string(armored).map_err(Failure::malformed)?;
-    match &message {
+    let pq = match &message {
         Message::Encrypted { esk, .. } if esk.len() > MAX_SESSION_KEY_PACKETS => {
             return Err(Failure::new(Code::TooLarge, "too many session key packets"));
         }
-        Message::Encrypted { .. } => {}
+        Message::Encrypted { esk, .. } => quantum_safe(esk),
         _ => return Err(Failure::new(Code::NotEncrypted, "not an encrypted message")),
-    }
+    };
 
     let password = Password::empty();
     let ring = TheRing {
@@ -654,7 +700,7 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decryp
     }
     let signature = check_signatures(&message, &sender_certs, &[key.primary_key.fingerprint()]);
     let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
-    Ok(Decrypted { text, signature })
+    Ok(Decrypted { text, signature, quantum_safe: pq })
 }
 
 pub fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {

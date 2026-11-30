@@ -21,6 +21,7 @@ rust_static_library(
     tags = ["manual"],
     deps = [
         "@lumigram_pgp_crates//:aes-gcm",
+        "@lumigram_pgp_crates//:hkdf",
         "@lumigram_pgp_crates//:pgp",
         "@lumigram_pgp_crates//:rand",
         "@lumigram_pgp_crates//:serde",

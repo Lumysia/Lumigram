@@ -163,7 +163,7 @@ fn readdressed_message_is_not_shown_as_written_to_us() {
     let alice = generate("Alice");
     let bob = generate("Bob");
     let carol = generate("Carol");
-    let to_bob = &encrypt("Yes, I agree. Send it.", &[&bob.public], &alice.secret)[0];
+    let to_bob = &encrypt("Yes, I agree. Send it.", &[&bob.public], &alice.secret);
 
     let v = decrypt(to_bob, &bob.secret, &[&alice.public]);
     assert_eq!(
@@ -180,10 +180,11 @@ fn readdressed_message_is_not_shown_as_written_to_us() {
     for packet in PacketParser::new(&dearmor(to_bob)[..]) {
         match packet.unwrap() {
             Packet::PublicKeyEncryptedSessionKey(p) if session.is_none() => {
-                if let Ok(Ok(k)) =
-                    bob_key.secret_subkeys[0].key.decrypt(&Password::empty(), p.values().unwrap(), EskType::V3_4)
-                {
-                    session = Some(k);
+                // Bob's post-quantum subkey (both keys have one, so that is what the message uses).
+                for sub in &bob_key.secret_subkeys {
+                    if let Ok(Ok(k)) = sub.key.decrypt(&Password::empty(), p.values().unwrap(), EskType::V3_4) {
+                        session = Some(k);
+                    }
                 }
             }
             Packet::SymEncryptedProtectedData(p) => {

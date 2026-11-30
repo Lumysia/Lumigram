@@ -26,6 +26,12 @@ pub struct KeyRef {
     pub key_id: KeyId,
     pub created: u32,
     pub expires: Option<u32>,
+    /// A post-quantum hybrid encryption key (RFC 9980 ML-KEM + X25519/X448).
+    pub pq: bool,
+}
+
+pub fn is_pq(algorithm: PublicKeyAlgorithm) -> bool {
+    matches!(algorithm, PublicKeyAlgorithm::MlKem768X25519 | PublicKeyAlgorithm::MlKem1024X448)
 }
 
 impl KeyRef {
@@ -62,12 +68,21 @@ impl CertView {
         !self.revoked && self.created <= time.saturating_add(CLOCK_SKEW) && self.expires.is_none_or(|end| time < end)
     }
 
-    /// The newest encryption key usable at `time`.
-    pub fn encryption_key(&self, time: u32) -> Option<&KeyRef> {
+    fn newest_encryption_key(&self, time: u32, pq: bool) -> Option<&KeyRef> {
         if !self.is_valid_at(time) {
             return None;
         }
-        self.encryption.iter().filter(|k| k.usable_at(time)).max_by_key(|k| k.created)
+        self.encryption.iter().filter(|k| k.pq == pq && k.usable_at(time)).max_by_key(|k| k.created)
+    }
+
+    /// The newest classic encryption key usable at `time`, else the newest post-quantum one.
+    pub fn encryption_key(&self, time: u32) -> Option<&KeyRef> {
+        self.newest_encryption_key(time, false).or_else(|| self.newest_encryption_key(time, true))
+    }
+
+    /// The newest post-quantum encryption key usable at `time`.
+    pub fn pq_encryption_key(&self, time: u32) -> Option<&KeyRef> {
+        self.newest_encryption_key(time, true)
     }
 
     /// Every signing key that was usable at `time`.
@@ -213,6 +228,7 @@ pub fn evaluate(cert: &SignedPublicKey) -> CertView {
             key_id: primary.legacy_key_id(),
             created: primary_created,
             expires,
+            pq: is_pq(primary.algorithm()),
         };
         if f.encrypt && primary.algorithm().can_encrypt() {
             encryption.push(key.clone());
@@ -275,6 +291,7 @@ fn evaluate_subkey(
         key_id: sub.key.legacy_key_id(),
         created,
         expires: expiry(created, binding),
+        pq: is_pq(sub.key.algorithm()),
     };
     let f = flags(binding, sub.key.algorithm());
     Some((key_ref, binding.clone(), f))
