@@ -46,6 +46,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         Section(header: strings.privacyHeader, rows: [
             .toggle(strings.hideInAppSwitcher, .hideInAppSwitcher),
             .toggle(strings.keepChatsOutOfSiri, .keepChatsOutOfSiri),
+            .toggle(strings.stripFileMetadata, .stripFileMetadata),
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
         ], footer: strings.privacyFooter),
