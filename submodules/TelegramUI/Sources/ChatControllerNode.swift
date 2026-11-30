@@ -79,6 +79,7 @@ import ChatRichTextEditorComposer
 import ChatHistoryListViewBackend
 import MessageWidget
 import LumigramCore
+import LumigramUI
 import TabBarLayout
 
 final class VideoNavigationControllerDropContentItem: NavigationControllerDropContentItem {
@@ -5434,7 +5435,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     // Markdown conversion, trim, the 4096 split and each piece's entities:
                     // `chatComposerTextMessages` (TextFormat), shared with the composer harness's send-path oracle.
-                    let textMessages = chatComposerTextMessages(effectiveInputText: effectiveInputText, businessLinkSetup: isBusinessLinkSetup)
+                    let textMessages = chatComposerTextMessages(effectiveInputText: lumigramCleanedLinks(in: effectiveInputText), businessLinkSetup: isBusinessLinkSetup) // MARK: Lumigram
                     for (text, entities) in textMessages.pieces {
                         do {
                             var attributes: [MessageAttribute] = []
