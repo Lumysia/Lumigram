@@ -82,6 +82,7 @@ extension LumigramStrings {
     var turnOn: String { self.text("Turn On", zh: "打开") }
     /// LumigramCore's texts, shared with Telegram's modules: the lock's three words.
     var core: LumigramEncryptionStrings { LumigramEncryptionStrings(languageCode: self.text("en", zh: "zh")) }
+    var keyChangedToast: String { self.text("Their encryption key changed.", zh: "对方的加密密钥变了。") }
     var keyShared: String { self.text("🔑 Key shared", zh: "🔑 已分享密钥") }
     var theirKey: String { self.text("🔑 Their key", zh: "🔑 对方的密钥") }
     var theirKeyVerified: String { self.text("🔑 Their key · verified", zh: "🔑 对方的密钥 · 已验证") }

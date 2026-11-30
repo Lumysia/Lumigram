@@ -103,6 +103,9 @@ public enum LumigramEncryption {
     public static var sendMenu: ((_ account: Int64, _ chat: Int64) -> [LumigramSendMenuItem])?
     /// Set by LumigramUI: a chat's lock, nil where chats can't be encrypted.
     public static var lock: ((_ account: Int64, _ chat: Int64) -> LumigramChatLock?)?
+    /// Set by LumigramUI: whether someone's key in this chat changed and the user hasn't dealt with it yet (Verify,
+    /// Trust or Keep Previous Key); the lock carries a warning while it did.
+    public static var keyChanged: ((_ account: Int64, _ chat: Int64) -> Bool)?
     /// Set by LumigramUI: the lock in the message field was tapped.
     public static var lockTapped: ((_ account: Int64, _ chat: Int64) -> Void)?
 
@@ -133,6 +136,9 @@ public enum LumigramChatLock: Int32 {
     /// On, but their key (or, in a group, anyone's) hasn't come yet.
     case waiting = 1
     case encrypted = 2
+
+    /// Added to the lock's value in the message field while a key change waits for the user.
+    public static let keyChangedFlag: Int32 = 0x100
 }
 
 /// The lock in a chat's message field, as `ChatTextInputAccessoryItem.lumigramLock`'s value; nil where there is
@@ -143,7 +149,7 @@ public func lumigramInputLock(account: Int64, chat: Int64?, isChannel: Bool, ref
         return nil
     }
     LumigramEncryption.watchLock(account: account, chat: chat, refresh: refresh)
-    return lock.rawValue
+    return lock.rawValue | (LumigramEncryption.keyChanged?(account, chat) == true ? LumigramChatLock.keyChangedFlag : 0)
 }
 
 /// Whether a message is shown decrypted: an OpenPGP message, or a file shown as its decrypted text or media with
@@ -266,6 +272,7 @@ public struct LumigramEncryptionStrings {
     }
     public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encryption" }
     /// The lock's three states, the same words everywhere.
+    public var keyChanged: String { self.isChinese ? "对方的密钥变了" : "their key changed" }
     public func lock(_ lock: LumigramChatLock) -> String {
         switch lock {
         case .encrypted:
