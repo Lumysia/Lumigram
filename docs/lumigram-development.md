@@ -152,10 +152,13 @@ Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, 
 opens. The literal data is the original file; its name, kind and size ride in signed notations
 (`filename@`, `media@` and `caption@lumigram.lumysia.net`), and the caption is encrypted with it. With Strip File Metadata on,
 images lose their location and camera metadata before encryption, as plain uploads do. Decryption streams (`files.rs`): at most 512 KiB of
-packets before the data, at most four signatures, decompressed output capped at 16 MiB plus 64 times the input,
-written to a `.partial` file that becomes the result only after the integrity and signature checks. The decrypted
+packets before the data, at most four signatures, decompressed output capped at 16 MiB plus 64 times the input (and
+at `automaticMaxOutput`, four times the input up to 200 MB, without a tap), written to a `.partial` file that becomes the result only after the integrity and signature checks. The decrypted
 file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
-message with that media in place of the document; it is removed with the chat's encryption, the key or the account.
+message with that media in place of the document. Nothing starts from there: `ChatHistoryListNode` passes the
+messages on and two entries around the screen to `lumigramDecryptNearScreen`, which decrypts a file when it fits the most
+generous of Telegram's automatic download limits (photo, video, file) on for that chat type, network and author, up
+to 50 MB (`decryptsWithoutTap`), or once it is downloaded by hand; the rest waits for Decrypt. The decrypted copy is removed with the chat's encryption, the key or the account.
 
 A group of up to 200 people encrypts to every member who shared a key and leaves out the others (strict mode: only
 keys the user trusted). The member list is read again right before each send (one server page, which is why 200),

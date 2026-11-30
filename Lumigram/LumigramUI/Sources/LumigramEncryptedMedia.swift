@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import SwiftSignalKit
 import TelegramCore
 import AccountContext
+import TelegramUIPreferences
 import LumigramBase
 import LumigramCore
 import LumigramPGP
@@ -13,11 +14,12 @@ import LumigramPGP
 ///
 /// Sending: the media's bytes become an OpenPGP file (signed, encrypted to every recipient and to us) that any
 /// OpenPGP app opens; its name, kind and caption ride in signature notations; it goes as a document with no
-/// thumbnail. Receiving: in an encrypted chat the file is fetched and decrypted on its own (up to `autoSize`, any
-/// size once downloaded), as a stream, into Telegram's media storage on this device; from then on the message is
-/// shown with the decrypted media in place of the file, so the photo, the player and the gallery work as usual.
-/// Nothing decrypted is shown before the whole file passed its integrity check, and the decrypted copies go when the
-/// key, the chat's encryption or the account does.
+/// thumbnail. Receiving: in an encrypted chat a file near the screen is fetched and decrypted on its own when
+/// Telegram's automatic download would fetch it (up to `autoSize`, any size once downloaded), else on a tap, as a
+/// stream, into Telegram's media storage on this device; from then on the message is shown with the decrypted media
+/// in place of the file, so the photo, the player and the gallery work as usual. Nothing decrypted is shown before
+/// the whole file passed its integrity check, and the decrypted copies go when the key, the chat's encryption or the
+/// account does.
 enum LumigramEncryptedMedia {
     static let mediaNotation = "media@lumigram.lumysia.net"
     static let captionNotation = "caption@lumigram.lumysia.net"
@@ -299,16 +301,79 @@ enum LumigramEncryptedMedia {
                 return self.substituted(message, account: account, record: record, ids: ids)
             }
         }
-        let chatEncrypts = LumigramEncryptionEngine.state(account: account, chat: message.id.peerId.toInt64()) != .off
-        let ours = !message.flags.contains(.Incoming) && file.fileName == LumigramEncryption.mediaFileName
-        let downloaded = mediaBox.completedResourcePath(file.resource) != nil
+        // Without a tap, decrypting starts only for files near the screen (`nearScreen`).
         self.lock.lock()
         let asked = self.requested.contains(key)
         self.lock.unlock()
-        if asked || ((chatEncrypts || ours) && ((file.size ?? 0) <= self.autoSize || downloaded)) {
+        if asked {
             self.start(message, file: file, context: context)
         }
         return message
+    }
+
+    /// Files being watched until they are downloaded by hand, by `name`; only while near the screen.
+    private static var watched: [String: Disposable] = [:]
+
+    /// Decrypts the encrypted files of messages near the screen that fit Telegram's automatic download limits here
+    /// (`autoDownloadLimits` for the message's author) or are on this device already; the rest wait for a tap, or for
+    /// the file to be downloaded by hand.
+    static func nearScreen(_ messages: [EngineRawMessage], context: AccountContext, autoDownloadLimits: (EngineRawMessage) -> [Int64]) {
+        let account = context.account.peerId.toInt64()
+        let mediaBox = context.account.postbox.mediaBox
+        var near = Set<String>()
+        var starts: [(EngineRawMessage, TelegramMediaFile)] = []
+        var watch: [(String, EngineRawMessage, TelegramMediaFile)] = []
+        for message in messages {
+            guard let file = self.encryptedFile(message), LumigramEncryptionEngine.isEncryptableChat(message.id.peerId.toInt64()) else {
+                continue
+            }
+            let key = self.name(account, file.fileId)
+            if self.state(key) != nil {
+                continue
+            }
+            let chatEncrypts = LumigramEncryptionEngine.state(account: account, chat: message.id.peerId.toInt64()) != .off
+            let ours = !message.flags.contains(.Incoming) && file.fileName == LumigramEncryption.mediaFileName
+            if !chatEncrypts && !ours {
+                continue
+            }
+            let downloaded = mediaBox.completedResourcePath(file.resource) != nil
+            if LumigramEncryptionRules.decryptsWithoutTap(chatEncrypts: chatEncrypts, ours: ours, downloaded: downloaded, autoDownloadLimits: autoDownloadLimits(message), size: file.size, limit: self.autoSize) {
+                starts.append((message, file))
+            } else {
+                near.insert(key)
+                watch.append((key, message, file))
+            }
+        }
+        var stopped: [Disposable] = []
+        self.lock.lock()
+        for (key, disposable) in self.watched where key.hasPrefix("\(account):") && !near.contains(key) {
+            self.watched[key] = nil
+            stopped.append(disposable)
+        }
+        let newWatch = watch.filter { self.watched[$0.0] == nil }
+        let disposables = newWatch.map { _ in MetaDisposable() }
+        for (index, item) in newWatch.enumerated() {
+            self.watched[item.0] = disposables[index]
+        }
+        self.lock.unlock()
+        stopped.forEach { $0.dispose() }
+        for (message, file) in starts {
+            self.start(message, file: file, context: context)
+        }
+        // A file downloaded by tapping it is decrypted once it is here.
+        for (index, (key, message, file)) in newWatch.enumerated() {
+            disposables[index].set((mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: false))
+            |> filter { $0.complete }
+            |> take(1)
+            |> deliverOn(self.queue)).start(next: { _ in
+                self.lock.lock()
+                let current = self.watched.removeValue(forKey: key)
+                self.lock.unlock()
+                if current != nil {
+                    self.start(message, file: file, context: context)
+                }
+            }))
+        }
     }
 
     /// Whether the file's signer counts as the author's key now: it follows Trust, a key change or Forget, which
@@ -710,6 +775,25 @@ public func lumigramShownMessage(_ message: EngineRawMessage, context: AccountCo
     lumigramPruneOnce(context: context)
     LumigramEncryptionSearch.note(message, context: context)
     return LumigramEncryptedMedia.shownMessage(message, context: context)
+}
+
+/// Called with the messages on and just around the screen: decrypts their encrypted files when they fit the most
+/// generous of Telegram's automatic download limits (photos, videos, files) for this chat type, network and author.
+/// What a file holds is hidden until it is decrypted, and Telegram sees its size anyway; others wait for a tap.
+public func lumigramDecryptNearScreen(_ messages: [EngineRawMessage], associatedData: ChatMessageItemAssociatedData, context: AccountContext) {
+    let settings = context.sharedContext.currentAutomaticMediaDownloadSettings
+    let network = associatedData.automaticDownloadNetworkType
+    LumigramEncryptedMedia.nearScreen(messages, context: context, autoDownloadLimits: { message in
+        if (network == .cellular && !settings.cellular.enabled) || (network == .wifi && !settings.wifi.enabled) {
+            return []
+        }
+        var peerType = associatedData.automaticDownloadPeerType
+        if case .group = peerType, let author = message.author?.id, associatedData.contactsPeerIds.contains(author) {
+            peerType = .contact
+        }
+        let categories = effectiveAutodownloadCategories(settings: settings, networkType: network)
+        return [categories.photo, categories.video, categories.file].filter { isAutodownloadEnabledForPeerType(peerType, category: $0) }.map { Int64($0.sizeLimit) }
+    })
 }
 
 /// Whether the message shows decrypted media: the gallery and the player use the message itself then.
