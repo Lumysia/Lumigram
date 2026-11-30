@@ -54,23 +54,17 @@ private struct ListEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(title, value):
             let toggle = self.toggle
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return lumigramSwitchItem(presentationData, title: title, value: value, sectionId: self.section) { value in
                 toggle?(value)
-            })
+            }
         case let .button(title, destructive):
-            let action = self.action
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: destructive ? .destructive : .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                action?()
-            })
+            return lumigramRowItem(presentationData, title: title, color: destructive ? .destructive : .accent, sectionId: self.section, action: self.action)
         case let .disclosure(title, label):
-            let action = self.action
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
-                action?()
-            })
+            return lumigramRowItem(presentationData, title: title, detail: label, arrow: true, sectionId: self.section, action: self.action)
         case let .value(label, text):
-            return ItemListTextWithLabelItem(presentationData: presentationData, label: label, text: text, style: .blocks, enabledEntityTypes: [], multiline: true, sectionId: self.section, action: nil)
+            return lumigramRowItem(presentationData, title: label, detail: text, sectionId: self.section, action: nil)
         case let .monospace(text):
-            return ItemListMultilineTextItem(presentationData: presentationData, text: text, enabledEntityTypes: [], font: .monospace, sectionId: self.section, style: .blocks)
+            return lumigramRowItem(presentationData, title: text, monospace: true, sectionId: self.section, action: nil)
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
@@ -137,4 +131,38 @@ func lumigramListScreen(context: AccountContext, title: @escaping (LumigramStrin
     let controller = ItemListController(context: context, state: signal)
     handle.controller = controller
     return (controller, handle)
+}
+
+// MARK: Rows
+
+enum LumigramRowColor {
+    case primary
+    case accent
+    case destructive
+}
+
+/// Every Lumigram row that isn't a switch or a choice: buttons, values and rows that open a screen. They share one
+/// upstream glass item, so a card has one corner radius and one separator inset; the title wraps instead of
+/// truncating, and a value sits under it on as many lines as it needs.
+func lumigramRowItem(_ presentationData: ItemListPresentationData, title: String, color: LumigramRowColor = .primary, monospace: Bool = false, detail: String = "", arrow: Bool = false, sectionId: ItemListSectionId, action: (() -> Void)?) -> ListViewItem {
+    let theme = presentationData.theme.list
+    let textColor: UIColor
+    switch color {
+    case .primary:
+        textColor = theme.itemPrimaryTextColor
+    case .accent:
+        textColor = theme.itemAccentColor
+    case .destructive:
+        textColor = theme.itemDestructiveColor
+    }
+    let size = presentationData.fontSize.itemListBaseFontSize
+    let font = monospace ? Font.monospace(size) : Font.regular(size)
+    let item = ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, attributedTitle: NSAttributedString(string: title, font: font, textColor: textColor), label: detail, labelStyle: detail.isEmpty ? .text : .multilineDetailText, sectionId: sectionId, style: .blocks, disclosureStyle: arrow ? .arrow : .none, action: action)
+    item.selectable = action != nil
+    return item
+}
+
+/// A switch whose title wraps onto more lines instead of running under the switch.
+func lumigramSwitchItem(_ presentationData: ItemListPresentationData, title: String, value: Bool, sectionId: ItemListSectionId, updated: @escaping (Bool) -> Void) -> ListViewItem {
+    return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, maximumNumberOfLines: 0, sectionId: sectionId, style: .blocks, updated: updated)
 }
