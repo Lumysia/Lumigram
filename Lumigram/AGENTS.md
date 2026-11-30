@@ -12,16 +12,17 @@ root `CLAUDE.md` for how Telegram's code is built and organised.
     setting, in the app group; nothing in Postbox), its keys and small pure helpers. Telegram's UI modules and the
     notification service import it, so it changes only when a setting is added.
   - `LumigramUI` holds everything that needs Telegram's modules; only `TelegramUI` and `PeerInfoScreen` import it.
-  - `LumigramPGP` is the OpenPGP core (Rust) with its Swift wrapper and depends on nothing of Telegram's; only
-    `LumigramUI` imports it.
+  - `LumigramPGP` is the OpenPGP core (Rust) with its Swift wrapper, and the encryption keys and rules in plain
+    Swift. It depends on `LumigramBase` and `LumigramCore` and nothing of Telegram's; `LumigramUI` and the
+    notification service import it.
 - A change inside Telegram's code is a hook of one to five lines that calls into our modules, marked
   `// MARK: Lumigram` (or `# MARK: Lumigram` in BUILD files). `git grep "MARK: Lumigram"` lists every hook.
 - Following Telegram comes before features. A feature that needs bigger hooks, several hooks across Telegram's
   modules, or `LumigramUI` imported by another Telegram module isn't worth carrying.
   - One exception, made deliberately and only once: encrypted messages (`LumigramPGP`, see
-    `docs/lumigram-development.md`) hook a dozen places across TelegramCore, TelegramUI, the chat components, the
-    chat list and the notification service, because private messaging that is easy to use is what sets Lumigram
-    apart. It is not a precedent. Each of its hooks is still one line calling one function of ours, and none touches
+    `docs/lumigram-development.md`) hook about twenty places across TelegramCore, TelegramUI, the chat components,
+    the chat list, the profile and the notification service, because private messaging that is easy to use is what
+    sets Lumigram apart. It is not a precedent. Each of its hooks is still one line calling one function of ours, and none touches
     Postbox.
 - No Postbox schema changes, and nothing restored that upstream deleted.
 - A new setting is a `LumigramSettings.Key` plus a row (a toggle or a choice) in `LumigramUI`'s section list. Every
