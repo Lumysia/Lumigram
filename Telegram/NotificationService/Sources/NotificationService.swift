@@ -620,7 +620,7 @@ private struct NotificationContent: CustomStringConvertible {
         if let subtitle = self.subtitle {
             content.subtitle = subtitle
         }
-        if let body = self.body {
+        if let body = self.body.map(lumigramNotificationBody) { // MARK: Lumigram
             if #available(iOS 18.0, *) {
                 // Not while locked: the locked message below replaces only `body`, and an `attributedBody` set
                 // here would still show the message's text.

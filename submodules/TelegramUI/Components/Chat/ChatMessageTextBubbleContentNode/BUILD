@@ -16,6 +16,7 @@ swift_library(
         "//submodules/Display",
         "//submodules/TelegramCore",
         "//submodules/TextFormat",
+        "//Lumigram/LumigramCore:LumigramCore",
         "//submodules/UrlEscaping",
         "//submodules/TelegramUniversalVideoContent",
         "//submodules/TextSelectionNode",

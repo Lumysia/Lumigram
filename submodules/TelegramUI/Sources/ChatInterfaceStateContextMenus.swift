@@ -33,6 +33,7 @@ import ChatRichTextEditorComposer
 import SettingsUI
 import TextNodeWithEntities
 import ChatControllerInteraction
+import LumigramUI
 import ChatMessageItemCommon
 import ChatMessageDateAndStatusNode
 import ChatMessageItemView
@@ -914,7 +915,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         var canEdit = false
         if !isAction {
             let message = messages[0]
-            canEdit = canEditMessage(context: context, limitsConfiguration: limitsConfiguration, message: message)
+            canEdit = canEditMessage(context: context, limitsConfiguration: limitsConfiguration, message: message) && lumigramAllowsEditing(message.text) // MARK: Lumigram
         }
         
         let translationSettings: TranslationSettings
@@ -1669,6 +1670,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
+        actions.append(contentsOf: lumigramMessageActions(context: context, message: message)) // MARK: Lumigram
         if data.canEdit && !isPinnedMessages && !isMigrated {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_MessageDialogEdit, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)

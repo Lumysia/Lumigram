@@ -5828,7 +5828,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     // Markdown conversion, trim, the 4096 split and each piece's entities:
                     // `chatComposerTextMessages` (TextFormat), shared with the composer harness's send-path oracle.
                     let textMessages = chatComposerTextMessages(effectiveInputText: lumigramCleanedLinks(in: effectiveInputText), businessLinkSetup: isBusinessLinkSetup) // MARK: Lumigram
-                    for (text, entities) in textMessages.pieces {
+                    for (text, entities) in lumigramOutgoingPieces(textMessages.pieces, context: self.context, peerId: self.chatLocation.peerId) { // MARK: Lumigram
                         do {
                             var attributes: [MessageAttribute] = []
                             if !entities.isEmpty {
