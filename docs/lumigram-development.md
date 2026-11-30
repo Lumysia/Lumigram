@@ -93,7 +93,7 @@ If the generated project fails with "Telegram_xcodeproj: no such package" after 
 
 ## Encrypted messages
 
-Encrypted one-to-one chats are the one feature that hooks many places in Telegram's code (the exception is recorded
+Encrypted one-to-one chats (people, bots, and Saved Messages to one's own key) are the one feature that hooks many places in Telegram's code (the exception is recorded
 in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 
 - `Lumigram/LumigramPGP/rust`: the OpenPGP core on [rPGP](https://github.com/rpgp/rpgp). `lib.rs` exposes two C
@@ -102,7 +102,12 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   input limits. Keys are v4 Ed25519/Cv25519 and messages SEIPDv1 with AES-256, which GnuPG 2.4 reads; v6 keys and
   messages are read too. `Sources/LumigramPGP.swift` is the Swift side.
 - `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
-  decrypting closures at launch (`lumigramStartEncryption`).
+  decrypting closures at launch (`lumigramStartEncryption`). `EncryptionMarkGlyph.swift` draws the lock or warning
+  before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
+  text; the time string itself keeps the emoji for VoiceOver.
+- There is no switch for the whole feature: Turn On in a chat creates the account's key when it has none
+  (`LumigramEncryptionRules.turnOnAction`). 480011 and 480181 had one; where it was off, chats encrypted then are
+  moved to Send Unencrypted on first load (`LumigramRetiredSwitch`).
 - `LumigramUI/Sources/LumigramEncryption*.swift`: `Rules` holds the decisions in plain values (when a chat
   encrypts, how key messages are trusted and ordered, how own keys are stored and picked); `Contacts` is the JSON file
   of contacts' keys per account in the app group; `Keychain` stores own secret keys, one item per key named
