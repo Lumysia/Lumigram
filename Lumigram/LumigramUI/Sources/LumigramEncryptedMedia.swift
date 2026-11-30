@@ -1,7 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import AccountContext
 import LumigramBase
@@ -75,13 +74,13 @@ enum LumigramEncryptedMedia {
     private static var requested = Set<String>()
     private static var marks: [String: Bool] = [:]
     private static var shownRecords: [String: Record] = [:]
-    private static var shownIds = Set<MediaId>()
+    private static var shownIds = Set<EngineMedia.Id>()
     private static let queue = Queue(name: "lumigram.encrypted-media")
 
     // MARK: Sending
 
     /// The bytes to encrypt and what the recipient needs to show them.
-    private static func source(_ media: Media) -> (resource: MediaResource, details: LumigramMediaDetails, name: String)? {
+    private static func source(_ media: EngineRawMedia) -> (resource: EngineRawMediaResource, details: LumigramMediaDetails, name: String)? {
         if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
             let details = LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg", width: Int(largest.dimensions.width), height: Int(largest.dimensions.height))
             return (largest.resource, details, "photo.jpg")
@@ -232,7 +231,7 @@ enum LumigramEncryptedMedia {
                     let size = ((try? FileManager.default.attributesOfItem(atPath: output))?[.size] as? NSNumber)?.int64Value ?? 0
                     let encrypted = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max), size: size)
                     mediaBox.moveResourceData(encrypted.id, fromTempPath: output)
-                    let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: 1 ... Int64.max)), partialReference: nil, resource: encrypted, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/pgp-encrypted", size: size, attributes: [.FileName(fileName: LumigramEncryption.mediaFileName)], alternativeRepresentations: [])
+                    let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: 1 ... Int64.max)), partialReference: nil, resource: encrypted, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/pgp-encrypted", size: size, attributes: [.FileName(fileName: LumigramEncryption.mediaFileName)], alternativeRepresentations: [])
                     let keyMessage = LumigramEncryptionEngine.pendingKeyMessage(own, account: account, chat: chat, strings: strings)
                     subscriber.putNext((file, keyMessage))
                     subscriber.putCompletion()
@@ -244,7 +243,7 @@ enum LumigramEncryptedMedia {
 
     // MARK: Showing
 
-    private static func name(_ account: Int64, _ fileId: MediaId) -> String {
+    private static func name(_ account: Int64, _ fileId: EngineMedia.Id) -> String {
         return "\(account):\(fileId.namespace):\(fileId.id)"
     }
 
@@ -254,7 +253,7 @@ enum LumigramEncryptedMedia {
 
     /// Where the decrypted bytes and their record are kept in Telegram's media storage: ids made from the encrypted
     /// file's, the same on every launch.
-    private static func ids(_ fileId: MediaId) -> (data: Int64, record: Int64) {
+    private static func ids(_ fileId: EngineMedia.Id) -> (data: Int64, record: Int64) {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in "lumigram-decrypted:\(fileId.namespace):\(fileId.id)".utf8 {
             hash = (hash ^ UInt64(byte)) &* 0x100000001b3
@@ -263,7 +262,7 @@ enum LumigramEncryptedMedia {
         return (data, data + 1)
     }
 
-    private static func encryptedFile(_ message: Message) -> TelegramMediaFile? {
+    private static func encryptedFile(_ message: EngineRawMessage) -> TelegramMediaFile? {
         guard message.media.count == 1, let file = message.media.first as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType) else {
             return nil
         }
@@ -282,8 +281,8 @@ enum LumigramEncryptedMedia {
         self.lock.unlock()
     }
 
-    private static func loadRecord(_ mediaBox: MediaBox, id: Int64) -> Record? {
-        guard let path = mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: id).id), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+    private static func loadRecord(_ telegramAccount: Account, id: Int64) -> Record? {
+        guard let path = telegramAccount.postbox.mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: id).id), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
             return nil
         }
         return try? JSONDecoder().decode(Record.self, from: data)
@@ -291,7 +290,7 @@ enum LumigramEncryptedMedia {
 
     /// The message as it is shown: with the decrypted media in place of an encrypted file, once there is one. Starts
     /// decrypting when it should and isn't yet.
-    static func shownMessage(_ message: Message, context: AccountContext) -> Message {
+    static func shownMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
         guard let file = self.encryptedFile(message), LumigramEncryptionEngine.isEncryptableChat(message.id.peerId.toInt64()) else {
             return message
         }
@@ -310,7 +309,7 @@ enum LumigramEncryptedMedia {
         case .working?, .failed?:
             return message
         case nil:
-            if decryptedExists, let record = self.loadRecord(mediaBox, id: ids.record) {
+            if decryptedExists, let record = self.loadRecord(context.account, id: ids.record) {
                 self.setState(key, .ready(record))
                 return self.substituted(message, account: account, record: record, ids: ids)
             }
@@ -327,7 +326,7 @@ enum LumigramEncryptedMedia {
         return message
     }
 
-    private static func substituted(_ message: Message, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> Message {
+    private static func substituted(_ message: EngineRawMessage, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
         let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
         if record.details.kind == .text, let text = record.text {
             self.lock.lock()
@@ -340,7 +339,7 @@ enum LumigramEncryptedMedia {
         self.lock.lock()
         self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
         self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
-        self.shownIds.insert(media.id ?? MediaId(namespace: 0, id: 0))
+        self.shownIds.insert(media.id ?? EngineMedia.Id(namespace: 0, id: 0))
         self.lock.unlock()
         return message.withUpdatedMedia([media]).withUpdatedText(record.caption).withUpdatedAttributes(attributes)
     }
@@ -376,7 +375,7 @@ enum LumigramEncryptedMedia {
     }
 
     /// The decrypted record of an encrypted file shown in `message`, for the message menu.
-    static func record(_ message: Message, context: AccountContext) -> Record? {
+    static func record(_ message: EngineRawMessage, context: AccountContext) -> Record? {
         let account = context.account.peerId.toInt64()
         self.lock.lock()
         let shown = self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]
@@ -394,13 +393,13 @@ enum LumigramEncryptedMedia {
     }
 
     /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual.
-    private static func media(_ record: Record, id: Int64) -> Media {
+    private static func media(_ record: Record, id: Int64) -> EngineRawMedia {
         let details = record.details
         let resource = LocalFileMediaResource(fileId: id, size: record.size)
         let size = PixelDimensions(width: Int32(clamping: details.width ?? 0), height: Int32(clamping: details.height ?? 0))
         let duration = details.duration ?? 0.0
         if details.kind == .photo {
-            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: size, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: size, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         var attributes: [TelegramMediaFileAttribute] = []
         switch details.kind {
@@ -422,11 +421,11 @@ enum LumigramEncryptedMedia {
         case .file, .photo, .text:
             attributes = [.FileName(fileName: record.name)]
         }
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: details.mimeType, size: record.size, attributes: attributes, alternativeRepresentations: [])
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: details.mimeType, size: record.size, attributes: attributes, alternativeRepresentations: [])
     }
 
     /// Fetches and decrypts the file in `message`, then shows the message again.
-    private static func start(_ message: Message, file: TelegramMediaFile, context: AccountContext) {
+    private static func start(_ message: EngineRawMessage, file: TelegramMediaFile, context: AccountContext) {
         let account = context.account.peerId.toInt64()
         let key = self.name(account, file.fileId)
         self.lock.lock()
@@ -448,7 +447,7 @@ enum LumigramEncryptedMedia {
         |> take(1)
         |> deliverOn(self.queue)).start(next: { data in
             fetch.dispose()
-            switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), mediaBox: mediaBox) {
+            switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), telegramAccount: context.account) {
             case let .success(record):
                 self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data, message: message.id.id)
                 // The media box moves the file in on its own queue; show it once it is there.
@@ -473,7 +472,7 @@ enum LumigramEncryptedMedia {
         case failure(String)
     }
 
-    private static func decrypt(path: String, message: LumigramEncryption.Message, ids: (data: Int64, record: Int64), mediaBox: MediaBox) -> Outcome {
+    private static func decrypt(path: String, message: LumigramEncryption.Message, ids: (data: Int64, record: Int64), telegramAccount: Account) -> Outcome {
         guard let own = LumigramEncryptionEngine.ownKey(account: message.account) else {
             return .failure("noKey")
         }
@@ -515,6 +514,7 @@ enum LumigramEncryptedMedia {
             try? FileManager.default.removeItem(atPath: output)
             return .failure("internal")
         }
+        let mediaBox = telegramAccount.postbox.mediaBox
         mediaBox.moveResourceData(LocalFileMediaResource(fileId: ids.data).id, fromTempPath: output)
         mediaBox.storeResourceData(LocalFileMediaResource(fileId: ids.record).id, data: recordData, synchronous: true)
         return .success(record)
@@ -527,10 +527,14 @@ enum LumigramEncryptedMedia {
     }
 
     /// Shows the message again: an unchanged rewrite makes every chat showing it lay it out anew.
-    private static func redisplay(context: AccountContext, id: MessageId) {
+    private static func redisplay(context: AccountContext, id: EngineMessage.Id) {
         let _ = context.account.postbox.transaction { transaction -> Void in
             transaction.updateMessage(id, update: { current in
-                return .update(StoreMessage(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: StoreMessageFlags(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: current.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
+                // The same message stored again (written with inferred types: LumigramUI doesn't import Postbox).
+                guard current.forwardInfo == nil else {
+                    return .skip
+                }
+                return .update(.init(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: .init(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: nil, authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
             })
         }.start()
     }
@@ -546,7 +550,7 @@ enum LumigramEncryptedMedia {
         case decrypted(trusted: Bool)
     }
 
-    static func status(_ message: Message, context: AccountContext) -> FileStatus {
+    static func status(_ message: EngineRawMessage, context: AccountContext) -> FileStatus {
         let account = context.account.peerId.toInt64()
         self.lock.lock()
         let mark = self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]
@@ -571,7 +575,7 @@ enum LumigramEncryptedMedia {
     }
 
     /// The user asked to decrypt this file (an OpenPGP file someone sent outside an encrypted chat, or a large one).
-    static func decryptNow(_ message: Message, context: AccountContext) {
+    static func decryptNow(_ message: EngineRawMessage, context: AccountContext) {
         guard let file = self.encryptedFile(message) else {
             return
         }
@@ -586,7 +590,7 @@ enum LumigramEncryptedMedia {
     }
 
     /// Whether the message shows decrypted media (the gallery and the player then use this message, not Postbox's).
-    static func isDecryptedMedia(_ message: Message) -> Bool {
+    static func isDecryptedMedia(_ message: EngineRawMessage) -> Bool {
         self.lock.lock()
         defer { self.lock.unlock() }
         return message.media.contains { media in media.id.map { self.shownIds.contains($0) } ?? false }
@@ -622,15 +626,15 @@ enum LumigramEncryptedMedia {
         return entry.split(separator: ":").first.flatMap { Int64($0) }
     }
 
-    private static func removeCopies(_ ids: [Int64], mediaBox: MediaBox?) {
+    private static func removeCopies(_ ids: [Int64], telegramAccount: Account?) {
         let resources = ids.flatMap { [LocalFileMediaResource(fileId: $0).id, LocalFileMediaResource(fileId: $0 + 1).id] }
-        if let mediaBox, !resources.isEmpty {
-            let _ = mediaBox.removeCachedResources(resources, force: true).start()
+        if let telegramAccount, !resources.isEmpty {
+            let _ = telegramAccount.postbox.mediaBox.removeCachedResources(resources, force: true).start()
         }
     }
 
     /// Removes the decrypted copies of one chat, or of the whole account.
-    static func remove(account: Int64, chat: Int64? = nil, mediaBox: MediaBox?) {
+    static func remove(account: Int64, chat: Int64? = nil, telegramAccount: Account?) {
         self.lock.lock()
         var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
         let removed: [String]
@@ -645,7 +649,7 @@ enum LumigramEncryptedMedia {
         self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.shownRecords = self.shownRecords.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.lock.unlock()
-        self.removeCopies(removed.compactMap(self.copyId), mediaBox: mediaBox)
+        self.removeCopies(removed.compactMap(self.copyId), telegramAccount: telegramAccount)
     }
 
     /// Removes the decrypted copies of messages that are gone (deleted, or removed by their timer), like Telegram
@@ -669,7 +673,6 @@ enum LumigramEncryptedMedia {
         if owners.isEmpty {
             return
         }
-        let mediaBox = context.account.postbox.mediaBox
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(owners.keys)))
         |> deliverOn(self.queue)).start(next: { existing in
             let gone = Set(owners.filter { existing[$0.key] == nil }.values.flatMap { $0 })
@@ -683,21 +686,21 @@ enum LumigramEncryptedMedia {
             }
             LumigramDefaults.store.set(current.filter { !$0.value.isEmpty }, forKey: self.storedIdsKey(account))
             self.lock.unlock()
-            self.removeCopies(gone.compactMap(self.copyId), mediaBox: mediaBox)
+            self.removeCopies(gone.compactMap(self.copyId), telegramAccount: context.account)
         })
     }
 }
 
 /// The message as the chat shows it: with decrypted media in place of an encrypted file (see
 /// `LumigramEncryptedMedia`), and its decrypted text noted for search when that is on.
-public func lumigramShownMessage(_ message: Message, context: AccountContext) -> Message {
+public func lumigramShownMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
     lumigramPruneOnce(context: context)
     LumigramEncryptionSearch.note(message, context: context)
     return LumigramEncryptedMedia.shownMessage(message, context: context)
 }
 
 /// Whether the message shows decrypted media: the gallery and the player use the message itself then.
-public func lumigramIsDecryptedMedia(_ message: Message) -> Bool {
+public func lumigramIsDecryptedMedia(_ message: EngineRawMessage) -> Bool {
     return LumigramEncryptedMedia.isDecryptedMedia(message)
 }
 
