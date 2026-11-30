@@ -140,15 +140,18 @@ final class PlaintextGuardTests: XCTestCase {
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("secret")], account: self.account, peerId: 5, messages: ["d"]))
     }
 
-    /// OpenPGP goes as it is: an armored message, a bare key, our key message, an OpenPGP file without a caption.
+    /// OpenPGP goes as it is: an armored message, a bare key, our key message, Lumigram's own file without a caption.
     func testOpenPGPPassesThrough() {
         LumigramEncryptedChats.encrypt = { _, _, _, _ in XCTFail("nothing to encrypt") }
         let key = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----"
         for text in [self.armored, key, "🔑 My key\nFingerprint: AB\n\n" + key] {
             XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item(text)], account: self.account, peerId: 5), text)
         }
-        for (name, mime) in [("encrypted.pgp", "application/pgp-encrypted"), ("notes.txt.gpg", "application/octet-stream"), ("x.asc", "text/plain")] {
-            XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item("", media: true, file: name, mime: mime)], account: self.account, peerId: 5))
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item("", media: true, file: "encrypted.pgp", mime: "application/pgp-encrypted")], account: self.account, peerId: 5))
+        // Other files named like OpenPGP are checked by their content where the file is at hand (L1).
+        LumigramEncryptedChats.encrypt = { _, _, _, _ in }
+        for (name, mime) in [("notes.txt.gpg", "application/octet-stream"), ("x.asc", "text/plain")] {
+            XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("", media: true, file: name, mime: mime)], account: self.account, peerId: 5, messages: ["f"]))
         }
     }
 

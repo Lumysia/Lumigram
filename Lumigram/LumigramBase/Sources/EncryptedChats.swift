@@ -56,6 +56,24 @@ public enum LumigramArmor {
         let ext = ((name ?? "") as NSString).pathExtension.lowercased()
         return ["pgp", "gpg", "asc"].contains(ext) || mimeType == "application/pgp-encrypted"
     }
+
+    /// The file Lumigram makes for encrypted media and long texts; the guard lets only this through as it is.
+    public static func isLumigramFile(name: String?, mimeType: String) -> Bool {
+        return name == "encrypted.pgp" && mimeType == "application/pgp-encrypted"
+    }
+
+    /// Whether a file's first bytes are an encrypted OpenPGP message (armored, or a session key or encrypted data
+    /// packet), not merely a file named like one: an `.asc` can be readable text, a signature or AsciiDoc.
+    public static func isEncryptedContainer(_ head: Data) -> Bool {
+        if let text = String(data: head.prefix(64), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), text.hasPrefix("-----BEGIN PGP MESSAGE-----") {
+            return true
+        }
+        guard let first = head.first, first & 0x80 != 0 else {
+            return false
+        }
+        let tag = first & 0x40 != 0 ? first & 0x3F : (first >> 2) & 0x0F
+        return [1, 3, 18, 20].contains(tag)
+    }
 }
 
 /// Chats where text may leave only encrypted: encryption is on there, paused, or can't run right now. LumigramUI
@@ -78,7 +96,7 @@ public enum LumigramEncryptedChats {
         public init(text: String, hasMedia: Bool, fileName: String?, mimeType: String?, hasOtherContent: Bool = false) {
             self.text = text
             self.hasMedia = hasMedia
-            self.isOpenPGPFile = mimeType.map { LumigramArmor.isFile(name: fileName, mimeType: $0) } ?? false
+            self.isOpenPGPFile = mimeType.map { LumigramArmor.isLumigramFile(name: fileName, mimeType: $0) } ?? false
             self.hasOtherContent = hasOtherContent
         }
 

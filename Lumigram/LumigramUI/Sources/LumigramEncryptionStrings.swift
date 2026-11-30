@@ -244,6 +244,9 @@ extension LumigramStrings {
     var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }
     var codesDiffer: String { self.text("The codes don't match.", zh: "代码不一致。") }
     var rotateKey: String { self.text("Rotate My Key", zh: "更换我的密钥") }
+    var rotateKeyLeaked: String { self.text("My Old Key Leaked", zh: "旧密钥泄露了") }
+    var groupKeyConfirm: String { self.text("Send your key to this group to encrypt it?", zh: "把你的密钥发到这个群来加密？") }
+    var notEncryptedYet: String { self.text("Not encrypted yet: waiting for their key.", zh: "还没有加密：在等对方的密钥。") }
     var rotateKeyConfirm: String { self.text("Make a new key? Older messages stay readable.", zh: "创建新密钥？旧消息仍然能读。") }
     var quantumSafe: String { self.text("Quantum-safe encryption.", zh: "抗量子加密。") }
     var sendEncrypted: String { self.text("Send Encrypted", zh: "加密发送") }

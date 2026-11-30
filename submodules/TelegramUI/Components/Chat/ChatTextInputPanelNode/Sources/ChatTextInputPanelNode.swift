@@ -368,7 +368,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     private let hapticFeedback = HapticFeedback()
     
-    public var isAIEnabled: Bool = false { didSet { if !LumigramSettings.shared[.aiButton] { self.isAIEnabled = false } } } // MARK: Lumigram
+    public var isAIEnabled: Bool = false { didSet { if !LumigramSettings.shared[.aiButton] || lumigramChatEncrypts(account: self.context?.account.peerId.toInt64(), chat: self.presentationInterfaceState?.chatLocation.peerId?.toInt64()) { self.isAIEnabled = false } } } // MARK: Lumigram: AI Compose would send the draft to Telegram
     
     public var inputTextState: ChatTextInputState {
         if let richTextInputNode = self.richTextInputNode {

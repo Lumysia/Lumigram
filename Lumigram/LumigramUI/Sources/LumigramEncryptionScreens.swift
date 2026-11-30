@@ -184,15 +184,20 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                     share(context, items: [own.info.publicKey])
                 }),
                 .button(strings.rotateKey, destructive: false, {
-                    confirm(context, text: strings.rotateKeyConfirm, destructive: strings.rotateKey) {
-                        // The new key's message is signed by this one, so contacts take it without a warning;
-                        // this one stays to read older messages.
+                    let rotate = { (leaked: Bool) in
+                        // The new key's message is signed by this one, so contacts take it without a warning, unless
+                        // this one may have leaked; this one stays to read older messages.
                         LumigramEncryptionEngine.createOwnKey(name: own.info.sharedUserId ?? "Lumigram", account: account) { saved in
                             if !saved {
                                 lumigramAlert(context, strings.createKeyFailed)
+                            } else if leaked, let new = LumigramEncryptionEngine.ownKey(account: account) {
+                                LumigramEncryptionEngine.markUnvouched(new.info.fingerprint)
                             }
                             handle.reload()
                         }
+                    }
+                    confirm(context, text: strings.rotateKeyConfirm, destructive: strings.rotateKey, other: (strings.rotateKeyLeaked, { rotate(true) })) {
+                        rotate(false)
                     }
                 }),
                 .button(strings.exportPrivateKey, destructive: false, {
