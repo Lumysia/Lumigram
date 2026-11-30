@@ -68,6 +68,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         Section(header: nil, rows: [
             .toggle(strings.notificationText, .encryptedNotificationText),
             .toggle(strings.searchIndex, .encryptedSearch),
+            .toggle(strings.strictDefault, .encryptionStrictDefault),
         ], footer: strings.encryptionOptionsFooter),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)

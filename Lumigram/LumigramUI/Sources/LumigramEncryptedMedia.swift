@@ -13,6 +13,8 @@ import LumigramPGP
 struct LumigramMediaDetails: Codable, Equatable {
     enum Kind: String, Codable {
         case photo, video, round, voice, audio, gif, sticker, file
+        /// A text too long for one encrypted message: shown as a text bubble.
+        case text
     }
 
     var kind: Kind
@@ -51,7 +53,16 @@ enum LumigramEncryptedMedia {
         var size: Int64
         /// Signed by the author's key (or ours, for our own messages).
         var trusted: Bool
+        /// Encrypted only to post-quantum keys.
+        var quantumSafe: Bool?
+        /// Whom it was encrypted to (fingerprints the signature names).
+        var recipients: [String]?
+        /// The text of a `.text` file, shown as the message's text.
+        var text: String?
     }
+
+    /// The longest text shown as a text bubble; a longer one shows as a file.
+    static let maxText: Int64 = 64 * 1024
 
     private enum State {
         case working
@@ -63,6 +74,7 @@ enum LumigramEncryptedMedia {
     private static var states: [String: State] = [:]
     private static var requested = Set<String>()
     private static var marks: [String: Bool] = [:]
+    private static var shownRecords: [String: Record] = [:]
     private static var shownIds = Set<MediaId>()
     private static let queue = Queue(name: "lumigram.encrypted-media")
 
@@ -139,21 +151,47 @@ enum LumigramEncryptedMedia {
     }
 
     /// `media` as an encrypted file ready to send, and our key message if it has to go first.
-    static func encrypt(context: AccountContext, peerId: EnginePeer.Id, media: AnyMediaReference, caption: String, strings: LumigramStrings) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
+    /// A text that doesn't fit one encrypted message, as one encrypted file the chat shows as text.
+    static func encrypt(context: AccountContext, peerId: EnginePeer.Id, text: String, strings: LumigramStrings, oneOff: Bool) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
+        let directory = NSTemporaryDirectory() + "lumigram-\(UUID().uuidString)"
+        let path = directory + "/message.txt"
+        do {
+            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+            try Data(text.utf8).write(to: URL(fileURLWithPath: path), options: [.atomic, .completeFileProtection])
+        } catch {
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+        }
+        let details = LumigramMediaDetails(kind: .text, mimeType: "text/plain")
+        return self.seal(context: context, peerId: peerId, input: .single(path), details: details, name: "message.txt", caption: "", strings: strings, oneOff: oneOff)
+        |> afterDisposed {
+            try? FileManager.default.removeItem(atPath: directory)
+        }
+    }
+
+    static func encrypt(context: AccountContext, peerId: EnginePeer.Id, media: AnyMediaReference, caption: String, strings: LumigramStrings, oneOff: Bool) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
+        guard let (resource, details, name) = self.source(media.media) else {
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncryptThis))
+        }
+        let input = self.localPath(context: context, peerId: peerId, reference: media.resourceReference(resource))
+        return self.seal(context: context, peerId: peerId, input: input, details: details, name: name, caption: caption, strings: strings, oneOff: oneOff)
+    }
+
+    /// The file at `input` encrypted to the chat's keys, with what the recipient needs to show it.
+    private static func seal(context: AccountContext, peerId: EnginePeer.Id, input: Signal<String, NoError>, details: LumigramMediaDetails, name: String, caption: String, strings: LumigramStrings, oneOff: Bool) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
         let account = context.account.peerId.toInt64()
         let chat = peerId.toInt64()
-        let targets = LumigramEncryptionEngine.targets(account: account, chat: chat, strings: strings)
+        let targets = LumigramEncryptionEngine.targets(account: account, chat: chat, strings: strings, oneOff: oneOff)
         guard case let .keys(own, recipients) = targets else {
             if case let .refused(reason) = targets {
                 return .fail(LumigramEncryptedSend.Refusal(reason: reason))
             }
             return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
         }
-        guard let (resource, details, name) = self.source(media.media), let detailsJSON = try? String(data: JSONEncoder().encode(details), encoding: .utf8) else {
+        guard let detailsJSON = try? String(data: JSONEncoder().encode(details), encoding: .utf8) else {
             return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncryptThis))
         }
         let mediaBox = context.account.postbox.mediaBox
-        return self.localPath(context: context, peerId: peerId, reference: media.resourceReference(resource))
+        return input
         |> castError(LumigramEncryptedSend.Refusal.self)
         |> mapToSignal { path -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> in
             return Signal { subscriber in
@@ -290,13 +328,69 @@ enum LumigramEncryptedMedia {
     }
 
     private static func substituted(_ message: Message, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> Message {
+        let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+        if record.details.kind == .text, let text = record.text {
+            self.lock.lock()
+            self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
+            self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
+            self.lock.unlock()
+            return message.withUpdatedMedia([]).withUpdatedText(text).withUpdatedAttributes(attributes)
+        }
         let media = self.media(record, id: ids.data)
         self.lock.lock()
         self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
+        self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
         self.shownIds.insert(media.id ?? MediaId(namespace: 0, id: 0))
         self.lock.unlock()
-        let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
         return message.withUpdatedMedia([media]).withUpdatedText(record.caption).withUpdatedAttributes(attributes)
+    }
+
+    /// What a reply to an encrypted file shows: a long text's text, a caption, or what kind of media it is.
+    static func replyText(account: Int64, chat: Int64, id: Int32) -> String? {
+        self.lock.lock()
+        let record = self.shownRecords[self.messageName(account, chat, id)]
+        self.lock.unlock()
+        guard let record else {
+            return nil
+        }
+        if let text = record.text {
+            return text
+        }
+        if !record.caption.isEmpty {
+            return record.caption
+        }
+        switch record.details.kind {
+        case .photo:
+            return "🖼"
+        case .video, .round, .gif:
+            return "📹"
+        case .voice:
+            return "🎤"
+        case .audio:
+            return "🎵 " + (record.details.title ?? record.name)
+        case .sticker:
+            return record.details.emoji ?? "🖼"
+        case .file, .text:
+            return "📎 " + record.name
+        }
+    }
+
+    /// The decrypted record of an encrypted file shown in `message`, for the message menu.
+    static func record(_ message: Message, context: AccountContext) -> Record? {
+        let account = context.account.peerId.toInt64()
+        self.lock.lock()
+        let shown = self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]
+        self.lock.unlock()
+        if let shown {
+            return shown
+        }
+        guard let file = self.encryptedFile(message) else {
+            return nil
+        }
+        if case let .ready(record)? = self.state(self.name(account, file.fileId)) {
+            return record
+        }
+        return nil
     }
 
     /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual.
@@ -325,7 +419,7 @@ enum LumigramEncryptedMedia {
             if details.mimeType == "video/webm" {
                 attributes.append(.Video(duration: duration, size: size, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
             }
-        case .file, .photo:
+        case .file, .photo, .text:
             attributes = [.FileName(fileName: record.name)]
         }
         return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: details.mimeType, size: record.size, attributes: attributes, alternativeRepresentations: [])
@@ -363,6 +457,9 @@ enum LumigramEncryptedMedia {
                 |> take(1)
                 |> deliverOn(self.queue)).start(next: { _ in
                     self.setState(key, .ready(record))
+                    if let text = record.text {
+                        LumigramEncryptionSearch.add(account: account, chat: shown.chat, id: message.id.id, timestamp: message.timestamp, text: text)
+                    }
                     self.redisplay(context: context, id: message.id)
                 })
             case let .failure(code):
@@ -404,7 +501,16 @@ enum LumigramEncryptedMedia {
         } else {
             trusted = false
         }
-        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted)
+        var shownText: String?
+        if details.kind == .text {
+            // A long text: shown as text when it is small enough and really text, else as the file it is.
+            if result.size <= self.maxText, let data = try? Data(contentsOf: URL(fileURLWithPath: output)), let text = String(data: data, encoding: .utf8) {
+                shownText = text
+            } else {
+                details.kind = .file
+            }
+        }
+        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText)
         guard let recordData = try? JSONEncoder().encode(record) else {
             try? FileManager.default.removeItem(atPath: output)
             return .failure("internal")
@@ -444,8 +550,9 @@ enum LumigramEncryptedMedia {
         let account = context.account.peerId.toInt64()
         self.lock.lock()
         let mark = self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]
+        let shownText = self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]?.details.kind == .text
         self.lock.unlock()
-        if let mark, self.isDecryptedMedia(message) {
+        if let mark, self.isDecryptedMedia(message) || shownText {
             return .decrypted(trusted: mark)
         }
         guard let file = self.encryptedFile(message) else {
@@ -536,6 +643,7 @@ enum LumigramEncryptedMedia {
         }
         self.states = self.states.filter { key, _ in !key.hasPrefix("\(account):") }
         self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
+        self.shownRecords = self.shownRecords.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.lock.unlock()
         self.removeCopies(removed.compactMap(self.copyId), mediaBox: mediaBox)
     }
