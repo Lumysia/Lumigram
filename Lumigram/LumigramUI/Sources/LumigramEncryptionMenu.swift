@@ -32,6 +32,8 @@ private func signerNote(_ signer: LumigramEncryptionEngine.Signer, strings: Lumi
         return strings.signedByYou
     case .newKey:
         return strings.signedByNewKey
+    case .notTrusted:
+        return strings.signedByUntrusted
     case .unsigned:
         return strings.notSigned
     case .other:

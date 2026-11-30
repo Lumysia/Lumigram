@@ -130,9 +130,9 @@ public final class LumigramEncryptionStore {
     @discardableResult
     public func update(_ peerId: Int64, _ f: (inout LumigramPeerKey) -> Void) -> LumigramPeerKey {
         self.lock.lock()
-        defer { self.lock.unlock() }
         self.loadIfNeeded()
         guard self.loaded else {
+            self.lock.unlock()
             var unknown = LumigramPeerKey()
             unknown.lost = LumigramEncryptedChats.peers(account: self.account).contains(peerId)
             return unknown
@@ -144,8 +144,16 @@ public final class LumigramEncryptionStore {
             self.peers[peerId] = entry == LumigramPeerKey() ? nil : entry
             self.write()
         }
+        self.lock.unlock()
+        if LumigramEncryptionRules.changesShownMessages(before, entry) {
+            LumigramEncryptionStore.changed?(self.account, peerId)
+        }
         return entry
     }
+
+    /// Called after a change to someone's entry that changes how their messages look (see
+    /// `LumigramEncryptionRules.changesShownMessages`), outside the store's lock: account, peer.
+    public static var changed: ((Int64, Int64) -> Void)?
 
     private func publishLocked() {
         guard self.loaded else {

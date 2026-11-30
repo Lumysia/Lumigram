@@ -31,6 +31,7 @@ let package = Package(
         target("LumigramEncryptionRules", dependencies: ["LumigramBase", "LumigramCore"], path: "LumigramPGP/Sources/Keys", sources: [
             "LumigramEncryptionRules.swift",
             "LumigramEncryptionContacts.swift",
+            "LumigramShownMessages.swift",
         ]),
         .testTarget(
             name: "LumigramEncryptionTests",

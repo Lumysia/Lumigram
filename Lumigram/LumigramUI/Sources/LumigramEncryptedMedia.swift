@@ -58,6 +58,8 @@ enum LumigramEncryptedMedia {
         var recipients: [String]?
         /// The text of a `.text` file, shown as the message's text.
         var text: String?
+        /// The fingerprint of the key that signed it (verified), so its mark follows that key's state later.
+        var signer: String?
     }
 
     /// The longest text shown as a text bubble; a longer one shows as a file.
@@ -326,18 +328,30 @@ enum LumigramEncryptedMedia {
         return message
     }
 
+    /// Whether the file's signer counts as the author's key now: it follows Trust, a key change or Forget, which
+    /// redraws the message (records from before `signer` was kept use what was known when it was decrypted).
+    private static func isTrusted(_ record: Record, message: EngineRawMessage, account: Int64) -> Bool {
+        guard let signer = record.signer else {
+            return record.trusted
+        }
+        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: true, stableId: message.stableId, id: message.id.id)
+        LumigramShownMessages.shared.note(account: account, chat: shown.chat, id: shown.id, author: shown.incoming ? shown.author : account)
+        return LumigramEncryptionEngine.senders(for: shown).match(signer) == .theirs
+    }
+
     private static func substituted(_ message: EngineRawMessage, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
         let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+        let trusted = self.isTrusted(record, message: message, account: account)
         if record.details.kind == .text, let text = record.text {
             self.lock.lock()
-            self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
+            self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = trusted
             self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
             self.lock.unlock()
             return message.withUpdatedMedia([]).withUpdatedText(text).withUpdatedAttributes(attributes)
         }
         let media = self.media(record, id: ids.data)
         self.lock.lock()
-        self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
+        self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = trusted
         self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
         self.shownIds.insert(media.id ?? EngineMedia.Id(namespace: 0, id: 0))
         self.lock.unlock()
@@ -459,7 +473,7 @@ enum LumigramEncryptedMedia {
                     if let text = record.text {
                         LumigramEncryptionSearch.add(account: account, chat: shown.chat, id: message.id.id, timestamp: message.timestamp, text: text)
                     }
-                    self.redisplay(context: context, id: message.id)
+                    self.redisplay(context: context, ids: [message.id])
                 })
             case let .failure(code):
                 self.setState(key, .failed(code))
@@ -495,7 +509,11 @@ enum LumigramEncryptedMedia {
             details.kind = .file
         }
         let trusted: Bool
-        if case let .verified(fingerprint, _) = result.signature, senders.trusted.contains(fingerprint) {
+        var signer: String?
+        if case let .verified(fingerprint, _) = result.signature {
+            signer = fingerprint
+        }
+        if case let .verified(fingerprint, _) = result.signature, senders.match(fingerprint) == .theirs {
             trusted = true
         } else {
             trusted = false
@@ -509,7 +527,7 @@ enum LumigramEncryptedMedia {
                 details.kind = .file
             }
         }
-        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText)
+        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText, signer: signer)
         guard let recordData = try? JSONEncoder().encode(record) else {
             try? FileManager.default.removeItem(atPath: output)
             return .failure("internal")
@@ -526,16 +544,22 @@ enum LumigramEncryptedMedia {
         return base.isEmpty || base == "." || base == ".." ? "file" : String(base.prefix(200))
     }
 
-    /// Shows the message again: an unchanged rewrite makes every chat showing it lay it out anew.
-    private static func redisplay(context: AccountContext, id: EngineMessage.Id) {
+    /// Shows the messages again: an unchanged rewrite makes every chat showing one lay it out anew. Messages no
+    /// longer stored are skipped.
+    static func redisplay(context: AccountContext, ids: [EngineMessage.Id]) {
+        guard !ids.isEmpty else {
+            return
+        }
         let _ = context.account.postbox.transaction { transaction -> Void in
-            transaction.updateMessage(id, update: { current in
-                // The same message stored again (written with inferred types: LumigramUI doesn't import Postbox).
-                guard current.forwardInfo == nil else {
-                    return .skip
-                }
-                return .update(.init(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: .init(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: nil, authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
-            })
+            for id in ids where transaction.messageExists(id: id) {
+                transaction.updateMessage(id, update: { current in
+                    // The same message stored again (written with inferred types: LumigramUI doesn't import Postbox).
+                    guard current.forwardInfo == nil else {
+                        return .skip
+                    }
+                    return .update(.init(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: .init(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: nil, authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
+                })
+            }
         }.start()
     }
 
