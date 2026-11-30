@@ -170,20 +170,26 @@ enum LumigramEncryptedMedia {
                         notations.append(LumigramPGP.Notation(name: self.captionNotation, value: caption))
                     }
                     let output = NSTemporaryDirectory() + "lumigram-\(UUID().uuidString).pgp"
+                    defer {
+                        if input != path {
+                            try? FileManager.default.removeItem(atPath: input)
+                        }
+                    }
+                    let failed = { (reason: String) in
+                        try? FileManager.default.removeItem(atPath: output)
+                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: reason))
+                    }
                     do {
                         try LumigramPGP.encryptFile(input: input, output: output, recipients: recipients, secretKey: own.secretKey, notations: notations)
                     } catch let error as LumigramPGP.Failure where error.code == .expired || error.code == .revoked {
-                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.theirKeyExpiredAlert))
+                        failed(strings.theirKeyExpiredAlert)
                         return
                     } catch let error as LumigramPGP.Failure where error.code == .tooLarge {
-                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.fileTooLarge))
+                        failed(strings.fileTooLarge)
                         return
                     } catch {
-                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+                        failed(strings.cantEncrypt)
                         return
-                    }
-                    if input != path {
-                        try? FileManager.default.removeItem(atPath: input)
                     }
                     let size = ((try? FileManager.default.attributesOfItem(atPath: output))?[.size] as? NSNumber)?.int64Value ?? 0
                     let encrypted = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max), size: size)
