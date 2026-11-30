@@ -6,35 +6,93 @@ public enum LumigramArmor {
     public static let keyHeader = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
     public static let keyFooter = "-----END PGP PUBLIC KEY BLOCK-----"
 
-    /// An OpenPGP message: what an encrypted message looks like to Telegram and to other apps.
+    public static let messageFooter = "-----END PGP MESSAGE-----"
+    public static let signedHeader = "-----BEGIN PGP SIGNED MESSAGE-----"
+    public static let signatureFooter = "-----END PGP SIGNATURE-----"
+
+    /// Exactly one armored block from `header` to `footer`, nothing around it.
+    private static func isBlock(_ text: String, header: String, footer: String) -> Bool {
+        guard text.utf8.count < 70_000 else {
+            return false
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix(header) && trimmed.hasSuffix(footer) && trimmed.components(separatedBy: header).count == 2
+    }
+
+    /// An OpenPGP message and nothing else: what an encrypted message looks like to Telegram and to other apps.
     public static func isMessage(_ text: String) -> Bool {
-        return text.utf8.count < 70_000 && text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(self.messageHeader)
+        return self.isBlock(text, header: self.messageHeader, footer: self.messageFooter)
+    }
+
+    /// A public key block and nothing else.
+    public static func isKeyBlock(_ text: String) -> Bool {
+        return self.isBlock(text, header: self.keyHeader, footer: self.keyFooter)
+    }
+
+    /// Our key message: a line or two starting with 🔑 (the intro and the fingerprint), then one key block, nothing
+    /// after it. Only this form brings a chat partner's key; a key pasted by hand is just offered.
+    public static func isMarkedKeyMessage(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("🔑"), let start = trimmed.range(of: self.keyHeader) else {
+            return false
+        }
+        let intro = trimmed[trimmed.startIndex ..< start.lowerBound]
+        return intro.count <= 400 && self.isKeyBlock(String(trimmed[start.lowerBound...]))
+    }
+
+    /// A cleartext-signed message: readable text with a signature under it.
+    public static func isClearsigned(_ text: String) -> Bool {
+        return self.isBlock(text, header: self.signedHeader, footer: self.signatureFooter)
     }
 
     /// A message carrying a public key block (a key message, or a key pasted by hand).
     public static func isKeyMessage(_ text: String) -> Bool {
         return text.utf8.count < 70_000 && text.contains(self.keyHeader) && text.contains(self.keyFooter)
     }
+
+    /// A file that is OpenPGP already (ours, or one made with GnuPG and the like): it goes as it is, never wrapped
+    /// again.
+    public static func isFile(name: String?, mimeType: String) -> Bool {
+        let ext = ((name ?? "") as NSString).pathExtension.lowercased()
+        return ["pgp", "gpg", "asc"].contains(ext) || mimeType == "application/pgp-encrypted"
+    }
 }
 
 /// Chats where text may leave only encrypted: encryption is on there, paused, or can't run right now. LumigramUI
-/// publishes the set per account; TelegramCore reads it to keep drafts on this device and to refuse any other way
-/// of sending text there (captions, the share sheet, Siri), since only the message field encrypts.
+/// publishes the set per account; TelegramCore reads it to keep drafts on this device and to hand every other way of
+/// sending there (captions, photos and files, the share sheet, forward comments) to LumigramUI, which encrypts it.
+/// Where LumigramUI doesn't run (Siri, the share extension) such sends are refused.
 public enum LumigramEncryptedChats {
     private static let key = LumigramDefaults.key("localDraftPeers")
     private static let lock = NSLock()
 
-    public enum Refusal {
-        /// Text that isn't an OpenPGP message (a caption, a comment, a reply typed elsewhere): never sent.
-        case text
-        /// Photos, files, voice messages and the like: sent only if the user agrees, through `resend`.
-        case media
+    /// One message on its way out, as TelegramCore sees it.
+    public struct Outgoing {
+        public let text: String
+        public let hasMedia: Bool
+        public let isOpenPGPFile: Bool
+
+        public init(text: String, hasMedia: Bool, fileName: String?, mimeType: String?) {
+            self.text = text
+            self.hasMedia = hasMedia
+            self.isOpenPGPFile = mimeType.map { LumigramArmor.isFile(name: fileName, mimeType: $0) } ?? false
+        }
+
+        /// Whether it may leave an encrypted chat as it is: OpenPGP text, a key, or an OpenPGP file without a caption.
+        var isEncrypted: Bool {
+            let textIsPlain = !self.text.isEmpty && !LumigramArmor.isMessage(self.text) && !LumigramArmor.isKeyBlock(self.text) && !LumigramArmor.isMarkedKeyMessage(self.text)
+            if self.hasMedia {
+                return self.isOpenPGPFile && !textIsPlain
+            }
+            return !textIsPlain
+        }
     }
 
-    /// Told when a send was held back, with the account, the chat, why, and (for media) how to send it after all.
-    public static var refused: ((_ account: Int64, _ peerId: Int64, _ refusal: Refusal, _ resend: (() -> Void)?) -> Void)?
+    /// Set by LumigramUI: encrypts messages held back on their way into an encrypted chat (TelegramCore's
+    /// `EnqueueMessage` values) and sends them encrypted, or says why it can't.
+    public static var encrypt: ((_ account: Int64, _ peerId: Int64, _ messages: [Any]) -> Void)?
 
-    private static var agreed: Set<String> = []
+    private static var plainOnce: [String: Date] = [:]
 
     /// Whether a draft for this chat stays local. TelegramCore syncs drafts without knowing the account, so a chat
     /// counts when any account encrypts with that peer.
@@ -51,35 +109,41 @@ public enum LumigramEncryptedChats {
         return Set(((accounts["\(account)"] as? [NSNumber]) ?? []).map(\.int64Value))
     }
 
-    /// Whether messages may go to the chat as they are, given each one's text and whether it carries media. Outside
-    /// an encrypted chat everything may; inside one, text only as an OpenPGP message or key message, and media only
-    /// once the user agreed (`resend` sends it then; without one, as in extensions, media is refused too).
-    public static func allowsOutgoing(_ messages: [(text: String, hasMedia: Bool)], account: Int64, peerId: Int64, resend: (() -> Void)? = nil) -> Bool {
-        let plainText = messages.contains { !$0.text.isEmpty && !LumigramArmor.isMessage($0.text) && !LumigramArmor.isKeyMessage($0.text) }
-        let media = messages.contains { $0.hasMedia }
-        guard plainText || media, self.peers(account: account).contains(peerId) else {
+    /// Whether messages may go to the chat as they are. Outside an encrypted chat everything may; inside one only
+    /// what is encrypted already, or what the user just chose to send without encrypting. The rest goes to `encrypt`
+    /// with `messages` (nothing is sent where nobody registered it).
+    public static func allowsOutgoing(_ items: [Outgoing], account: Int64, peerId: Int64, messages: [Any] = []) -> Bool {
+        guard !items.allSatisfy(\.isEncrypted), self.peers(account: account).contains(peerId) else {
             return true
         }
-        if plainText {
-            self.refused?(account, peerId, .text, nil)
-            return false
-        }
-        let token = "\(account):\(peerId)"
-        self.lock.lock()
-        let wasAgreed = self.agreed.remove(token) != nil
-        self.lock.unlock()
-        if wasAgreed {
+        if self.takePlainOnce(account: account, peerId: peerId) {
             return true
         }
-        self.refused?(account, peerId, .media, resend.map { resend in
-            return {
-                self.lock.lock()
-                self.agreed.insert(token)
-                self.lock.unlock()
-                resend()
-            }
-        })
+        if let encrypt = self.encrypt, !messages.isEmpty {
+            encrypt(account, peerId, messages)
+        }
         return false
+    }
+
+    /// The user confirmed sending the next message to this chat without encrypting it.
+    public static func allowPlainOnce(account: Int64, peerId: Int64) {
+        self.lock.lock()
+        self.plainOnce["\(account):\(peerId)"] = Date()
+        self.lock.unlock()
+    }
+
+    /// Whether the next message may go without encrypting; it stays allowed for a few seconds, for that one send.
+    public static func hasPlainOnce(account: Int64, peerId: Int64) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.plainOnce["\(account):\(peerId)"].map { -$0.timeIntervalSinceNow < 10.0 } ?? false
+    }
+
+    private static func takePlainOnce(account: Int64, peerId: Int64) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        let allowed = self.plainOnce.removeValue(forKey: "\(account):\(peerId)").map { -$0.timeIntervalSinceNow < 10.0 } ?? false
+        return allowed
     }
 
     public static func set(_ peerIds: Set<Int64>, account: Int64) {
