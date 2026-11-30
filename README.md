@@ -12,6 +12,8 @@ servers of our own, no accounts, no purchases.
   the AI button or a channel's bottom bar, and more), stories, profiles (IDs, mutual contacts), quieter
   notifications, privacy (link previews, asking before calls) and faster uploads and downloads.
 - Passkeys work with Lumigram's own domain.
+- No usage telemetry: the app doesn't send Telegram its app-usage events, network statistics, diagnostic logs, reading
+  times or music listening reports.
 
 Lumigram doesn't try to match other clients feature for feature. Options that would need bigger changes inside
 Telegram's code are left out, because each one makes following Telegram slower; the code's own history has the
