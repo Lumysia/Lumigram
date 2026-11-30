@@ -55,6 +55,13 @@ public struct LumigramStrings {
     public var keepChatsOutOfSiri: String { self.text("Keep Chats Out of Siri and Spotlight", zh: "不向 Siri 和聚焦搜索提供聊天") }
     public var cleanLinks: String { self.text("Remove Tracking from Links", zh: "移除链接中的跟踪参数") }
     public var stripFileMetadata: String { self.text("Remove Location from Photo Files", zh: "移除照片文件中的位置信息") }
+    public var privacyCheckup: String { self.text("Privacy Checkup", zh: "隐私检查") }
+    public var privacyCheckupFooter: String {
+        self.text(
+            "Who can see what on your Telegram account, next to what Lumigram suggests. A check mark means the setting is already as private as suggested; otherwise the suggested audience follows the arrow. Tap a row to change it in Telegram's own settings.",
+            zh: "你的 Telegram 账号上谁可以看到什么，以及 Lumigram 的建议。对勾表示已经达到建议的隐私程度，否则箭头后是建议的范围。点按任意一行，到 Telegram 自带的设置里修改。"
+        )
+    }
     public var linkPreviews: String { self.text("Link Previews", zh: "链接预览") }
     public var confirmCalls: String { self.text("Ask Before Calling", zh: "拨打前确认") }
     public var privacyFooter: String {

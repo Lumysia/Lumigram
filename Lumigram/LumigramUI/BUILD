@@ -17,6 +17,8 @@ swift_library(
         "//submodules/AccountContext:AccountContext",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
         "//submodules/TextFormat:TextFormat",
+        "//submodules/SettingsUI:SettingsUI",
+        "//submodules/TelegramCore:TelegramCore",
         "//Lumigram/LumigramCore:LumigramCore",
         "//Lumigram/LumigramBase:LumigramBase",
     ],
