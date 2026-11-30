@@ -56,3 +56,21 @@ public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id,
     }
     return rows + encryption
 }
+
+/// A group's profile rows: its encryption state; a tap opens the group's encryption screen. Channels get none.
+public func lumigramGroupInfoRows(context: AccountContext, peer: EnginePeer?, strings: PresentationStrings) -> [LumigramInfoRow] {
+    switch peer {
+    case let .channel(channel)?:
+        guard case .group = channel.info else {
+            return []
+        }
+    case .legacyGroup?:
+        break
+    default:
+        return []
+    }
+    guard let peerId = peer?.id else {
+        return []
+    }
+    return lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: LumigramStrings(strings)).map { [$0] } ?? []
+}

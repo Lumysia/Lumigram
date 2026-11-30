@@ -35,6 +35,7 @@ swift_library(
         "//submodules/TelegramAnimatedStickerNode",
         "//submodules/ActivityIndicator",
         "//submodules/UndoUI",
+        "//Lumigram/LumigramCore:LumigramCore",
         "//submodules/RadialStatusNode",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
     ],

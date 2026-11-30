@@ -10,6 +10,7 @@ swift_library(
     ]),
     deps = [
         "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramPGP:LumigramPGP",
         "//submodules/Postbox:Postbox",
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/BuildConfig:BuildConfig",

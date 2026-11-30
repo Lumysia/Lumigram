@@ -1,0 +1,125 @@
+import Foundation
+import SwiftSignalKit
+import Postbox
+import TelegramCore
+import AccountContext
+import LumigramBase
+import LumigramCore
+import LumigramPGP
+
+/// Everything TelegramCore held back on its way into an encrypted chat (see `LumigramEncryptedChats`): captions,
+/// photos, videos, files, voice and round messages, stickers and GIFs, locations, contacts, text typed outside the
+/// message field. Each is encrypted and sent in its place, in order; if one of them can't be, nothing of the batch
+/// is sent and an alert says why. Nothing goes out unencrypted from here.
+enum LumigramEncryptedSend {
+    struct Refusal: Error {
+        let reason: String
+    }
+
+    static func send(sharedContext: SharedAccountContext, account: Int64, peerId: Int64, messages: [Any]) {
+        let enqueued = messages.compactMap { $0 as? EnqueueMessage }
+        guard !enqueued.isEmpty else {
+            return
+        }
+        let _ = (sharedContext.activeAccountContexts
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { _, accounts, _ in
+            guard let context = accounts.first(where: { $0.1.account.peerId.toInt64() == account })?.1 else {
+                return
+            }
+            self.send(context: context, peerId: EnginePeer.Id(peerId), messages: enqueued)
+        })
+    }
+
+    static func send(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage]) {
+        let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
+        let parts = messages.map { self.encrypted($0, context: context, peerId: peerId, strings: strings) }
+        let _ = (combineLatest(parts)
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { parts in
+            let replacements = parts.flatMap { $0 }
+            if !replacements.isEmpty {
+                let _ = enqueueMessages(account: context.account, peerId: peerId, messages: replacements).start()
+            }
+        }, error: { refusal in
+            lumigramAlert(context, refusal.reason)
+        })
+    }
+
+    /// Attributes that still apply to the encrypted message; formatting and link previews don't.
+    private static func kept(_ attributes: [MessageAttribute]) -> [MessageAttribute] {
+        var kept = attributes.filter { !($0 is TextEntitiesMessageAttribute) && !($0 is OutgoingContentInfoMessageAttribute) }
+        kept.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
+        return kept
+    }
+
+    private static func encrypted(_ message: EnqueueMessage, context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings) -> Signal<[EnqueueMessage], Refusal> {
+        guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _) = message else {
+            return .single([message])
+        }
+        let make = { (text: String, media: AnyMediaReference?) -> EnqueueMessage in
+            return .message(text: text, attributes: self.kept(attributes), inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        }
+        let account = context.account.peerId.toInt64()
+        let texts = { (text: String) -> Signal<[EnqueueMessage], Refusal> in
+            if text.isEmpty {
+                return .single([])
+            }
+            switch LumigramEncryptionEngine.outgoing(text, account: account, chat: peerId.toInt64(), strings: strings) {
+            case .plain:
+                return .single([make(text, nil)])
+            case let .encrypted(texts):
+                return .single(texts.map { make($0, nil) })
+            case let .refused(reason):
+                return .fail(Refusal(reason: reason))
+            }
+        }
+        guard let mediaReference else {
+            return texts(text)
+        }
+        let media = mediaReference.media
+        if let file = media as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType) {
+            // OpenPGP already: the file goes as it is, and a caption as its own encrypted message after it.
+            return texts(text) |> map { captions in [make("", mediaReference)] + captions }
+        }
+        if let map = media as? TelegramMediaMap {
+            if map.liveBroadcastingTimeout != nil {
+                return .fail(Refusal(reason: strings.liveLocationRefused))
+            }
+            return texts(self.locationText(map, caption: text))
+        }
+        if let contact = media as? TelegramMediaContact {
+            return texts(self.contactText(contact, caption: text))
+        }
+        if media is TelegramMediaImage || media is TelegramMediaFile {
+            return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, media: mediaReference, caption: text, strings: strings)
+            |> map { encrypted -> [EnqueueMessage] in
+                let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
+                return keyMessages + [make("", .standalone(media: encrypted.file))]
+            }
+        }
+        return .fail(Refusal(reason: strings.cantEncryptThis))
+    }
+
+    private static func locationText(_ map: TelegramMediaMap, caption: String) -> String {
+        let coordinates = String(format: "%.6f, %.6f", map.latitude, map.longitude)
+        var lines = ["📍 " + (map.venue?.title ?? coordinates)]
+        if let address = map.venue?.address, !address.isEmpty {
+            lines.append(address)
+        }
+        lines.append("https://maps.apple.com/?ll=\(String(format: "%.6f,%.6f", map.latitude, map.longitude))")
+        if !caption.isEmpty {
+            lines.append(caption)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func contactText(_ contact: TelegramMediaContact, caption: String) -> String {
+        let name = [contact.firstName, contact.lastName].filter { !$0.isEmpty }.joined(separator: " ")
+        var lines = ["👤 " + name, contact.phoneNumber]
+        if !caption.isEmpty {
+            lines.append(caption)
+        }
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}

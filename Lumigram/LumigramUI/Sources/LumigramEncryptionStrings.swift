@@ -1,4 +1,5 @@
 import Foundation
+import LumigramPGP
 
 extension LumigramStrings {
     var encryptionHeader: String { self.text("Encrypted Messages", zh: "加密消息") }
@@ -186,9 +187,36 @@ extension LumigramStrings {
     var ownKeyExpiredAlert: String { self.text("Not sent: your key has expired. Replace it in Your Key.", zh: "没有发送：你的密钥过期了，请在“我的密钥”里更换。") }
     var ownKeyUnusableAlert: String { self.text("Not sent: your key can't be used. Check it in Your Key.", zh: "没有发送：你的密钥不能用了，请在“我的密钥”里查看。") }
     var keysLostAlert: String { self.text("Not sent: this chat's keys couldn't be read. Set encryption up again in their profile.", zh: "没有发送：读不出这个聊天的密钥，请在对方资料页重新设置加密。") }
-    var plainTextRefused: String { self.text("Not sent: only the message field can encrypt.", zh: "没有发送：只有输入框里的文字能加密。") }
-    var mediaNotEncrypted: String { self.text("Photos and files aren't encrypted. Send unencrypted?", zh: "照片和文件不会加密，要不加密发送吗？") }
-    var mediaRefused: String { self.text("Not sent: send photos and files from inside the chat.", zh: "没有发送：请在聊天里发送照片和文件。") }
     var replyNotSent: String { self.text("Reply not sent", zh: "回复没有发出") }
     var encryptionPausedAlert: String { self.text("Not sent: their key changed. Check it in their profile.", zh: "没有发送：对方的密钥变了，请到资料页查看。") }
+
+    // Phase 2: media, groups, pass-through, notifications, search
+    var encryptedForSomeoneElse: String { self.text("🔒 Encrypted for someone else", zh: "🔒 加密给别人的消息") }
+    var memberKey: String { self.text("🔑 Encryption key · added", zh: "🔑 加密密钥 · 已添加") }
+    var membersWithoutKeysAlert: String { self.text("Not sent: someone in this group has no key yet.", zh: "没有发送：群里有人还没有密钥。") }
+    var groupUnavailableAlert: String { self.text("Not sent: this group's members aren't known yet, or it has too many.", zh: "没有发送：还不知道群成员，或群人数太多。") }
+    var liveLocationRefused: String { self.text("Live locations can't be encrypted.", zh: "实时位置无法加密。") }
+    var cantEncryptThis: String { self.text("This can't be encrypted. Long-press Send to send it without encrypting.", zh: "这个无法加密。长按发送键可以不加密发送。") }
+    var fileTooLarge: String { self.text("Not sent: the file is too large.", zh: "没有发送：文件太大。") }
+    var decryptFile: String { self.text("Decrypt", zh: "解密") }
+    var decrypting: String { self.text("Decrypting…", zh: "正在解密…") }
+    var addThisKey: String { self.text("Add This Key", zh: "添加这把密钥") }
+    func addKeyConfirm(_ name: String) -> String {
+        self.text("Use “\(name)” as their key?", zh: "把“\(name)”作为对方的密钥？")
+    }
+    var add: String { self.text("Add", zh: "添加") }
+    var signedVerified: String { self.text("Signed by them.", zh: "对方签的名。") }
+    var sendWithoutEncrypting: String { self.text("Send Without Encrypting", zh: "不加密发送") }
+    var sendWithoutEncryptingConfirm: String { self.text("Send this one message unencrypted?", zh: "这一条不加密发送？") }
+    var send: String { self.text("Send", zh: "发送") }
+    var notificationText: String { self.text("Show Text in Notifications", zh: "通知里显示内容") }
+    var searchIndex: String { self.text("Search Encrypted Messages", zh: "搜索加密消息") }
+    var encryptionOptionsFooter: String { self.text("Search keeps an encrypted index on this device.", zh: "搜索会在这台设备上保存一份加密的索引。") }
+    var searchEncrypted: String { self.text("Search Encrypted Messages", zh: "搜索加密消息") }
+    var searchPlaceholder: String { self.text("Search", zh: "搜索") }
+    var searchIsOff: String { self.text("Turn on search in Lumigram settings first.", zh: "请先在 Lumigram 设置里打开搜索。") }
+    var searchNoResults: String { self.text("No results", zh: "没有结果") }
+    var membersWithoutKeysHeader: String { self.text("No Key Yet", zh: "还没有密钥") }
+    var membersWithoutKeysFooter: String { self.text("They need Lumigram with encryption turned on here.", zh: "他们需要在这里用 Lumigram 打开加密。") }
+    var groupTooLarge: String { self.text("Groups up to \(LumigramEncryptionRules.maxGroupMembers + 1) members can be encrypted.", zh: "最多 \(LumigramEncryptionRules.maxGroupMembers + 1) 人的群可以加密。") }
 }
