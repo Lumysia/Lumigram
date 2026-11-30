@@ -11,11 +11,15 @@ public struct LumigramPeerKey: Codable, Equatable {
         public var publicKey: String
         /// The id of the message that carried this copy of the key, when known.
         public var messageId: Int32?
+        /// Which message id space that id is from (`LumigramEncryptionRules.idSpace`): ids from different spaces
+        /// don't say which message came first.
+        public var space: Int64?
 
-        public init(fingerprint: String, publicKey: String, messageId: Int32?) {
+        public init(fingerprint: String, publicKey: String, messageId: Int32?, space: Int64? = nil) {
             self.fingerprint = fingerprint
             self.publicKey = publicKey
             self.messageId = messageId
+            self.space = space
         }
     }
 
@@ -183,9 +187,16 @@ public enum LumigramEncryptionRules {
     /// for the user (Warn on Every Key Change). A key the user rejected never takes over on its own.
     /// `merge`: two copies of the same key as one (`LumigramPGP.mergePublic`); without it a stored copy is never
     /// replaced, since a copy may lack parts the stored one has (the post-quantum subkey, a revocation).
-    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, vouchedByCurrent: Bool = false, autoAccept: Bool = false, merge: ((_ stored: String, _ incoming: String) -> String?)? = nil) -> LumigramKeyBubble {
-        let incoming = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: publicKey, messageId: messageId)
-        let isNewer = { (key: LumigramPeerKey.Key) -> Bool in key.messageId.map { messageId > $0 } ?? true }
+    /// `space`: the message id space the key message is from (`idSpace`); ids are compared only inside one.
+    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, space: Int64 = 0, vouchedByCurrent: Bool = false, autoAccept: Bool = false, merge: ((_ stored: String, _ incoming: String) -> String?)? = nil) -> LumigramKeyBubble {
+        let incoming = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: publicKey, messageId: messageId, space: space == 0 ? nil : space)
+        // Within one id space a lower id is an older message; across spaces nothing is known, so it counts as new.
+        let isNewer = { (key: LumigramPeerKey.Key) -> Bool in
+            guard let id = key.messageId, (key.space ?? 0) == space else {
+                return true
+            }
+            return messageId > id
+        }
         guard let current = entry.key else {
             if entry.rejected.contains(fingerprint) {
                 if entry.pending.map({ $0.fingerprint == fingerprint || isNewer($0) }) ?? true {
@@ -207,7 +218,7 @@ public enum LumigramEncryptionRules {
         if entry.retiredKeys.contains(where: { $0.fingerprint == fingerprint }) {
             return .earlier
         }
-        if let id = current.messageId, messageId < id {
+        if !isNewer(current), current.messageId != messageId {
             return .earlier
         }
         // Their key in use certified this one: the same person moved to a new key (another device of theirs, or a
@@ -314,6 +325,12 @@ public enum LumigramEncryptionRules {
             return .encrypted
         }
         return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .encrypted : .waiting
+    }
+
+    /// The message id space of a chat: each supergroup and channel counts its own ids; one-to-one chats and basic
+    /// groups share the account's (space 0).
+    public static func idSpace(chat: Int64, isSupergroup: Bool) -> Int64 {
+        return isSupergroup ? chat : 0
     }
 
     /// The name of a chat in signatures (`chat@lumigram.lumysia.net`), the same on every member's phone: the group's

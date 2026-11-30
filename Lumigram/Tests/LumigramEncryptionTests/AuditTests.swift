@@ -154,3 +154,30 @@ final class OneOffTokenTests: XCTestCase {
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([text], account: self.account, peerId: 9))
     }
 }
+
+/// M3: message ids from different id spaces (a supergroup and a private chat) don't order key messages.
+final class IdSpaceTests: XCTestCase {
+    func testARotationSeenFirstInASupergroupIsNotEarlier() {
+        var entry = LumigramPeerKey()
+        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: false)
+        _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "OLD", publicKey: "pub-OLD", messageId: 500_000, space: 0, autoAccept: true)
+        let group = LumigramEncryptionRules.idSpace(chat: -1001, isSupergroup: true)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "NEW", publicKey: "pub-NEW", messageId: 3_100, space: group, vouchedByCurrent: true, autoAccept: true), .current(verified: false))
+        XCTAssertEqual(entry.key?.fingerprint, "NEW")
+    }
+
+    func testAKeyFromABusySupergroupDoesNotBlockTheChat() {
+        var entry = LumigramPeerKey()
+        let group = LumigramEncryptionRules.idSpace(chat: -1001, isSupergroup: true)
+        _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 9_000_000, space: group, autoAccept: true)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "pub-B", messageId: 40, space: 0, autoAccept: true), .switched)
+        XCTAssertEqual(entry.key?.fingerprint, "B")
+    }
+
+    func testInsideOneSpaceOlderIsStillEarlier() {
+        var entry = LumigramPeerKey()
+        _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "pub-B", messageId: 60, space: 0, autoAccept: true)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, space: 0, autoAccept: true), .earlier)
+        XCTAssertEqual(LumigramEncryptionRules.idSpace(chat: 42, isSupergroup: false), 0)
+    }
+}
