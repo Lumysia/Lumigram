@@ -1760,6 +1760,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     textSelectionNode.enableShareForPartialSelection = true
                 }
                 
+                if LumigramEncryption.isMessage(item.message.text) { enableQuote = false } // MARK: Lumigram
                 textSelectionNode.enableQuote = enableQuote
                 textSelectionNode.enableTranslate = enableOtherActions
                 textSelectionNode.enableShare = enableOtherActions && enableCopy
