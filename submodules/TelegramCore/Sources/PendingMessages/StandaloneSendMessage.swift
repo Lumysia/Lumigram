@@ -3,6 +3,7 @@ import Postbox
 import SwiftSignalKit
 internal import TelegramApi
 import MtProtoKit
+internal import LumigramBase
 
 
 public enum StandaloneMedia {
@@ -126,6 +127,7 @@ public func standaloneSendEnqueueMessages(
     threadId: Int64?,
     messages: [StandaloneSendEnqueueMessage]
 ) -> Signal<StandaloneSendMessageStatus, StandaloneSendMessagesError> {
+    if !LumigramEncryptedChats.allowsOutgoing(messages.compactMap { message -> (text: String, hasMedia: Bool)? in switch message.content { case let .text(text): return (text.string, false); case let .image(_, text), let .arbitraryMedia(_, text): return (text.string, true); case .map: return ("", true); case .forward: return nil } }, account: accountPeerId.toInt64(), peerId: peerId.toInt64()) { return .fail(StandaloneSendMessagesError(peerId: peerId, reason: nil)) } // MARK: Lumigram
     struct MessageResult {
         var result: PendingMessageUploadedContentResult
         var media: [Media]
@@ -651,6 +653,7 @@ private func sendUploadedMessageContent(
 }
 
 public func standaloneSendMessage(account: Account, peerId: PeerId, text: String, attributes: [MessageAttribute], media: StandaloneMedia?, replyToMessageId: MessageId?, threadId: Int32? = nil) -> Signal<Float, StandaloneSendMessageError> {
+    if !LumigramEncryptedChats.allowsOutgoing([(text, media != nil)], account: account.peerId.toInt64(), peerId: peerId.toInt64()) { return .fail(.generic) } // MARK: Lumigram
     let content: Signal<StandaloneSendMessageEvent, StandaloneSendMessageError>
     if let media = media {
         switch media {

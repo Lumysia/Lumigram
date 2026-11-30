@@ -3,6 +3,7 @@ import Postbox
 internal import TelegramApi
 import SwiftSignalKit
 import Emoji
+internal import LumigramBase
 
 public enum EnqueueMessageGrouping {
     case none
@@ -894,6 +895,7 @@ public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<
 }
 
 func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId, messages: [(Bool, EnqueueMessage)], disableAutoremove: Bool = false, transformGroupingKeysWithPeerId: Bool = false) -> [MessageId?] {
+    if !LumigramEncryptedChats.allowsOutgoing(messages.compactMap { entry -> (text: String, hasMedia: Bool)? in if case let .message(text, _, _, mediaReference, _, _, _, _, _, _) = entry.1 { return (text, mediaReference != nil) } else { return nil } }, account: account.peerId.toInt64(), peerId: peerId.toInt64(), resend: { let _ = account.postbox.transaction { enqueueMessages(transaction: $0, account: account, peerId: peerId, messages: messages, disableAutoremove: disableAutoremove, transformGroupingKeysWithPeerId: transformGroupingKeysWithPeerId) }.startStandalone() }) { return messages.map { _ -> MessageId? in nil } } // MARK: Lumigram
     /**
      * If it is a support account, mark messages as read here as they are
      * not marked as read when chat is opened.
