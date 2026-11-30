@@ -19,7 +19,7 @@ public final class LumigramEncryptionStore {
         if let store = self.stores[account] {
             return store
         }
-        let store = LumigramEncryptionStore(account: account, url: self.url(account: account), retiredSwitch: self.retiredSwitch)
+        let store = LumigramEncryptionStore(account: account, url: self.url(account: account))
         self.stores[account] = store
         return store
     }
@@ -33,8 +33,6 @@ public final class LumigramEncryptionStore {
         #endif
     }
 
-    public static let retiredSwitch = LumigramRetiredSwitch(defaults: LumigramDefaults.store)
-
     /// The account's entries as stored, read without changing anything: for the notification service, which runs
     /// beside the app. Nil when there are none or the file can't be read now.
     public static func storedEntries(account: Int64) -> [Int64: LumigramPeerKey]? {
@@ -44,25 +42,34 @@ public final class LumigramEncryptionStore {
         return Dictionary(uniqueKeysWithValues: decoded.compactMap { key, value in Int64(key).map { ($0, value) } })
     }
 
+    /// Reset Encryption: every account's entries, the files of accounts not signed in now included.
+    public static func removeEverything(accounts: [Int64]) {
+        for account in accounts {
+            self.removeAccount(account)
+        }
+        if let directory = self.url(account: 0)?.deletingLastPathComponent() {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        LumigramEncryptedChats.removeAll()
+    }
+
     /// The account logged out: who it had encrypted chats with doesn't stay on the device.
     public static func removeAccount(_ account: Int64) {
         self.lock.lock()
-        let store = self.stores.removeValue(forKey: account) ?? LumigramEncryptionStore(account: account, url: self.url(account: account), retiredSwitch: self.retiredSwitch)
+        let store = self.stores.removeValue(forKey: account) ?? LumigramEncryptionStore(account: account, url: self.url(account: account))
         self.lock.unlock()
         store.removeAll()
     }
 
     public let account: Int64
     private let url: URL?
-    private let retiredSwitch: LumigramRetiredSwitch
     private let lock = NSLock()
     private var peers: [Int64: LumigramPeerKey] = [:]
     private var loaded = false
 
-    public init(account: Int64, url: URL?, retiredSwitch: LumigramRetiredSwitch) {
+    public init(account: Int64, url: URL?) {
         self.account = account
         self.url = url
-        self.retiredSwitch = retiredSwitch
         self.lock.lock()
         self.loadIfNeeded()
         self.lock.unlock()
@@ -75,7 +82,6 @@ public final class LumigramEncryptionStore {
         }
         guard let url = self.url, FileManager.default.fileExists(atPath: url.path) else {
             self.loaded = true
-            self.retiredSwitch.moved(account: self.account)
             return
         }
         guard let data = try? Data(contentsOf: url) else {
@@ -84,15 +90,7 @@ public final class LumigramEncryptionStore {
         if let decoded = try? JSONDecoder().decode([String: LumigramPeerKey].self, from: data) {
             self.peers = Dictionary(uniqueKeysWithValues: decoded.compactMap { key, value in Int64(key).map { ($0, value) } })
             self.loaded = true
-            if self.retiredSwitch.wasOff(account: self.account) {
-                for peer in self.peers.keys {
-                    LumigramEncryptionRules.keepUnencrypted(&self.peers[peer]!)
-                }
-                self.write()
-                self.retiredSwitch.moved(account: self.account)
-            } else {
-                self.publishLocked()
-            }
+            self.publishLocked()
             return
         }
         let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970)).json")
@@ -102,7 +100,6 @@ public final class LumigramEncryptionStore {
         self.peers = Dictionary(uniqueKeysWithValues: LumigramEncryptedChats.peers(account: self.account).map { ($0, lost) })
         self.loaded = true
         self.write()
-        self.retiredSwitch.moved(account: self.account)
     }
 
     /// The chat's entry, and whether it can't be known right now.
@@ -196,43 +193,5 @@ public final class LumigramEncryptionStore {
         #else
         try? data.write(to: url, options: [.atomic])
         #endif
-    }
-}
-
-/// 480011 and 480181 had a switch for the whole feature, and while it was off, chats that had been encrypted sent
-/// plain text. Where it was off, each account's encrypted chats are set to Send Unencrypted the first time its file
-/// loads, so they encrypt again only when the user says so; the old value goes once every signed-in account moved.
-public struct LumigramRetiredSwitch {
-    public let defaults: UserDefaults
-    private let key = LumigramDefaults.key("encryptedMessages")
-
-    public init(defaults: UserDefaults) {
-        self.defaults = defaults
-    }
-    private let movedKey = LumigramDefaults.key("encryptedMessagesMoved")
-
-    private var movedAccounts: Set<Int64> {
-        return Set(((self.defaults.array(forKey: self.movedKey) as? [NSNumber]) ?? []).map(\.int64Value))
-    }
-
-    /// Whether the switch was off and this account's chats haven't been moved yet.
-    public func wasOff(account: Int64) -> Bool {
-        return self.defaults.object(forKey: self.key) as? Bool == false && !self.movedAccounts.contains(account)
-    }
-
-    public func moved(account: Int64) {
-        guard self.defaults.object(forKey: self.key) as? Bool == false, !self.movedAccounts.contains(account) else {
-            return
-        }
-        self.defaults.set((self.movedAccounts.union([account])).sorted().map { NSNumber(value: $0) }, forKey: self.movedKey)
-    }
-
-    /// Drops the old value once every signed-in account's chats were moved (at once when it was on).
-    public func finish(accounts: Set<Int64>) {
-        if self.defaults.object(forKey: self.key) as? Bool == false && !accounts.isSubset(of: self.movedAccounts) {
-            return
-        }
-        self.defaults.removeObject(forKey: self.key)
-        self.defaults.removeObject(forKey: self.movedKey)
     }
 }

@@ -64,6 +64,8 @@ enum LumigramEncryptedGroups {
             self.lock.lock()
             self.members[key] = ids.map { $0.filter { $0 != account }.map { $0.toInt64() } }
             self.lock.unlock()
+            // Whether anyone here can read it decides between Encrypted and Waiting.
+            LumigramEncryption.lockChanged(account: account.toInt64())
         })
         self.lock.lock()
         if self.watchers[key] == nil {
@@ -148,6 +150,11 @@ enum LumigramEncryptedGroups {
             return LumigramEncryptionRules.receivesGroupMessages(entry, group: groupEntry) ? entry.key?.publicKey : nil
         }
         return keys.isEmpty ? nil : keys
+    }
+
+    /// Whether a member has a key the group's messages would be encrypted to (false while the list isn't known).
+    static func anyMemberKey(account: Int64, group: Int64) -> Bool {
+        return (self.recipients(account: account, group: group) ?? []).isEmpty == false
     }
 
     /// Members who can't read the group's messages: no key, or (strict mode) one not trusted yet.

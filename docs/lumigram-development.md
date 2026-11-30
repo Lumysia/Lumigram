@@ -113,9 +113,15 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   decrypting closures at launch (`lumigramStartEncryption`). `EncryptionMarkGlyph.swift` draws the lock or warning
   before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
   text; the time string itself keeps the emoji for VoiceOver.
-- There is no switch for the whole feature: Turn On in a chat creates the account's key when it has none
-  (`LumigramEncryptionRules.turnOnAction`). 480011 and 480181 had one; where it was off, chats encrypted then are
-  moved to Send Unencrypted on first load (`LumigramRetiredSwitch`).
+- One state per chat (`LumigramChatLock`: Encrypted, Not encrypted, Waiting for their key), from the entry's
+  `enabled` and whether their key is known (`LumigramEncryptionRules.lock`, `groupLock`). The lock in the message
+  field is a `ChatTextInputAccessoryItem.lumigramLock` that Telegram lays out with its other field buttons; its tap
+  and the Encryption screen's switch both call `lumigramToggleEncryption`. Turning on creates the account's key when
+  it has none (`turnOnAction`) and sends ours unless it went there already (`sentOwnKey`, `turnsOnWithoutSending`);
+  turning off only clears `enabled`. Any change to an entry that changes how messages look redraws the messages
+  shown for that person (`LumigramShownMessages`) and the lock (`LumigramEncryption.lockChanged`).
+- No data from earlier test builds is read back: `LumigramPeerKey` decodes with no defaults, Keychain items are
+  only `<account>:<fingerprint>` in the app group's access group. Reset Encryption in Settings deletes it all.
 - `LumigramPGP/Sources/Keys`: `Rules` holds the decisions in plain values (when a chat or group encrypts, how key
   messages are trusted and ordered, how a key signed by the previous one takes over, how own keys are stored and
   picked); `Contacts` is the JSON file of contacts' keys per account in the app group; `Keychain` stores own secret
@@ -151,8 +157,7 @@ posting as the group or a channel is refused, and a toast says when who can read
 the signature's Intended Recipient Fingerprints, so Encryption Info names whom each message went to. A contact's new
 key takes over at once and their key message says so (`receiveKey(autoAccept:)`, `keepPreviousKey`); strict mode
 (`LumigramPeerKey.strict`, per chat) leaves an untrusted key out until Trust or verification. Trust and verification
-live on the person's entry, which groups share with the one-to-one chat. Send My Key records `offeredOwnKey` without
-turning the chat on. A key message signed by the sender's previous key replaces it without a note, which is how a
+live on the person's entry, which groups share with the one-to-one chat. A key message signed by the sender's previous key replaces it without a note, which is how a
 second device's new key or a rotated key (Rotate My Key) arrives. Text that is already
 OpenPGP (an armored message, a cleartext signature, a `.pgp`/`.gpg`/`.asc` file) is sent as it is; a pasted public
 key is only offered, never taken as a contact's key.

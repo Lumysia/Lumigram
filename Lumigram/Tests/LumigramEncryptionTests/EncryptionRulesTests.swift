@@ -40,24 +40,14 @@ final class ChatStateTests: XCTestCase {
         XCTAssertTrue(LumigramEncryptionRules.isEncrypted(agreed("A")))
     }
 
-    func testSendUnencryptedAndLostChats() {
+    func testTurnedOffAndLostChats() {
         var plain = agreed("A")
-        plain.sendUnencrypted = true
+        LumigramEncryptionRules.turnOff(&plain)
         XCTAssertEqual(LumigramEncryptionRules.chatState(plain, own: .missing), .off)
         var lost = LumigramPeerKey()
         lost.lost = true
         XCTAssertEqual(LumigramEncryptionRules.chatState(lost, own: .usable), .unavailable)
         XCTAssertTrue(LumigramEncryptionRules.isEncrypted(lost))
-    }
-
-    func testFilesFromTheFirstVersionKeepTheirChatsEncrypted() throws {
-        let json = #"{"1":{"key":{"fingerprint":"A","publicKey":"k"},"retired":[],"verified":true,"sentOwnKey":"OWN","enabled":false,"sendUnencrypted":false},"2":{"key":{"fingerprint":"B","publicKey":"k"}}}"#
-        let decoded = try JSONDecoder().decode([String: LumigramPeerKey].self, from: Data(json.utf8))
-        XCTAssertEqual(LumigramEncryptionRules.chatState(decoded["1"]!, own: .usable), .on, "our key was sent there: agreed")
-        XCTAssertEqual(LumigramEncryptionRules.chatState(decoded["2"]!, own: .usable), .off, "only their key arrived: an offer")
-        XCTAssertNil(decoded["1"]!.key?.messageId)
-        let again = try JSONDecoder().decode([String: LumigramPeerKey].self, from: JSONEncoder().encode(decoded))
-        XCTAssertEqual(again, decoded)
     }
 }
 
@@ -65,19 +55,19 @@ final class KeyMessageTests: XCTestCase {
     /// M7: a stranger's key is an offer; it encrypts only after the user turns encryption on.
     func testStrangersKeyIsOnlyAnOffer() {
         var entry = LumigramPeerKey()
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "a", messageId: 5), .offered)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "a", messageId: 5), .current(verified: false))
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
         LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN")
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
         XCTAssertEqual(entry.sentOwnKey, "OWN")
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "a", messageId: 5), .inUse(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "a", messageId: 5), .current(verified: false))
     }
 
     /// M2: a new device shows the newest key message first; an older one scrolled to later is history.
     func testOrderFollowsMessageIdsNotDisplay() {
         var entry = LumigramPeerKey()
         entry.enabled = true
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "NEW", publicKey: "n", messageId: 200), .inUse(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "NEW", publicKey: "n", messageId: 200), .current(verified: false))
         XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "OLD", publicKey: "o", messageId: 100), .earlier)
         XCTAssertNil(entry.pending)
         XCTAssertEqual(entry.key?.fingerprint, "NEW")
@@ -136,7 +126,7 @@ final class KeyMessageTests: XCTestCase {
     /// L3: a newer copy of the same key (renewed expiry) replaces the stored copy; an older one doesn't.
     func testSameFingerprintUpdatesTheStoredKey() {
         var entry = agreed("A")
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "renewed", messageId: 90), .inUse(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "renewed", messageId: 90), .current(verified: false))
         XCTAssertEqual(entry.key?.publicKey, "renewed")
         let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "stale", messageId: 5)
         XCTAssertEqual(entry.key?.publicKey, "renewed")
@@ -181,23 +171,13 @@ final class TurnOnTests: XCTestCase {
         }
     }
 
-    /// Turning on is the user's tap in this chat; it also ends Send Unencrypted there.
+    /// Turning on is the user's tap in this chat.
     func testTurningOnEncryptsTheChat() {
         var entry = self.offered()
-        entry.sendUnencrypted = true
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
         LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN")
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
         XCTAssertEqual(entry.sentOwnKey, "OWN")
-    }
-
-    func testOnlyAgreedChatsAreKeptUnencrypted() {
-        var entry = agreed("A")
-        LumigramEncryptionRules.keepUnencrypted(&entry)
-        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
-        var offer = self.offered()
-        LumigramEncryptionRules.keepUnencrypted(&offer)
-        XCTAssertEqual(offer, self.offered())
     }
 }
 
@@ -207,7 +187,7 @@ final class ChatKindsTests: XCTestCase {
         let bot: Int64 = 9_000
         XCTAssertTrue(LumigramEncryptionRules.bringsPartnerKey(incoming: true, author: bot, chat: bot, trustedSender: true))
         var entry = LumigramPeerKey()
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 1), .offered)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 1), .current(verified: false))
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off, "an offer until the user turns it on")
     }
 

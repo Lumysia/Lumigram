@@ -18,6 +18,8 @@ private enum Screen: Equatable {
     case encryptionKey
     case encryptionContacts
     case encryptionSearch
+    /// Not a screen: Reset Encryption asks, then deletes.
+    case encryptionReset
 }
 
 private struct Section {
@@ -70,6 +72,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.searchIndex, .encryptedSearch),
             .toggle(strings.strictDefault, .encryptionStrictDefault),
         ], footer: strings.encryptionOptionsFooter),
+        Section(header: nil, rows: [.screen(strings.resetEncryption, .encryptionReset)], footer: nil),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings.speedBoostFooter),
@@ -127,7 +130,7 @@ private struct Entry: ItemListNodeEntry {
                 arguments.openUrl(url)
             }
         case let .screen(title, screen):
-            return lumigramRowItem(presentationData, title: title, arrow: true, sectionId: self.section) {
+            return lumigramRowItem(presentationData, title: title, color: screen == .encryptionReset ? .destructive : .primary, arrow: screen != .encryptionReset, sectionId: self.section) {
                 arguments.openScreen(screen)
             }
         case let .footer(text):
@@ -192,6 +195,10 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
             pushImpl?(lumigramEncryptionContactsScreen(context: context))
         case .encryptionSearch:
             pushImpl?(lumigramEncryptionSearchScreen(context: context, chat: nil))
+        case .encryptionReset:
+            lumigramConfirmResetEncryption(context: context) {
+                changed.putNext(Void())
+            }
         }
     })
     let settingsChanged: Signal<Void, NoError> = .single(Void()) |> then(changed.signal())
