@@ -11,11 +11,13 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }  # already in the tree through rPGP
 hkdf = "0.12.4"  # already in the tree through rPGP
+hmac = "0.12.1"  # already in the tree through rPGP
 pgp = { version = "=0.21.1", default-features = false, features = ["pqc"] }  # RFC 9980 ML-KEM-768+X25519
 rand = "0.8.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+x25519-dalek = { version = "2.0.1", default-features = false, features = ["static_secrets", "zeroize"] }  # already in the tree through rPGP
 zeroize = "1.8"
 
 [dev-dependencies]

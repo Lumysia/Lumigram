@@ -22,11 +22,13 @@ rust_static_library(
     deps = [
         "@lumigram_pgp_crates//:aes-gcm",
         "@lumigram_pgp_crates//:hkdf",
+        "@lumigram_pgp_crates//:hmac",
         "@lumigram_pgp_crates//:pgp",
         "@lumigram_pgp_crates//:rand",
         "@lumigram_pgp_crates//:serde",
         "@lumigram_pgp_crates//:serde_json",
         "@lumigram_pgp_crates//:sha2",
+        "@lumigram_pgp_crates//:x25519-dalek",
         "@lumigram_pgp_crates//:zeroize",
     ],
 )
