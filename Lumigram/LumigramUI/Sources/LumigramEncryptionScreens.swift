@@ -261,6 +261,9 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                         exportPrivateKey(context, strings: strings)
                     }), action: {
                         LumigramEncryptionEngine.removeOwnKeys(account: account)
+                        // What those keys opened goes with them: decrypted media and the search index.
+                        LumigramEncryptedMedia.remove(account: account, mediaBox: context.account.postbox.mediaBox)
+                        LumigramEncryptionSearch.removeAccount(account)
                         handle.reload()
                     })
                 }),
@@ -293,12 +296,74 @@ private func peerStatus(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition, 
     }
 }
 
+/// A group's encryption: on or off, and who still has no key.
+private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings, handle: LumigramListScreenHandle, names: [Int64: String]) -> [LumigramListSection] {
+    let account = context.account.peerId.toInt64()
+    let group = peerId.toInt64()
+    let store = LumigramEncryptionStore.shared(account: account)
+    let entry = store.peer(group)
+    let own = LumigramEncryptionEngine.ownKeyCondition(account: account)
+    let status: String
+    switch LumigramEncryptionEngine.state(account: account, chat: group) {
+    case .on:
+        status = strings.encryptionOn
+    case .paused:
+        status = strings.encryptionPausedShort
+    case .missingKeys:
+        status = strings.encryptionWaiting
+    case .unavailable:
+        status = entry.lost ? strings.encryptionLost : strings.encryptionNoOwnKey
+    case .off:
+        status = strings.encryptionOff
+    }
+    var rows: [LumigramListSection.Row] = [.value(strings.encryptionStatus, status)]
+    let tooLarge = (LumigramEncryptedGroups.members(account: account, group: group)?.count ?? 0) > LumigramEncryptionRules.maxGroupMembers
+    if !entry.enabled || entry.sendUnencrypted || entry.lost, own != .expired, own != .unusable, own != nil, !tooLarge {
+        rows.append(.button(strings.turnOn, destructive: false, {
+            lumigramConfirmTurnOn(context: context, peerId: peerId) {
+                handle.reload()
+            }
+        }))
+    }
+    var sections = [LumigramListSection(header: nil, rows: rows, footer: tooLarge ? strings.groupTooLarge : nil)]
+    let missing = LumigramEncryptedGroups.membersWithoutKeys(account: account, group: group)
+    if entry.enabled && !missing.isEmpty {
+        sections.append(LumigramListSection(header: strings.membersWithoutKeysHeader, rows: missing.map { .value(names[$0] ?? "", "") }, footer: strings.membersWithoutKeysFooter))
+    }
+    if entry.enabled {
+        var other: [LumigramListSection.Row] = []
+        if LumigramEncryptionSearch.isOn {
+            other.append(.disclosure(strings.searchEncrypted, label: "", {
+                handle.push(lumigramEncryptionSearchScreen(context: context, chat: peerId))
+            }))
+        }
+        other.append(.button(strings.sendKeyAgain, destructive: false, {
+            LumigramEncryptionEngine.sendKey(context: context, peerId: peerId)
+            handle.reload()
+        }))
+        other.append(.button(strings.turnOff, destructive: true, {
+            store.update(group) { LumigramEncryptionRules.forget(&$0) }
+            LumigramEncryptedGroups.stopWatching(account: account, group: group)
+            LumigramEncryptedMedia.remove(account: account, chat: group, mediaBox: context.account.postbox.mediaBox)
+            LumigramEncryptionSearch.removeChat(account: account, chat: group)
+            LumigramEncryptionEngine.forgetDecrypted()
+            handle.reload()
+        }))
+        sections.append(LumigramListSection(header: nil, rows: other, footer: nil))
+    }
+    return sections
+}
+
 func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id) -> ViewController {
     let account = context.account.peerId.toInt64()
     let peer = peerId.toInt64()
     let ownChat = peer == account
     let store = LumigramEncryptionStore.shared(account: account)
-    let (controller, _) = lumigramListScreen(context: context, title: { $0.encryption }) { strings, handle in
+    var names: [Int64: String] = [:]
+    let (controller, handle) = lumigramListScreen(context: context, title: { $0.encryption }) { strings, handle in
+        if LumigramEncryptedGroups.isGroup(peer) {
+            return groupEncryptionSections(context: context, peerId: peerId, strings: strings, handle: handle, names: names)
+        }
         let entry = store.peer(peer)
         let own = LumigramEncryptionEngine.ownKey(account: account)
         var sections: [LumigramListSection] = []
@@ -366,14 +431,40 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
         if entry.key != nil || entry.pending != nil || entry.enabled || entry.lost {
             otherRows.append(.button(ownChat ? strings.turnOff : strings.forgetTheirKey, destructive: true, {
                 store.update(peer) { LumigramEncryptionRules.forget(&$0) }
+                LumigramEncryptedMedia.remove(account: account, chat: peer, mediaBox: context.account.postbox.mediaBox)
+                LumigramEncryptionSearch.removeChat(account: account, chat: peer)
                 LumigramEncryptionEngine.forgetDecrypted()
                 handle.reload()
             }))
+        }
+        if entry.enabled, LumigramEncryptionSearch.isOn {
+            sections.append(LumigramListSection(header: nil, rows: [
+                .disclosure(strings.searchEncrypted, label: "", {
+                    handle.push(lumigramEncryptionSearchScreen(context: context, chat: peerId))
+                }),
+            ], footer: nil))
         }
         if !otherRows.isEmpty {
             sections.append(LumigramListSection(header: nil, rows: otherRows, footer: ownChat ? nil : strings.forgetFooter))
         }
         return sections
+    }
+    if LumigramEncryptedGroups.isGroup(peer) {
+        LumigramEncryptedGroups.watch(context: context, group: peerId)
+        // Members' names for the list of those without a key; the list itself may arrive a moment later.
+        let _ = (Signal<Void, NoError>.single(Void()) |> then(Signal<Void, NoError>.single(Void()) |> delay(1.0, queue: .mainQueue()))
+        |> mapToSignal { _ -> Signal<[EnginePeer.Id: EnginePeer?], NoError> in
+            let ids = (LumigramEncryptedGroups.members(account: account, group: peer) ?? []).map { EnginePeer.Id($0) }
+            return context.engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
+        }
+        |> deliverOnMainQueue).start(next: { peers in
+            for (id, peer) in peers {
+                if let peer {
+                    names[id.toInt64()] = peer.compactDisplayTitle
+                }
+            }
+            handle.reload()
+        })
     }
     return controller
 }
@@ -411,6 +502,12 @@ func lumigramEncryptionContactsScreen(context: AccountContext) -> ViewController
 
 /// The Encryption row on a user's profile: its state, and a tap opens the chat's encryption screen.
 func lumigramEncryptionInfoRow(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings) -> LumigramInfoRow? {
+    if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
+        let enabled = LumigramEncryptionStore.shared(account: context.account.peerId.toInt64()).peer(peerId.toInt64()).enabled
+        return LumigramInfoRow(label: strings.encryption, text: enabled ? strings.encryptionOn : strings.encryptionOff + " · " + strings.turnOn, copyable: false, action: {
+            lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: peerId))
+        })
+    }
     guard peerId.namespace == Namespaces.Peer.CloudUser else {
         return nil
     }

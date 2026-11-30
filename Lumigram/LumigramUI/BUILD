@@ -19,6 +19,8 @@ swift_library(
         "//submodules/TextFormat:TextFormat",
         "//submodules/SettingsUI:SettingsUI",
         "//submodules/TelegramCore:TelegramCore",
+        "//submodules/Postbox:Postbox",
+        "//submodules/TelegramStringFormatting:TelegramStringFormatting",
         "//submodules/ContextUI:ContextUI",
         "//submodules/AppBundle:AppBundle",
         "//Lumigram/LumigramPGP:LumigramPGP",

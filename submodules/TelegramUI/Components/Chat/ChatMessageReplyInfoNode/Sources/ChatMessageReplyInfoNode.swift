@@ -19,6 +19,7 @@ import MessageInlineBlockBackgroundView
 import CheckNode
 import EmojiTextAttachmentView
 import ShimmerEffect
+import LumigramCore
 
 public enum ChatMessageReplyInfoType {
     case bubble(incoming: Bool)
@@ -509,6 +510,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     text = foldLineBreaks(message.text)
                     messageEntities = message.textEntitiesAttribute?.entities ?? []
                 }
+                if let shown = lumigramReplyText(message.text, account: arguments.context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), stableId: message.stableId, id: message.id.id, languageCode: arguments.strings.baseLanguageCode) { text = foldLineBreaks(shown); messageEntities = [] } // MARK: Lumigram
 
                 // A rich message's translation is a page, not text to show in place of the quote.
                 if let translateToLanguage = arguments.associatedData.translateToLanguage, !text.isEmpty, arguments.quote?.quote.richText == nil {

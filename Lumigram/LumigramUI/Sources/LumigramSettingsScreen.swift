@@ -17,6 +17,7 @@ private enum Screen: Equatable {
     case privacyCheckup
     case encryptionKey
     case encryptionContacts
+    case encryptionSearch
 }
 
 private struct Section {
@@ -63,7 +64,11 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         Section(header: strings.encryptionHeader, rows: [
             .screen(strings.yourKey, .encryptionKey),
             .screen(strings.contactsKeys, .encryptionContacts),
-        ], footer: strings.encryptionFooter),
+        ] + (LumigramSettings.shared[.encryptedSearch] ? [.screen(strings.searchEncrypted, .encryptionSearch)] : []), footer: strings.encryptionFooter),
+        Section(header: nil, rows: [
+            .toggle(strings.notificationText, .encryptedNotificationText),
+            .toggle(strings.searchIndex, .encryptedSearch),
+        ], footer: strings.encryptionOptionsFooter),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings.speedBoostFooter),
@@ -167,6 +172,9 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         if key == LumigramSettings.Keys.keepChatsOutOfSiri && value {
             INInteraction.deleteAll()
         }
+        if key == LumigramSettings.Keys.encryptedSearch && !value {
+            LumigramEncryptionSearch.removeAll()
+        }
         changed.putNext(Void())
     }, choose: { key, value in
         LumigramSettings.shared[key] = value
@@ -181,6 +189,8 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
             pushImpl?(lumigramEncryptionKeyScreen(context: context))
         case .encryptionContacts:
             pushImpl?(lumigramEncryptionContactsScreen(context: context))
+        case .encryptionSearch:
+            pushImpl?(lumigramEncryptionSearchScreen(context: context, chat: nil))
         }
     })
     let settingsChanged: Signal<Void, NoError> = .single(Void()) |> then(changed.signal())

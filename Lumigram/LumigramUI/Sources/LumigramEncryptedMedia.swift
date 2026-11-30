@@ -1,0 +1,532 @@
+import Foundation
+import UniformTypeIdentifiers
+import SwiftSignalKit
+import Postbox
+import TelegramCore
+import AccountContext
+import LumigramBase
+import LumigramCore
+import LumigramPGP
+
+/// What an encrypted media file is, besides its bytes. It travels in a notation of the file's signature, inside the
+/// encryption, so Telegram's servers see one file named `encrypted.pgp` and nothing about what it holds.
+struct LumigramMediaDetails: Codable, Equatable {
+    enum Kind: String, Codable {
+        case photo, video, round, voice, audio, gif, sticker, file
+    }
+
+    var kind: Kind
+    var mimeType: String
+    var width: Int?
+    var height: Int?
+    var duration: Double?
+    /// A voice message's waveform, base64.
+    var waveform: String?
+    var title: String?
+    var performer: String?
+    var emoji: String?
+}
+
+/// Encrypted photos, videos, files, voice and round messages, stickers and GIFs.
+///
+/// Sending: the media's bytes become an OpenPGP file (signed, encrypted to every recipient and to us) that any
+/// OpenPGP app opens; its name, kind and caption ride in signature notations; it goes as a document with no
+/// thumbnail. Receiving: in an encrypted chat the file is fetched and decrypted on its own (up to `autoSize`, any
+/// size once downloaded), as a stream, into Telegram's media storage on this device; from then on the message is
+/// shown with the decrypted media in place of the file, so the photo, the player and the gallery work as usual.
+/// Nothing decrypted is shown before the whole file passed its integrity check, and the decrypted copies go when the
+/// key, the chat's encryption or the account does.
+enum LumigramEncryptedMedia {
+    static let mediaNotation = "media@lumigram.lumysia.net"
+    static let captionNotation = "caption@lumigram.lumysia.net"
+    static let fileNameNotation = "filename@lumigram.lumysia.net"
+    /// Encrypted media up to this size is fetched and opened without a tap, as Telegram does for photos.
+    static let autoSize: Int64 = 50 * 1024 * 1024
+
+    /// What is stored beside the decrypted bytes, to show them again after a restart.
+    struct Record: Codable, Equatable {
+        var details: LumigramMediaDetails
+        var name: String
+        var caption: String
+        var size: Int64
+        /// Signed by the author's key (or ours, for our own messages).
+        var trusted: Bool
+    }
+
+    private enum State {
+        case working
+        case failed(String)
+        case ready(Record)
+    }
+
+    private static let lock = NSLock()
+    private static var states: [String: State] = [:]
+    private static var requested = Set<String>()
+    private static var marks: [String: Bool] = [:]
+    private static var shownIds = Set<MediaId>()
+    private static let queue = Queue(name: "lumigram.encrypted-media")
+
+    // MARK: Sending
+
+    /// The bytes to encrypt and what the recipient needs to show them.
+    private static func source(_ media: Media) -> (resource: MediaResource, details: LumigramMediaDetails, name: String)? {
+        if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
+            let details = LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg", width: Int(largest.dimensions.width), height: Int(largest.dimensions.height))
+            return (largest.resource, details, "photo.jpg")
+        }
+        guard let file = media as? TelegramMediaFile else {
+            return nil
+        }
+        var details = LumigramMediaDetails(kind: .file, mimeType: file.mimeType)
+        var animated = false
+        for attribute in file.attributes {
+            switch attribute {
+            case let .Video(duration, size, flags, _, _, _):
+                details.kind = flags.contains(.instantRoundVideo) ? .round : .video
+                details.width = Int(size.width)
+                details.height = Int(size.height)
+                details.duration = duration
+            case let .Audio(isVoice, duration, title, performer, waveform):
+                details.kind = isVoice ? .voice : .audio
+                details.duration = Double(duration)
+                details.title = title
+                details.performer = performer
+                details.waveform = waveform?.base64EncodedString()
+            case let .ImageSize(size):
+                details.width = Int(size.width)
+                details.height = Int(size.height)
+            case .Animated:
+                animated = true
+            default:
+                break
+            }
+        }
+        for case let .Sticker(displayText, _, _) in file.attributes {
+            details.kind = .sticker
+            details.emoji = displayText
+        }
+        if animated && details.kind == .video {
+            details.kind = .gif
+        }
+        let fallback: String
+        switch details.kind {
+        case .voice:
+            fallback = "voice.ogg"
+        case .round, .video, .gif:
+            fallback = "video.mp4"
+        default:
+            fallback = "file"
+        }
+        return (file.resource, details, file.fileName ?? fallback)
+    }
+
+    /// The local file holding `resource`, fetched (or prepared, for a video being converted) if needed.
+    private static func localPath(context: AccountContext, peerId: EnginePeer.Id, reference: MediaResourceReference) -> Signal<String, NoError> {
+        let mediaBox = context.account.postbox.mediaBox
+        return Signal { subscriber in
+            let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peerId), userContentType: .file, reference: reference).start()
+            let data = (mediaBox.resourceData(reference.resource, option: .complete(waitUntilFetchStatus: false))
+            |> filter { $0.complete }
+            |> take(1)).start(next: { data in
+                subscriber.putNext(data.path)
+                subscriber.putCompletion()
+            })
+            return ActionDisposable {
+                fetch.dispose()
+                data.dispose()
+            }
+        }
+    }
+
+    /// `media` as an encrypted file ready to send, and our key message if it has to go first.
+    static func encrypt(context: AccountContext, peerId: EnginePeer.Id, media: AnyMediaReference, caption: String, strings: LumigramStrings) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
+        let account = context.account.peerId.toInt64()
+        let chat = peerId.toInt64()
+        let targets = LumigramEncryptionEngine.targets(account: account, chat: chat, strings: strings)
+        guard case let .keys(own, recipients) = targets else {
+            if case let .refused(reason) = targets {
+                return .fail(LumigramEncryptedSend.Refusal(reason: reason))
+            }
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+        }
+        guard let (resource, details, name) = self.source(media.media), let detailsJSON = try? String(data: JSONEncoder().encode(details), encoding: .utf8) else {
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncryptThis))
+        }
+        let mediaBox = context.account.postbox.mediaBox
+        return self.localPath(context: context, peerId: peerId, reference: media.resourceReference(resource))
+        |> castError(LumigramEncryptedSend.Refusal.self)
+        |> mapToSignal { path -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> in
+            return Signal { subscriber in
+                self.queue.async {
+                    var input = path
+                    if (details.kind == .photo || details.kind == .file) && LumigramSettings.shared[.stripFileMetadata], let stripped = LumigramMetadata.strippedCopy(ofImageAt: path) {
+                        input = stripped
+                    }
+                    var notations = [
+                        LumigramPGP.Notation(name: self.mediaNotation, value: detailsJSON),
+                        LumigramPGP.Notation(name: self.fileNameNotation, value: name),
+                    ]
+                    if !caption.isEmpty {
+                        notations.append(LumigramPGP.Notation(name: self.captionNotation, value: caption))
+                    }
+                    let output = NSTemporaryDirectory() + "lumigram-\(UUID().uuidString).pgp"
+                    do {
+                        try LumigramPGP.encryptFile(input: input, output: output, recipients: recipients, secretKey: own.secretKey, notations: notations)
+                    } catch let error as LumigramPGP.Failure where error.code == .expired || error.code == .revoked {
+                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.theirKeyExpiredAlert))
+                        return
+                    } catch let error as LumigramPGP.Failure where error.code == .tooLarge {
+                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.fileTooLarge))
+                        return
+                    } catch {
+                        subscriber.putError(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+                        return
+                    }
+                    if input != path {
+                        try? FileManager.default.removeItem(atPath: input)
+                    }
+                    let size = ((try? FileManager.default.attributesOfItem(atPath: output))?[.size] as? NSNumber)?.int64Value ?? 0
+                    let encrypted = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max), size: size)
+                    mediaBox.moveResourceData(encrypted.id, fromTempPath: output)
+                    let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: 1 ... Int64.max)), partialReference: nil, resource: encrypted, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/pgp-encrypted", size: size, attributes: [.FileName(fileName: LumigramEncryption.mediaFileName)], alternativeRepresentations: [])
+                    let keyMessage = LumigramEncryptionEngine.pendingKeyMessage(own, account: account, chat: chat, strings: strings)
+                    subscriber.putNext((file, keyMessage))
+                    subscriber.putCompletion()
+                }
+                return EmptyDisposable
+            }
+        }
+    }
+
+    // MARK: Showing
+
+    private static func name(_ account: Int64, _ fileId: MediaId) -> String {
+        return "\(account):\(fileId.namespace):\(fileId.id)"
+    }
+
+    private static func messageName(_ account: Int64, _ chat: Int64, _ id: Int32) -> String {
+        return "\(account):\(chat):\(id)"
+    }
+
+    /// Where the decrypted bytes and their record are kept in Telegram's media storage: ids made from the encrypted
+    /// file's, the same on every launch.
+    private static func ids(_ fileId: MediaId) -> (data: Int64, record: Int64) {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in "lumigram-decrypted:\(fileId.namespace):\(fileId.id)".utf8 {
+            hash = (hash ^ UInt64(byte)) &* 0x100000001b3
+        }
+        let data = Int64(bitPattern: hash & 0x7fff_ffff_ffff_fffe)
+        return (data, data + 1)
+    }
+
+    private static func encryptedFile(_ message: Message) -> TelegramMediaFile? {
+        guard message.media.count == 1, let file = message.media.first as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType) else {
+            return nil
+        }
+        return file
+    }
+
+    private static func state(_ key: String) -> State? {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.states[key]
+    }
+
+    private static func setState(_ key: String, _ state: State?) {
+        self.lock.lock()
+        self.states[key] = state
+        self.lock.unlock()
+    }
+
+    private static func loadRecord(_ mediaBox: MediaBox, id: Int64) -> Record? {
+        guard let path = mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: id).id), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(Record.self, from: data)
+    }
+
+    /// The message as it is shown: with the decrypted media in place of an encrypted file, once there is one. Starts
+    /// decrypting when it should and isn't yet.
+    static func shownMessage(_ message: Message, context: AccountContext) -> Message {
+        guard let file = self.encryptedFile(message), LumigramEncryptionEngine.isEncryptableChat(message.id.peerId.toInt64()) else {
+            return message
+        }
+        let account = context.account.peerId.toInt64()
+        let key = self.name(account, file.fileId)
+        let ids = self.ids(file.fileId)
+        let mediaBox = context.account.postbox.mediaBox
+        let decryptedExists = mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: ids.data).id) != nil
+        switch self.state(key) {
+        case let .ready(record)?:
+            if decryptedExists {
+                return self.substituted(message, account: account, record: record, ids: ids)
+            }
+            // The decrypted copy was cleared with the cache: decrypt it again.
+            self.setState(key, nil)
+        case .working?, .failed?:
+            return message
+        case nil:
+            if decryptedExists, let record = self.loadRecord(mediaBox, id: ids.record) {
+                self.setState(key, .ready(record))
+                return self.substituted(message, account: account, record: record, ids: ids)
+            }
+        }
+        let chatEncrypts = LumigramEncryptionEngine.state(account: account, chat: message.id.peerId.toInt64()) != .off
+        let ours = !message.flags.contains(.Incoming) && file.fileName == LumigramEncryption.mediaFileName
+        let downloaded = mediaBox.completedResourcePath(file.resource) != nil
+        self.lock.lock()
+        let asked = self.requested.contains(key)
+        self.lock.unlock()
+        if asked || ((chatEncrypts || ours) && ((file.size ?? 0) <= self.autoSize || downloaded)) {
+            self.start(message, file: file, context: context)
+        }
+        return message
+    }
+
+    private static func substituted(_ message: Message, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> Message {
+        let media = self.media(record, id: ids.data)
+        self.lock.lock()
+        self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record.trusted
+        self.shownIds.insert(media.id ?? MediaId(namespace: 0, id: 0))
+        self.lock.unlock()
+        let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+        return message.withUpdatedMedia([media]).withUpdatedText(record.caption).withUpdatedAttributes(attributes)
+    }
+
+    /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual.
+    private static func media(_ record: Record, id: Int64) -> Media {
+        let details = record.details
+        let resource = LocalFileMediaResource(fileId: id, size: record.size)
+        let size = PixelDimensions(width: Int32(clamping: details.width ?? 0), height: Int32(clamping: details.height ?? 0))
+        let duration = details.duration ?? 0.0
+        if details.kind == .photo {
+            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: size, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        }
+        var attributes: [TelegramMediaFileAttribute] = []
+        switch details.kind {
+        case .video:
+            attributes = [.Video(duration: duration, size: size, flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: record.name)]
+        case .round:
+            attributes = [.Video(duration: duration, size: size, flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]
+        case .gif:
+            attributes = [.Animated, .Video(duration: duration, size: size, flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: record.name)]
+        case .voice:
+            attributes = [.Audio(isVoice: true, duration: Int(duration), title: nil, performer: nil, waveform: details.waveform.flatMap { Data(base64Encoded: $0) })]
+        case .audio:
+            attributes = [.Audio(isVoice: false, duration: Int(duration), title: details.title, performer: details.performer, waveform: nil), .FileName(fileName: record.name)]
+        case .sticker:
+            attributes = [.Sticker(displayText: details.emoji ?? "", packReference: nil, maskData: nil), .ImageSize(size: size), .FileName(fileName: record.name)]
+            if details.mimeType == "video/webm" {
+                attributes.append(.Video(duration: duration, size: size, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
+            }
+        case .file, .photo:
+            attributes = [.FileName(fileName: record.name)]
+        }
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: details.mimeType, size: record.size, attributes: attributes, alternativeRepresentations: [])
+    }
+
+    /// Fetches and decrypts the file in `message`, then shows the message again.
+    private static func start(_ message: Message, file: TelegramMediaFile, context: AccountContext) {
+        let account = context.account.peerId.toInt64()
+        let key = self.name(account, file.fileId)
+        self.lock.lock()
+        if self.states[key] != nil {
+            self.lock.unlock()
+            return
+        }
+        self.states[key] = .working
+        self.lock.unlock()
+
+        let mediaBox = context.account.postbox.mediaBox
+        let reference = AnyMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
+        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .file, reference: reference).start(error: { _ in
+            self.setState(key, .failed("fetch"))
+        })
+        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
+        let _ = (mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: false))
+        |> filter { $0.complete }
+        |> take(1)
+        |> deliverOn(self.queue)).start(next: { data in
+            fetch.dispose()
+            switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), mediaBox: mediaBox) {
+            case let .success(record):
+                self.setState(key, .ready(record))
+                self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data)
+                self.redisplay(context: context, id: message.id)
+            case let .failure(code):
+                self.setState(key, .failed(code))
+            }
+        })
+    }
+
+    private enum Outcome {
+        case success(Record)
+        case failure(String)
+    }
+
+    private static func decrypt(path: String, message: LumigramEncryption.Message, ids: (data: Int64, record: Int64), mediaBox: MediaBox) -> Outcome {
+        guard let own = LumigramEncryptionEngine.ownKey(account: message.account) else {
+            return .failure("noKey")
+        }
+        let senders = LumigramEncryptionEngine.senders(for: message)
+        let output = NSTemporaryDirectory() + "lumigram-\(UUID().uuidString)"
+        let result: LumigramPGP.DecryptedFile
+        do {
+            result = try LumigramPGP.decryptFile(input: path, output: output, secretKeys: [own.secretKey] + own.older.map(\.secretKey), senders: senders.publicKeys)
+        } catch let error as LumigramPGP.Failure {
+            return .failure(error.code.rawValue)
+        } catch {
+            return .failure("internal")
+        }
+        let notations = Dictionary(result.notations.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let name = notations[self.fileNameNotation].map(self.cleanName) ?? (result.fileName.isEmpty ? "file" : result.fileName)
+        var details = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
+            ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
+        // What the sender says the file is decides only how it is shown; anything Lumigram can't show stays a file.
+        if details.kind == .photo && !details.mimeType.hasPrefix("image/") {
+            details.kind = .file
+        }
+        let trusted: Bool
+        if case let .verified(fingerprint, _) = result.signature, senders.trusted.contains(fingerprint) {
+            trusted = true
+        } else {
+            trusted = false
+        }
+        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted)
+        guard let recordData = try? JSONEncoder().encode(record) else {
+            try? FileManager.default.removeItem(atPath: output)
+            return .failure("internal")
+        }
+        mediaBox.moveResourceData(LocalFileMediaResource(fileId: ids.data).id, fromTempPath: output)
+        mediaBox.storeResourceData(LocalFileMediaResource(fileId: ids.record).id, data: recordData, synchronous: true)
+        return .success(record)
+    }
+
+    /// A file name from a notation: a plain name, no folders.
+    private static func cleanName(_ name: String) -> String {
+        let base = (name as NSString).lastPathComponent.filter { !$0.isNewline }
+        return base.isEmpty || base == "." || base == ".." ? "file" : String(base.prefix(200))
+    }
+
+    /// Shows the message again: an unchanged rewrite makes every chat showing it lay it out anew.
+    private static func redisplay(context: AccountContext, id: MessageId) {
+        let _ = context.account.postbox.transaction { transaction -> Void in
+            transaction.updateMessage(id, update: { current in
+                return .update(StoreMessage(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: StoreMessageFlags(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: current.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
+            })
+        }.start()
+    }
+
+    // MARK: Asking, marks, removal
+
+    /// For the message menu: what can be done with an encrypted file not shown decrypted yet.
+    enum FileStatus {
+        case notEncryptedFile
+        case decrypting
+        case failed(String)
+        case canDecrypt
+        case decrypted(trusted: Bool)
+    }
+
+    static func status(_ message: Message, context: AccountContext) -> FileStatus {
+        let account = context.account.peerId.toInt64()
+        self.lock.lock()
+        let mark = self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)]
+        self.lock.unlock()
+        if let mark, self.isDecryptedMedia(message) {
+            return .decrypted(trusted: mark)
+        }
+        guard let file = self.encryptedFile(message) else {
+            return .notEncryptedFile
+        }
+        switch self.state(self.name(account, file.fileId)) {
+        case .working?:
+            return .decrypting
+        case let .failed(code)?:
+            return .failed(code)
+        case let .ready(record)?:
+            return .decrypted(trusted: record.trusted)
+        case nil:
+            return .canDecrypt
+        }
+    }
+
+    /// The user asked to decrypt this file (an OpenPGP file someone sent outside an encrypted chat, or a large one).
+    static func decryptNow(_ message: Message, context: AccountContext) {
+        guard let file = self.encryptedFile(message) else {
+            return
+        }
+        let key = self.name(context.account.peerId.toInt64(), file.fileId)
+        self.lock.lock()
+        self.requested.insert(key)
+        if case .failed? = self.states[key] {
+            self.states[key] = nil
+        }
+        self.lock.unlock()
+        self.start(message, file: file, context: context)
+    }
+
+    /// Whether the message shows decrypted media (the gallery and the player then use this message, not Postbox's).
+    static func isDecryptedMedia(_ message: Message) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return message.media.contains { media in media.id.map { self.shownIds.contains($0) } ?? false }
+    }
+
+    static func mark(_ message: LumigramEncryption.Message) -> String? {
+        self.lock.lock()
+        let trusted = self.marks[self.messageName(message.account, message.chat, message.id)]
+        self.lock.unlock()
+        return trusted.map { $0 ? LumigramEncryption.lockMark : LumigramEncryption.warningMark }
+    }
+
+    private static func storedIdsKey(_ account: Int64) -> String {
+        return LumigramDefaults.key("decryptedMedia.\(account)")
+    }
+
+    /// Notes which decrypted copies belong to which chat (ids only), so they can be removed.
+    private static func remember(account: Int64, chat: Int64, id: Int64) {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [NSNumber]] ?? [:]
+        var ids = all["\(chat)"] ?? []
+        if !ids.contains(NSNumber(value: id)) {
+            ids.append(NSNumber(value: id))
+        }
+        all["\(chat)"] = ids
+        LumigramDefaults.store.set(all, forKey: self.storedIdsKey(account))
+    }
+
+    /// Removes the decrypted copies of one chat, or of the whole account.
+    static func remove(account: Int64, chat: Int64? = nil, mediaBox: MediaBox?) {
+        self.lock.lock()
+        var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [NSNumber]] ?? [:]
+        let removed: [Int64]
+        if let chat {
+            removed = (all.removeValue(forKey: "\(chat)") ?? []).map(\.int64Value)
+            LumigramDefaults.store.set(all, forKey: self.storedIdsKey(account))
+        } else {
+            removed = all.values.flatMap { $0 }.map(\.int64Value)
+            LumigramDefaults.store.removeObject(forKey: self.storedIdsKey(account))
+        }
+        self.states = self.states.filter { key, _ in !key.hasPrefix("\(account):") }
+        self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
+        self.lock.unlock()
+        let resources = removed.flatMap { [LocalFileMediaResource(fileId: $0).id, LocalFileMediaResource(fileId: $0 + 1).id] }
+        if let mediaBox, !resources.isEmpty {
+            let _ = mediaBox.removeCachedResources(resources, force: true).start()
+        }
+    }
+}
+
+/// The message as the chat shows it: with decrypted media in place of an encrypted file (see
+/// `LumigramEncryptedMedia`), and its decrypted text noted for search when that is on.
+public func lumigramShownMessage(_ message: Message, context: AccountContext) -> Message {
+    LumigramEncryptionSearch.note(message, context: context)
+    return LumigramEncryptedMedia.shownMessage(message, context: context)
+}
+
+/// Whether the message shows decrypted media: the gallery and the player use the message itself then.
+public func lumigramIsDecryptedMedia(_ message: Message) -> Bool {
+    return LumigramEncryptedMedia.isDecryptedMedia(message)
+}
