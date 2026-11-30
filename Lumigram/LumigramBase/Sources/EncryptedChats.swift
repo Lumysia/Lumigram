@@ -71,15 +71,23 @@ public enum LumigramEncryptedChats {
         public let text: String
         public let hasMedia: Bool
         public let isOpenPGPFile: Bool
+        /// Content besides text and media that the guard can't see into: a formatted ("rich") message, an inline
+        /// bot's result (the server posts it), or a message sent as someone else.
+        public let hasOtherContent: Bool
 
-        public init(text: String, hasMedia: Bool, fileName: String?, mimeType: String?) {
+        public init(text: String, hasMedia: Bool, fileName: String?, mimeType: String?, hasOtherContent: Bool = false) {
             self.text = text
             self.hasMedia = hasMedia
             self.isOpenPGPFile = mimeType.map { LumigramArmor.isFile(name: fileName, mimeType: $0) } ?? false
+            self.hasOtherContent = hasOtherContent
         }
 
         /// Whether it may leave an encrypted chat as it is: OpenPGP text, a key, or an OpenPGP file without a caption.
+        /// Anything else, including what the guard doesn't know, is held back.
         var isEncrypted: Bool {
+            if self.hasOtherContent {
+                return false
+            }
             let textIsPlain = !self.text.isEmpty && !LumigramArmor.isMessage(self.text) && !LumigramArmor.isKeyBlock(self.text) && !LumigramArmor.isMarkedKeyMessage(self.text)
             if self.hasMedia {
                 return self.isOpenPGPFile && !textIsPlain

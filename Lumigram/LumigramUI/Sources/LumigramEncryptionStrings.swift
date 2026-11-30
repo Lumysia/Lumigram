@@ -186,6 +186,7 @@ extension LumigramStrings {
     var encryptedForSomeoneElse: String { self.text("🔒 Encrypted for someone else", zh: "🔒 加密给别人的消息") }
     var membersWithoutKeysAlert: String { self.text("Not sent: no one here has shared a key yet.", zh: "没有发送：这里还没有人共享密钥。") }
     var groupUnavailableAlert: String { self.text("Not sent: this group's members aren't known yet, or it has too many.", zh: "没有发送：还不知道群成员，或群人数太多。") }
+    var contentRefused: String { self.text("Not sent: this kind of message can't be encrypted.", zh: "没有发送：这类消息无法加密。") }
     var liveLocationRefused: String { self.text("Live locations can't be encrypted.", zh: "实时位置无法加密。") }
     var cantEncryptThis: String { self.text("This can't be encrypted. Long-press Send to send it without encrypting.", zh: "这个无法加密。长按发送键可以不加密发送。") }
     var fileTooLarge: String { self.text("Not sent: the file is too large.", zh: "没有发送：文件太大。") }
