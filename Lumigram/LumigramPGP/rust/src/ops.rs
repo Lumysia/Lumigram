@@ -38,7 +38,8 @@ pub const MAX_PLAINTEXT: usize = 64 * 1024;
 pub const MAX_OUTPUT: usize = 16 * 1024;
 /// Exported secret keys sit in Files or mail, so the passphrase protecting them must hold up to guessing.
 pub const MIN_EXPORT_PASSPHRASE: usize = 12;
-pub const MAX_SESSION_KEY_PACKETS: usize = 16;
+/// One per recipient: a group of up to 200 people, plus room for a sender's other keys.
+pub const MAX_SESSION_KEY_PACKETS: usize = 256;
 
 fn now() -> u32 {
     Timestamp::now().as_secs()
@@ -491,7 +492,7 @@ impl EncryptionSetup {
     /// Recipients' certificates must be usable now; the sender is always a recipient too (their other devices).
     pub fn new(recipients: &[String], signer: &str) -> Result<EncryptionSetup> {
         if recipients.is_empty() || recipients.len() > MAX_SESSION_KEY_PACKETS - 1 {
-            return Err(Failure::new(Code::BadRequest, "1-15 recipients"));
+            return Err(Failure::new(Code::BadRequest, format!("1-{} recipients", MAX_SESSION_KEY_PACKETS - 1)));
         }
         let key = parse_secret(signer)?;
         let own = key.to_public_key();
@@ -622,6 +623,16 @@ pub struct Decrypted {
     pub text: String,
     pub signature: SignatureStatus,
     pub quantum_safe: bool,
+    /// The recipients the signature names (fingerprints), when it verified: who the sender encrypted it to.
+    pub recipients: Vec<String>,
+}
+
+/// The Intended Recipient Fingerprints of the signature that verified.
+pub fn signed_recipients(message: &Message<'_>, verified: Option<usize>) -> Vec<String> {
+    verified
+        .and_then(|i| signatures(message).get(i).copied())
+        .map(|sig| intended_recipients(sig).into_iter().map(hex).collect())
+        .unwrap_or_default()
 }
 
 /// Whether every public-key session key packet uses a post-quantum algorithm (and there is at least one).
@@ -698,9 +709,10 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decryp
     if data.len() > MAX_OUTPUT {
         return Err(Failure::new(Code::TooLarge, "decrypted message too large"));
     }
-    let signature = check_signatures(&message, &sender_certs, &[key.primary_key.fingerprint()]);
+    let (signature, verified) = check_signatures_at(&message, &sender_certs, &[key.primary_key.fingerprint()]);
+    let recipients = signed_recipients(&message, verified);
     let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
-    Ok(Decrypted { text, signature, quantum_safe: pq })
+    Ok(Decrypted { text, signature, quantum_safe: pq, recipients })
 }
 
 pub fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {

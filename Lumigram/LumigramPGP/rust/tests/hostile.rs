@@ -95,7 +95,7 @@ fn too_many_session_keys_are_refused() {
     let cert = public_key(&alice.public);
     let mut rng = thread_rng();
     let mut builder = MessageBuilder::from_bytes("", b"hi".to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
-    for _ in 0..17 {
+    for _ in 0..257 {
         builder.encrypt_to_key(&mut rng, enc_subkey(&cert)).unwrap();
     }
     let armored = builder.to_armored_string(&mut rng, ArmorOptions::default()).unwrap();
