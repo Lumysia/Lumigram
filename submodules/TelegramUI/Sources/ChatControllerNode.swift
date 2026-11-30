@@ -5549,6 +5549,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode else {
             return
         }
+        let sendWithoutFormatting = sendWithoutFormatting || lumigramSendsWithoutFormatting(context: self.context, peerId: self.chatLocation.peerId) // MARK: Lumigram
         self.historyNode.justSentTextMessage = true
         
         if let richTextInputNode = textInputPanelNode.richTextInputNode, richTextInputNode.isInputFirstResponder {

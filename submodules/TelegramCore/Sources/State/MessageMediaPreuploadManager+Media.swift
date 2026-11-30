@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import MediaPreuploadRegistry
+internal import LumigramBase
 
 extension MessageMediaPreuploadManager {
     /// The registry's producer for one medium: bytes -> uploadMedia -> cloud media, with the error
@@ -27,6 +28,7 @@ extension MessageMediaPreuploadManager {
         guard let mediaId = media.id, isPreuploadableMedia(media), peerId.namespace != Namespaces.Peer.SecretChat else {
             return EmptyDisposable
         }
+        if LumigramEncryptedChats.contains(peerId.toInt64()) { return EmptyDisposable } // MARK: Lumigram: nothing leaves an encrypted chat before it is encrypted
         return self.mediaRegistry.hold(mediaId, produce: { [weak self] in
             guard let self else {
                 return .single(.failed)
