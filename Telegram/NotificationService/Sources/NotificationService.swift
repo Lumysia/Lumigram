@@ -1574,6 +1574,7 @@ private final class NotificationServiceHandler {
                                                 } else {
                                                     contentType = .file
                                                 }
+                                                if lumigramNotificationFetchesFile(file.fileName, size: file.size) { fetchResource = file.resource as? TelegramMultipartFetchableResource } // MARK: Lumigram
                                             }
 
                                             if let resource = fetchResource {
@@ -1896,6 +1897,7 @@ private final class NotificationServiceHandler {
                                             }
                                             
                                             shouldKeepConnection.set(.single(false))
+                                            if let mediaData, let file = mediaAttachment as? TelegramMediaFile, let body = lumigramNotificationFileText(mediaData, fileName: file.fileName, account: stateManager.accountPeerId.toInt64(), chat: peerId.toInt64(), messageId: messageId?.id) { content.body = body } // MARK: Lumigram
 
                                             Logger.shared.log("NotificationService \(episode)", "Did fetch media \(mediaData == nil ? "Empty" : "Non-empty")")
                                             
@@ -2142,7 +2144,7 @@ private final class NotificationServiceHandler {
                                             var content = content
                                             
                                             var parsedMedia: Media?
-                                            if let messageId, let message = transaction.getMessage(messageId), let body = lumigramNotificationText(message.text, fileName: (message.media.first as? TelegramMediaFile)?.fileName, pushBody: content.body, account: stateManager.accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
+                                            if let messageId, let message = transaction.getMessage(messageId), let body = lumigramNotificationText(message.text, fileName: (message.media.first as? TelegramMediaFile)?.fileName, locKey: payloadJson["loc-key"] as? String, messageId: messageId.id, pushBody: content.body, account: stateManager.accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
                                             if let messageId, let message = transaction.getMessage(messageId), !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                 if let media = message.media.first {
                                                     parsedMedia = media

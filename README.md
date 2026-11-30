@@ -49,7 +49,7 @@ What it can't do:
 - Media is decrypted when it arrives (up to 50 MB; larger files on tap) and kept on this device until the message is deleted (checked at the next launch). Clearing Telegram's cache means it is decrypted again.
 - Telegram still sees who you talk to, when, and how much.
 - Lumigram's signatures name the recipients, so a message can't be passed on to someone else as if written to them. Someone with access to the chat could still resend an older message of theirs in the same chat, and GnuPG doesn't name recipients, so its messages can't say who they were written for.
-- Notifications show the decrypted text, following iOS's Show Previews like any other chat (and only when Telegram's own message previews are on). Turn off Show Text in Notifications under Encrypted Messages to see "🔒 Encrypted message" instead. Media and texts sent as a file always say "🔒 Encrypted message" there.
+- Notifications show the decrypted text, following iOS's Show Previews like any other chat (and only when Telegram's own message previews are on). Turn off Show Text in Notifications under Encrypted Messages to see "🔒 Encrypted message" instead. A long text sent as a file shows its text the same way; media says what it is ("🔒 Encrypted photo").
 - Telegram's search can't find encrypted messages. Search Encrypted Messages (off by default) keeps an encrypted index on this device of the messages it has decrypted; turning it off deletes the index, and deleted messages leave it.
 - Telegram Desktop, the web and other apps show the encrypted text as a block of letters.
 - Encrypted messages can't be edited, and a forwarded one stays readable only by those it was written to.
