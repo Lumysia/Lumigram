@@ -223,6 +223,18 @@ extension LumigramStrings {
     var youVerifiedThem: String { self.text("✅ You verified their key.", zh: "✅ 你验证了对方的密钥。") }
     var theyVerifiedYou: String { self.text("✅ They verified your key.", zh: "✅ 对方验证了你的密钥。") }
     var theyVerifiedYouAsk: String { self.text("✅ They verified your key. Verify theirs too?", zh: "✅ 对方验证了你的密钥。也验证对方的吗？") }
+    var verifyWithEmoji: String { self.text("Compare Emoji", zh: "比对表情") }
+    var compareEmoji: String { self.text("Compare Emoji", zh: "比对表情") }
+    var theyMatch: String { self.text("They Match", zh: "一致") }
+    var theyDontMatch: String { self.text("They Don't Match", zh: "不一致") }
+    var sasWaiting: String { self.text("Waiting for them…", zh: "等待对方…") }
+    var sasCompare: String { self.text("Do they see the same emoji, in the same order?", zh: "对方看到的表情和顺序一样吗？") }
+    var sasWaitingForThem: String { self.text("Waiting for them to confirm…", zh: "等待对方确认…") }
+    var sasRequested: String { self.text("🔐 Wants to compare emoji to verify keys", zh: "🔐 想比对表情来验证密钥") }
+    var sasStarted: String { self.text("🔐 You asked to compare emoji", zh: "🔐 你请求比对表情") }
+    var sasRunning: String { self.text("🔐 Comparing emoji…", zh: "🔐 正在比对表情…") }
+    var sasConfirmed: String { self.text("🔐 Emoji confirmed", zh: "🔐 表情已确认") }
+    var sasStopped: String { self.text("🔐 Emoji comparison stopped", zh: "🔐 表情比对已停止") }
     var verifyInPerson: String { self.text("Verify in Person", zh: "当面验证") }
     var scan: String { self.text("Scan", zh: "扫描") }
     var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }
