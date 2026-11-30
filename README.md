@@ -1,126 +1,91 @@
 # Lumigram
 
-Lumigram is an unofficial Telegram client for iOS: [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS)
-with a few changes of our own, kept small so it can follow every Telegram release. Everything stays on the device: no
-servers of our own, no accounts, no purchases.
+Lumigram is an unofficial Telegram app for iPhone and iPad. It is Telegram's own iOS app with a short list of changes on top, so it looks and works like the Telegram you know. Your account and chats are the same, and you sign in with your usual phone number.
 
-## What's different
+The changes are mostly about privacy. Lumigram doesn't send Telegram usage statistics, has no analytics from anyone else, and runs no servers of its own, so the people who make it receive nothing from your phone. It has no accounts and no purchases. Almost everything it adds can be switched on or off in one place, Settings > Lumigram.
 
-- Its own name, icons and intro.
-- Chats and voice messages are translated and transcribed on the device, without Premium.
-- A Lumigram page in Settings with options for chats (seconds in message times, send with Return, hiding reactions,
-  the AI button or a channel's bottom bar, and more), stories, profiles (IDs, mutual contacts), quieter
-  notifications, privacy (link previews, asking before calls) and faster uploads and downloads.
-- Passkeys work with Lumigram's own domain.
-- Privacy settings, each on by default:
-  - Chats are blurred in the app switcher, with or without a passcode.
-  - Chats and contacts aren't offered to Siri suggestions, the share sheet or Spotlight.
-  - JPEG and HEIC photos sent as files lose their location and camera details.
-  - Tracking parameters (utm_source, fbclid, YouTube's si and the like) are removed from links you send or open. The
-    rules are [ClearURLs](https://github.com/ClearURLs/Rules)' (LGPL-3.0), refreshed weekly by
-    `.github/workflows/lumigram-rules.yml`.
-  - A privacy checkup page lists who can see what on the account next to the audience Lumigram suggests.
-- No usage telemetry: the app doesn't send Telegram its app-usage events, network statistics, diagnostic logs, reading
-  times or music listening reports.
+Telegram's servers still handle your account, contacts and messages, as they do for every Telegram app, and Lumigram can't change that. What it removes is the extra usage reporting. The only third-party code that contacts its own servers is Google's reCAPTCHA check at sign-in, which Telegram asks for. The official app does the same.
 
-Lumigram doesn't try to match other clients feature for feature. Options that would need bigger changes inside
-Telegram's code are left out, because each one makes following Telegram slower; the code's own history has the
-ones we tried and dropped.
+## Privacy
 
-## Releases
+These live under Privacy in Settings > Lumigram. They are all on by default except link previews.
 
-There is one Lumigram release per Telegram release on the App Store. Telegram publishes the source of each App Store
-version as a `release-X.Y` tag, usually within a couple of days; `.github/workflows/lumigram-sync.yml` checks the
-App Store daily, takes the newest tag at or below its version and replays `main` onto it with
-`.github/scripts/replay-series.sh`. The result is `lumigram/X.Y`, which CI builds and uploads to TestFlight. Pushes
-to `main` are built the same way, on the current release.
+| Option | Default | What it does |
+|---|---|---|
+| Hide Chats in App Switcher | On | A blurred cover replaces your chats in the app switcher, with or without a passcode. |
+| Keep Chats Out of Siri and Spotlight | On | Chats and contacts aren't offered to Siri suggestions or the share sheet. Spotlight forgets them when the app restarts. |
+| Remove Tracking from Links | On | Strips `utm_source`, `fbclid`, YouTube's `si` and similar parameters from links you send or open. Telegram's own links are left alone. |
+| Remove Location from Photo Files | On | A JPEG or HEIC photo sent as a file loses its location and camera details. JPEG also loses its capture time. Videos are not touched. |
+| Link Previews | Off | With previews off, links you send don't get a preview card, and nothing is fetched for them. |
+| Ask Before Calling | On | Asks "Start a voice call?" or "Start a video call?" before dialing, so a stray tap doesn't ring someone. |
+| Privacy Checkup | | A page listing who can see your phone number, last seen, profile photo, bio, birthday, forwards, calls, calls peer-to-peer and group invitations, next to the audience Lumigram suggests. A check mark means you're already there. Tapping a row opens Telegram's own setting to change it. |
 
-- `main` holds the Lumigram commits on the upstream release they were last rebased onto. Changes go here.
-- `lumigram/X.Y` is upstream `release-X.Y` with the commits of `main` replayed on top. CI generates and
-  force-pushes it; don't commit to it.
-- `vX.Y-N` tags mark builds (Telegram's version X.Y, build number N); `vX.Y` marks the release build of X.Y.
-- `swiftgram/*` keeps the earlier Lumigram, which was based on Swiftgram.
+One thing has no switch, because it is always off: Lumigram doesn't send Telegram app-usage events, network statistics, diagnostic logs, how long you read channel posts, or what music you listen to. The official app does send these.
 
-The replay keeps each commit's author, committer and dates, so the same inputs give the same commit and nothing is
-built twice. A replay that conflicts outside `.github/fork-owned-files` opens an issue labelled `sync-conflict`; to
-fix it, rebase `main` onto the new release tag and force-push `main`.
+## Chats
 
-## Building
+| Option | Default |
+|---|---|
+| Seconds in Message Times | Off |
+| Send with Return Key | Off |
+| Deletion Animation | On |
+| AI Button in Message Field | On (the button shows, as in Telegram) |
+| Hide Reactions | Off |
+| Swipe Up to Next Channel | On |
+| Hide Bottom Bar in Channels | Off |
+| Video Messages Start with Rear Camera | Off |
 
-Lumigram builds like Telegram for iOS: with Bazel, through `build-system/Make/Make.py`, on macOS with the Xcode
-version in `versions.json`. `build-system/lumigram-configuration.json` is the configuration CI uses; the values in
-`${...}` come from repository secrets.
+Under Chat List, Hide Stories (off) removes the stories bar from the chat list and the swipe to the story camera. It applies after the app restarts.
 
-### Before you start
+## Profiles
 
-1. [Get your own api_id](https://core.telegram.org/api/obtaining_api_id). Telegram's sample id only works for testing.
-2. Telegram asks third-party apps not to use "Telegram" in their name and not to use its paper plane logo.
-3. Read Telegram's [security guidelines](https://core.telegram.org/mtproto/security_guidelines).
-4. If you publish an app built from this code, publish your source too (see License).
+User Info (on) adds to a profile the user's ID, data center, whether you are mutual contacts, and a registration month. The month is an estimate your phone works out from the ID, because Telegram doesn't publish it.
 
-### Get the code
+## Notifications
 
-```
-git clone --recursive -j8 https://github.com/Lumysia/Lumigram.git
-```
+| Option | Default |
+|---|---|
+| Silent Pinned Message Alerts | Off |
+| Silent Mention and Reply Alerts | Off |
 
-### Configuration
+When on, these alerts still show but make no sound. Mentions and replies count even in muted chats.
 
-Copy `build-system/template_minimal_development_configuration.json` and fill in your bundle id, api_id, api_hash and
-team id. `app_name` sets the name shown on the home screen; it defaults to `Telegram`.
+## Speed
 
-### Xcode project
+Upload and Download Speed is Off, Medium or Maximum, and starts at Off. It moves files in bigger parts, several at a time. That's harder on Telegram's servers, so turn it up when you need it.
 
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=path/to/configuration.json \
-    --xcodeManagedCodesigning
-```
+## Also different
 
-For a simulator-only build add `--disableProvisioningProfiles`; no code signing is needed then.
+- Chats are translated on the device with Apple's Translation framework (iOS 18 or later), and voice messages are transcribed with Apple's speech recognition, without Premium. Where Apple doesn't support a language on the device, its speech recognition may use Apple's servers. Accounts with Premium keep Telegram's own translation and transcription.
+- Its own name, intro and nine alternate app icons. The badge in the app follows the icon you pick.
+- Passkeys use Lumigram's own domain, since the official one is reserved for Telegram's app. Whether Telegram's servers accept that for passkey sign-in hasn't been confirmed yet.
+- Lumigram's own settings text is in English and Chinese. Other languages show it in English.
 
-### IPA
+## What it doesn't do
 
-Create provisioning profiles for the app and its extensions (`build-system/fake-codesigning/profiles` lists them and
-their entitlements), put them with your certificates in a codesigning folder, then run:
+Lumigram follows Telegram's rules for apps that use its API, so some popular features of other clients are missing on purpose:
 
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    build \
-    --configurationPath=path/to/configuration.json \
-    --codesigningInformationPath=path/to/codesigning \
-    --buildNumber=100001 \
-    --configuration=release_arm64
-```
+- No ghost mode and no hiding that you read messages.
+- It doesn't keep self-destructing media or let you save what's deleted.
+- It doesn't remove sponsored messages.
+- It doesn't unlock Premium features.
 
-`.github/workflows/lumigram-build.yml` does the same on GitHub's `xcode-27` runner and uploads the result to
-TestFlight. Before the app, it compiles the libraries that changed since the newest build
-(`.github/scripts/compile-check-targets.py`), so a compile error shows up within minutes.
+Features that would need deep changes inside Telegram's code are also left out, because they make it harder to follow Telegram's releases. It doesn't try to match other clients feature for feature.
 
-To replay locally:
+## Getting it
 
-```
-git remote add upstream https://github.com/TelegramMessenger/Telegram-iOS.git
-git fetch upstream master tag release-X.Y
-.github/scripts/replay-series.sh release-X.Y main
-```
+There is no public TestFlight or App Store listing yet, so there is nothing to download from either. You can build it yourself from this repository on a Mac with Xcode, using your own Telegram API id. The steps are in [docs/lumigram-development.md](docs/lumigram-development.md).
 
-### Troubleshooting
+Lumigram follows Telegram's releases: one Lumigram version for each App Store version of Telegram, usually within a couple of days after Telegram publishes its source.
 
-If Xcode waits on "build-request.json not updated yet", cancel the build and start it again.
+Bugs and questions go in [GitHub issues](https://github.com/Lumysia/Lumigram/issues).
 
-If the generated project fails with "Telegram_xcodeproj: no such package" after a restart, generate the project again.
+## For developers
+
+Build steps, how the changes replay onto each Telegram release, CI, and how to add a setting are in [docs/lumigram-development.md](docs/lumigram-development.md). The code Lumigram adds is in [Lumigram/](Lumigram/).
 
 ## License
 
-Telegram for iOS is licensed under the GNU General Public License v2.0 or later, and so is Lumigram. See
-[LICENSE](LICENSE). Credit for nearly all of this code goes to the Telegram developers; bundled
-third-party libraries keep their own licenses.
+Telegram for iOS is licensed under the GNU General Public License v2.0 or later, and so is Lumigram. See [LICENSE](LICENSE). Nearly all of the code is the Telegram developers' work. Bundled third-party libraries keep their own licenses.
 
-The link cleaning rules (`Lumigram/LumigramUI/Sources/LumigramLinkRules.swift`) come from
-[ClearURLs](https://github.com/ClearURLs/Rules), licensed under the GNU LGPL v3; its license text is in
-`Lumigram/LumigramUI/LICENSE-ClearURLs`. The LGPL v3 allows combining them with GPL v3 code, so a Lumigram build, which
-contains both, is distributed under the GPL v3 option of "v2 or later".
+The link cleaning rules (`Lumigram/LumigramUI/Sources/LumigramLinkRules.swift`) come from [ClearURLs](https://github.com/ClearURLs/Rules), licensed under the GNU LGPL v3. Its license text is in `Lumigram/LumigramUI/LICENSE-ClearURLs`. The LGPL v3 allows combining them with GPL v3 code, so a Lumigram build, which contains both, is distributed under the GPL v3 option of "v2 or later".
