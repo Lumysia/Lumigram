@@ -10,7 +10,20 @@ import LumigramCore
 ///
 /// iOS shows notification text on the lock screen only as Settings > Notifications > Show Previews allows, and keeps
 /// it until the notification is cleared, as for every other chat; the text never leaves the device.
-public func lumigramNotificationText(_ text: String, pushBody: String?, account: Int64, chat: Int64, author: Int64?, authorName: String?, isGroup: Bool) -> String? {
+///
+/// An encrypted file (media, or a long text) says "🔒 Encrypted message": the service has no time to download and
+/// decrypt it.
+public func lumigramNotificationText(_ text: String, fileName: String?, pushBody: String?, account: Int64, chat: Int64, author: Int64?, authorName: String?, isGroup: Bool) -> String? {
+    let prefixed = { (shown: String) -> String in
+        if isGroup, let authorName {
+            return "\(authorName): \(shown)"
+        }
+        return shown
+    }
+    if fileName == LumigramEncryption.mediaFileName {
+        let languageCode = Locale.preferredLanguages.first ?? "en"
+        return prefixed("🔒 " + LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage)
+    }
     guard LumigramSettings.shared[.encryptedNotificationText], pushBody?.contains("-----BEGIN PGP") == true else {
         return nil
     }
@@ -20,6 +33,10 @@ public func lumigramNotificationText(_ text: String, pushBody: String?, account:
     }
     let entries = LumigramEncryptionStore.storedEntries(account: account) ?? [:]
     let entry = entries[isGroup ? author : chat] ?? LumigramPeerKey()
+    // Strict mode: a key not trusted yet shows nothing.
+    if (entries[chat]?.strict ?? false) && !LumigramEncryptionRules.isTrusted(entry) {
+        return nil
+    }
     let trusted = [entry.key].compactMap { $0 } + entry.retiredKeys
     let senders = trusted.map(\.publicKey)
     let isTrusted = { (signature: LumigramPGP.Signature) -> Bool in
@@ -41,11 +58,5 @@ public func lumigramNotificationText(_ text: String, pushBody: String?, account:
     } else if let verified = try? LumigramPGP.verifyClearsigned(text, senders: senders), isTrusted(verified.signature) {
         shown = verified.text
     }
-    guard let shown else {
-        return nil
-    }
-    if isGroup, let authorName {
-        return "\(authorName): \(shown)"
-    }
-    return shown
+    return shown.map(prefixed)
 }
