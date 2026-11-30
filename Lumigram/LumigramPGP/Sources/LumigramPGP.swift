@@ -273,6 +273,23 @@ public enum LumigramPGP {
             return result.emoji
         }
 
+        /// A one-time secret for the in-person QR code.
+        public static func noteSecret() throws -> String {
+            let result: Secret = try call(["op": "verifyNoteSecret"])
+            return result.secret
+        }
+
+        /// The verified note's MAC under the secret scanned from the other phone.
+        public static func noteMac(secret: String, scanner: String, shown: String) throws -> String {
+            let result: Mac = try call(["op": "verifyNoteMac", "secret": secret, "scanner": scanner, "shown": shown])
+            return result.mac
+        }
+
+        public static func checkNoteMac(secret: String, scanner: String, shown: String, mac: String) throws -> Bool {
+            let result: Matches = try call(["op": "verifyNoteCheck", "secret": secret, "scanner": scanner, "shown": shown, "mac": mac])
+            return result.matches
+        }
+
         public static func mac(secret: String, theirKey: String, transaction: Transaction, sender: String, receiver: String) throws -> String {
             let result: Mac = try call(["op": "sasMac", "secret": secret, "theirKey": theirKey, "transaction": transaction.json, "sender": sender, "receiver": receiver])
             return result.mac
@@ -287,6 +304,7 @@ public enum LumigramPGP {
         private struct Matches: Decodable { let matches: Bool }
         private struct Emoji: Decodable { let emoji: [Int] }
         private struct Mac: Decodable { let mac: String }
+        private struct Secret: Decodable { let secret: String }
     }
 
     /// 60 digits in groups of five, the same on both sides, to compare in person or on a call.

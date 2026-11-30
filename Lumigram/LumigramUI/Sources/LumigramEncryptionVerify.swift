@@ -35,14 +35,18 @@ private func qrImage(_ text: String) -> UIImage? {
 final class LumigramVerifyScreen: ViewController {
     private let context: AccountContext
     private let code: String
+    /// The one-time secret in this phone's QR code (empty when none could be made).
+    private let secret: String
     private let strings: LumigramStrings
-    private let verified: () -> Void
+    /// The other phone's code matched: called with the secret read from its QR code.
+    private let verified: (String?) -> Void
     private let imageView = UIImageView()
     private let label = UILabel()
 
-    init(context: AccountContext, code: String, verified: @escaping () -> Void) {
+    init(context: AccountContext, code: String, secret: String, verified: @escaping (String?) -> Void) {
         self.context = context
         self.code = code
+        self.secret = secret
         self.verified = verified
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.strings = LumigramStrings(presentationData.strings)
@@ -58,7 +62,7 @@ final class LumigramVerifyScreen: ViewController {
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
         self.displayNode.backgroundColor = .white
-        self.imageView.image = qrImage(qrPrefix + self.code.filter(\.isNumber))
+        self.imageView.image = qrImage(qrPrefix + self.code.filter(\.isNumber) + (self.secret.isEmpty ? "" : ":" + self.secret))
         self.imageView.layer.magnificationFilter = .nearest
         self.imageView.contentMode = .scaleAspectFit
         self.label.text = self.code
@@ -90,8 +94,10 @@ final class LumigramVerifyScreen: ViewController {
                 return
             }
             scanner?.dismiss()
-            if scanned == expected {
-                self.verified()
+            // "lumigram-verify:<digits>" and, from Lumigram that can prove the scan, ":<secret>".
+            let parts = scanned.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            if parts.count >= 2, qrPrefix + parts[1] == expected {
+                self.verified(parts.count == 3 && parts[2].count == 64 ? parts[2] : nil)
                 lumigramAlert(self.context, self.strings.codesMatch)
             } else {
                 lumigramAlert(self.context, self.strings.codesDiffer)

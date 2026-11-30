@@ -47,3 +47,38 @@ final class AuditTests: XCTestCase {
         XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([rich], account: self.account, peerId: 6), "chats that don't encrypt are untouched")
     }
 }
+
+/// H4: a "they verified your key" note offers Verify only with proof that our QR screen was scanned.
+final class VerifyNoteTests: XCTestCase {
+    private let check = { (secret: String, scanner: String, shown: String, mac: String) -> Bool in
+        return mac == "mac(\(secret)|\(scanner)|\(shown))"
+    }
+
+    func testNoteRoundTrip() {
+        let note = LumigramVerifyNote(shown: "OWN", scanner: "THEIRS", mac: "m")
+        XCTAssertEqual(LumigramVerifyNote(note.text), note)
+        XCTAssertEqual(LumigramVerifyNote(LumigramVerifyNote(shown: "OWN", scanner: "THEIRS", mac: nil).text)?.mac, nil)
+        XCTAssertNil(LumigramVerifyNote("hello\nOWN\nTHEIRS"))
+    }
+
+    func testOnlyAScanOfOurScreenProves() {
+        var now = Date(timeIntervalSince1970: 1000)
+        let secrets = LumigramVerifySecrets(now: { now })
+        let good = LumigramVerifyNote(shown: "OWN", scanner: "THEIRS", mac: "mac(S|THEIRS|OWN)")
+        // A note signed with the stored key but without a scan (a man in the middle holding that key).
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "no screen shown")
+        secrets.issue(account: 1, chat: 2, secret: "S", shown: "OWN")
+        XCTAssertTrue(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check))
+        XCTAssertFalse(secrets.proves(LumigramVerifyNote(shown: "OWN", scanner: "THEIRS", mac: nil), account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "no MAC")
+        XCTAssertFalse(secrets.proves(LumigramVerifyNote(shown: "OWN", scanner: "THEIRS", mac: "mac(X|THEIRS|OWN)"), account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "forged MAC")
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 3, own: "OWN", theirs: "THEIRS", check: self.check), "another chat")
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "NEW", check: self.check), "their key changed since")
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN2", theirs: "THEIRS", check: self.check), "our key changed since")
+        now = now.addingTimeInterval(LumigramVerifySecrets.lifetime + 1)
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "an old note shown again")
+        now = Date(timeIntervalSince1970: 1000)
+        secrets.issue(account: 1, chat: 2, secret: "S", shown: "OWN")
+        secrets.use(account: 1, chat: 2)
+        XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "used once")
+    }
+}
