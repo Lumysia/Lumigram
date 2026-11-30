@@ -63,7 +63,7 @@ public enum LumigramArmor {
 /// sending there (captions, photos and files, the share sheet, forward comments) to LumigramUI, which encrypts it.
 /// Where LumigramUI doesn't run (Siri, the share extension) such sends are refused.
 public enum LumigramEncryptedChats {
-    private static let key = LumigramDefaults.key("localDraftPeers")
+    private static let key = LumigramDefaults.key("encryptedChats")
     private static let lock = NSLock()
 
     /// One message on its way out, as TelegramCore sees it.
@@ -174,6 +174,13 @@ public enum LumigramEncryptedChats {
         defer { self.lock.unlock() }
         let allowed = self.plainOnce.removeValue(forKey: "\(account):\(peerId)").map { -$0.timeIntervalSinceNow < 10.0 } ?? false
         return allowed
+    }
+
+    /// Reset Encryption: no chat of any account encrypts any more.
+    public static func removeAll() {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        LumigramDefaults.store.removeObject(forKey: self.key)
     }
 
     public static func set(_ peerIds: Set<Int64>, account: Int64) {

@@ -14,7 +14,7 @@ final class TurnOffTests: XCTestCase {
     private func exchangedThenOff(verified: Bool = false) -> LumigramPeerKey {
         var entry = LumigramPeerKey()
         LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: false)
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .inUse(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .current(verified: false))
         entry.verified = verified
         LumigramEncryptionRules.turnOff(&entry)
         return entry
@@ -40,16 +40,15 @@ final class TurnOffTests: XCTestCase {
 
     func testKeyBubbleReadsAsTheirKnownKeyWhileOff() {
         var entry = self.exchangedThenOff()
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .known(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .current(verified: false))
         entry.verified = true
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .known(verified: true))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10, autoAccept: true), .current(verified: true))
     }
 
-    func testKeyBubbleIsAnOfferOnlyBeforeAnyExchange() {
+    func testTheirKeyReadsTheSameBeforeAnyExchange() {
         var entry = LumigramPeerKey()
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .offered)
-        entry.offeredOwnKey = "OWN"
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .known(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .current(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.lock(entry), .notEncrypted, "their key alone makes the lock available, nothing more")
     }
 
     func testTurningOnAgainIsOneTapAndSendsNothing() {
@@ -59,7 +58,7 @@ final class TurnOffTests: XCTestCase {
         XCTAssertFalse(LumigramEncryptionRules.turnsOnWithoutSending(entry, ownVersion: "OWN+pq"), "a new own key still goes out")
         LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: false)
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .inUse(verified: false))
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .current(verified: false))
     }
 
     func testTurnOffSurvivesStorage() throws {
@@ -67,16 +66,6 @@ final class TurnOffTests: XCTestCase {
         let decoded = try JSONDecoder().decode(LumigramPeerKey.self, from: JSONEncoder().encode(entry))
         XCTAssertFalse(decoded.enabled, "sentOwnKey would turn it back on when read")
         XCTAssertEqual(decoded, entry)
-    }
-
-    func testOnlySendUnencryptedStillCountsAsExchanged() {
-        var entry = LumigramPeerKey()
-        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: false)
-        _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10)
-        entry.sendUnencrypted = true
-        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 10), .known(verified: false))
-        XCTAssertEqual(LumigramEncryptionRules.signerKey(entry, fingerprint: "A", strict: false), .theirs)
-        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(entry, own: .usable, keySync: false), .sendKey)
     }
 
     func testForgetIsNotTurnOff() {
@@ -127,15 +116,12 @@ final class RedrawTests: XCTestCase {
     func testStoreReportsChangesOnce() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("lumigram-redraw-\(UUID().uuidString)", isDirectory: true)
         try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suite = "lumigram-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
         defer {
             try? FileManager.default.removeItem(at: directory)
-            defaults.removePersistentDomain(forName: suite)
             LumigramEncryptionStore.changed = nil
             LumigramEncryptedChats.set([], account: 7_000_002)
         }
-        let store = LumigramEncryptionStore(account: 7_000_002, url: directory.appendingPathComponent("7000002.json"), retiredSwitch: LumigramRetiredSwitch(defaults: defaults))
+        let store = LumigramEncryptionStore(account: 7_000_002, url: directory.appendingPathComponent("7000002.json"))
         var reported: [Int64] = []
         LumigramEncryptionStore.changed = { account, peer in
             XCTAssertEqual(account, 7_000_002)

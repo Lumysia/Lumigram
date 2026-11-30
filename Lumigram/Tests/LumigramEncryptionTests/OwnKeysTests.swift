@@ -14,7 +14,7 @@ private final class FakeKeychain: LumigramKeyBackend {
     }
 
     func add(_ key: LumigramStoredKey, account: Int64) -> Bool {
-        self.log.append("add \(key.fingerprint ?? "legacy") \(key.synchronizable)")
+        self.log.append("add \(key.fingerprint) \(key.synchronizable)")
         if self.failAdds || (self.items[account] ?? []).contains(where: { $0.fingerprint == key.fingerprint && $0.synchronizable == key.synchronizable }) {
             return false
         }
@@ -23,7 +23,7 @@ private final class FakeKeychain: LumigramKeyBackend {
     }
 
     func touch(_ key: LumigramStoredKey, account: Int64, added: Double) -> Bool {
-        self.log.append("touch \(key.fingerprint ?? "legacy")")
+        self.log.append("touch \(key.fingerprint)")
         guard let index = self.items[account]?.firstIndex(of: key) else {
             return false
         }
@@ -32,7 +32,7 @@ private final class FakeKeychain: LumigramKeyBackend {
     }
 
     func replace(_ key: LumigramStoredKey, secretKey: String, account: Int64) -> Bool {
-        self.log.append("replace \(key.fingerprint ?? "legacy")")
+        self.log.append("replace \(key.fingerprint)")
         guard let index = self.items[account]?.firstIndex(of: key) else {
             return false
         }
@@ -41,7 +41,7 @@ private final class FakeKeychain: LumigramKeyBackend {
     }
 
     func delete(_ key: LumigramStoredKey, account: Int64) -> Bool {
-        self.log.append("delete \(key.fingerprint ?? "legacy") \(key.synchronizable)")
+        self.log.append("delete \(key.fingerprint) \(key.synchronizable)")
         self.items[account]?.removeAll { $0 == key }
         return true
     }
@@ -106,20 +106,6 @@ final class OwnKeysTests: XCTestCase {
         XCTAssertTrue(own.applySync(false, account: 1))
         XCTAssertEqual(keychain.log, ["add A false", "delete A true"])
         XCTAssertEqual(keychain.items[1]?.map(\.synchronizable), [false])
-    }
-
-    /// The first version's item (no fingerprint in it) moves to the current form without a moment without a key.
-    func testFirstVersionItemIsMoved() {
-        let keychain = FakeKeychain()
-        keychain.items[1] = [LumigramStoredKey(fingerprint: nil, secretKey: "secret OLD", synchronizable: true, added: 0)]
-        let own = self.keys(keychain)
-        XCTAssertEqual(own.load(account: 1)?.map(\.fingerprint), ["OLD"])
-        XCTAssertEqual(keychain.log, ["add OLD true", "delete legacy true"])
-        keychain.items[1] = [LumigramStoredKey(fingerprint: nil, secretKey: "secret OLD", synchronizable: true, added: 0)]
-        keychain.failAdds = true
-        keychain.log = []
-        XCTAssertEqual(own.load(account: 1)?.map(\.secretKey), ["secret OLD"], "still usable when the move fails")
-        XCTAssertFalse(keychain.log.contains { $0.hasPrefix("delete") })
     }
 
     func testUnreadableKeychainIsNotEmpty() {

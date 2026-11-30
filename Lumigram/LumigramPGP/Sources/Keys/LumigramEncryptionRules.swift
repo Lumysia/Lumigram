@@ -19,16 +19,15 @@ public struct LumigramPeerKey: Codable, Equatable {
         }
     }
 
-    /// Their key, trusted on first sight; it encrypts only once the user agreed to encrypt this chat (`enabled`).
+    /// Their key, trusted on first sight; it encrypts only while the user has encryption on here (`enabled`).
     public var key: Key?
-    /// A different, newer key waiting for the user (only with Warn on Every Key Change); otherwise a new key takes
-    /// over at once, like in Signal, and the chat says so.
+    /// A different, newer key waiting for the user (strict mode); otherwise a new key takes over at once, like in
+    /// Signal, and the chat says so.
     public var pending: Key?
     /// The key a change replaced without asking, so Keep Previous Key can go back to it.
     public var replaced: Key?
-    /// Keys this partner used before; a key message with one of them is history, not a change.
-    public var retired: [String] = []
-    /// Those earlier keys themselves, so their older messages still show as signed by them.
+    /// Keys this partner used before: a key message with one of them is history, not a change, and their older
+    /// messages still show as signed by them.
     public var retiredKeys: [Key] = []
     /// Keys the user kept out or forgot: never trusted on sight again, at most offered as `pending`.
     public var rejected: [String] = []
@@ -38,42 +37,17 @@ public struct LumigramPeerKey: Codable, Equatable {
     public var trusted = false
     /// Strict mode for this chat: only trusted keys (Trust, or verified) are encrypted to, and a changed key waits.
     public var strict = false
-    /// The fingerprint of our own key the last time we sent it in this chat.
+    /// Which of our keys was last sent to this chat (its fingerprint, "+pq" with the post-quantum subkey), whether
+    /// or not the chat encrypts now.
     public var sentOwnKey: String?
-    /// Our key sent with Send My Key, without turning encryption on (`sentOwnKey` means it is on).
-    public var offeredOwnKey: String?
-    /// The user agreed to encrypted messages here: turned encryption on, or accepted their key.
+    /// Encryption is on here: the user closed the lock, or invited them to encrypt.
     public var enabled = false
-    public var sendUnencrypted = false
     /// This chat was encrypted but its keys couldn't be read back; nothing is sent until the user sets it up again.
     public var lost = false
     /// A group, encrypted to every member's key (members' keys live in their own entries).
     public var isGroup = false
 
     public init() {
-    }
-}
-
-extension LumigramPeerKey {
-    /// Fields missing from a file written by an earlier version take their defaults, so adding one never drops the
-    /// keys already stored. Our key sent in a chat means the user agreed to encrypt it.
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.key = try container.decodeIfPresent(Key.self, forKey: .key)
-        self.pending = try container.decodeIfPresent(Key.self, forKey: .pending)
-        self.replaced = try container.decodeIfPresent(Key.self, forKey: .replaced)
-        self.retired = try container.decodeIfPresent([String].self, forKey: .retired) ?? []
-        self.retiredKeys = try container.decodeIfPresent([Key].self, forKey: .retiredKeys) ?? []
-        self.rejected = try container.decodeIfPresent([String].self, forKey: .rejected) ?? []
-        self.verified = try container.decodeIfPresent(Bool.self, forKey: .verified) ?? false
-        self.trusted = try container.decodeIfPresent(Bool.self, forKey: .trusted) ?? false
-        self.strict = try container.decodeIfPresent(Bool.self, forKey: .strict) ?? false
-        self.sentOwnKey = try container.decodeIfPresent(String.self, forKey: .sentOwnKey)
-        self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false || self.sentOwnKey != nil
-        self.offeredOwnKey = try container.decodeIfPresent(String.self, forKey: .offeredOwnKey)
-        self.sendUnencrypted = try container.decodeIfPresent(Bool.self, forKey: .sendUnencrypted) ?? false
-        self.lost = try container.decodeIfPresent(Bool.self, forKey: .lost) ?? false
-        self.isGroup = try container.decodeIfPresent(Bool.self, forKey: .isGroup) ?? false
     }
 }
 
@@ -88,12 +62,8 @@ public enum LumigramOwnKeyCondition: Equatable {
 
 /// What a key message from the chat partner shows.
 public enum LumigramKeyBubble: Equatable {
-    /// The key this chat encrypts with.
-    case inUse(verified: Bool)
-    /// Their key, not used until the user turns encryption on here.
-    case offered
-    /// Their key, known from an exchange of keys here, while encryption is off.
-    case known(verified: Bool)
+    /// Their key, the one this chat encrypts with while encryption is on.
+    case current(verified: Bool)
     /// A newer key that waits for the user.
     case changed
     /// A newer key that took over; the chat says so, and the user can verify it or go back.
@@ -129,19 +99,11 @@ public enum LumigramEncryptionRules {
     public static func turnOnAction(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition?, keySync: Bool) -> LumigramTurnOn? {
         switch own {
         case .usable?:
-            return !entry.enabled || entry.lost || entry.sendUnencrypted ? .sendKey : nil
+            return !entry.enabled || entry.lost ? .sendKey : nil
         case .missing?:
             return .createKey(mayBeSyncing: keySync)
         case .expired?, .unusable?, nil:
             return nil
-        }
-    }
-
-    /// The chat was encrypted while the old switch for the whole feature was off, which sent plain text there; it
-    /// stays that way until the user turns encryption on again.
-    public static func keepUnencrypted(_ entry: inout LumigramPeerKey) {
-        if entry.enabled {
-            entry.sendUnencrypted = true
         }
     }
 
@@ -158,7 +120,7 @@ public enum LumigramEncryptionRules {
         if entry.lost {
             return .unavailable
         }
-        guard entry.enabled, entry.key != nil, !entry.sendUnencrypted else {
+        guard entry.enabled, entry.key != nil else {
             return .off
         }
         if own != .usable {
@@ -173,7 +135,7 @@ public enum LumigramEncryptionRules {
     /// Chats whose text may leave only encrypted (see `LumigramEncryptedChats`).
     public static func isEncrypted(_ entry: LumigramPeerKey) -> Bool {
         if entry.isGroup {
-            return entry.lost || (entry.enabled && !entry.sendUnencrypted)
+            return entry.lost || entry.enabled
         }
         return self.chatState(entry, own: .usable) != .off
     }
@@ -195,7 +157,7 @@ public enum LumigramEncryptionRules {
         if group.lost {
             return .unavailable
         }
-        guard group.enabled, !group.sendUnencrypted else {
+        guard group.enabled else {
             return .off
         }
         guard let members, members.count <= self.maxGroupMembers, own == .usable else {
@@ -240,7 +202,7 @@ public enum LumigramEncryptionRules {
             }
             return self.bubble(entry)
         }
-        if entry.retired.contains(fingerprint) {
+        if entry.retiredKeys.contains(where: { $0.fingerprint == fingerprint }) {
             return .earlier
         }
         if let id = current.messageId, messageId < id {
@@ -284,15 +246,9 @@ public enum LumigramEncryptionRules {
         return .changed
     }
 
-    /// What their current key's message shows: in use, known (keys exchanged, encryption off), or an offer.
+    /// Their current key's message: their key, whether or not this chat encrypts now.
     private static func bubble(_ entry: LumigramPeerKey) -> LumigramKeyBubble {
-        if entry.enabled && !entry.sendUnencrypted {
-            return .inUse(verified: entry.verified)
-        }
-        if entry.offeredOwnKey != nil || entry.sentOwnKey != nil {
-            return .known(verified: entry.verified)
-        }
-        return .offered
+        return .current(verified: entry.verified)
     }
 
     /// The keys their signatures are checked against: their key whether or not this chat encrypts now, the keys
@@ -320,39 +276,53 @@ public enum LumigramEncryptionRules {
             return [
                 entry.key?.fingerprint ?? "-", entry.pending?.fingerprint ?? "-", entry.replaced?.fingerprint ?? "-",
                 entry.retiredKeys.map(\.fingerprint).joined(separator: ","), entry.rejected.joined(separator: ","),
-                "\(entry.verified)\(entry.trusted)\(entry.strict)\(entry.enabled)\(entry.sendUnencrypted)\(entry.lost)",
-                "\(entry.sentOwnKey != nil || entry.offeredOwnKey != nil)",
+                "\(entry.verified)\(entry.trusted)\(entry.strict)\(entry.enabled)\(entry.lost)",
             ]
         }
         return look(before) != look(after)
     }
 
-    /// Turn On sends nothing and needs no confirmation: both keys are known here already (keys were exchanged, or
-    /// the chat was on before and turned off).
+    /// Turning on sends nothing: our current key went to this chat already, and in a one-to-one chat their key is
+    /// known (the chat was on before, or they sent theirs after ours).
     public static func turnsOnWithoutSending(_ entry: LumigramPeerKey, ownVersion: String) -> Bool {
-        return !entry.isGroup && entry.key != nil && entry.pending == nil && (entry.offeredOwnKey == ownVersion || entry.sentOwnKey == ownVersion)
+        return (entry.isGroup || entry.key != nil) && entry.pending == nil && entry.sentOwnKey == ownVersion
     }
 
-    /// Turn Off: what we send isn't encrypted any more; their key, its trust and the keys already exchanged stay, so
-    /// turning it on again takes one tap and sends nothing.
+    /// The chat's lock: Encrypted, Not encrypted, or Waiting for their key (on, but their key hasn't come yet). A
+    /// chat whose keys can't be read stays Encrypted, so nothing leaves it in plain text by mistake.
+    public static func lock(_ entry: LumigramPeerKey) -> LumigramChatLock {
+        if entry.lost {
+            return .encrypted
+        }
+        guard entry.enabled else {
+            return .notEncrypted
+        }
+        return entry.key == nil ? .waiting : .encrypted
+    }
+
+    /// A group's lock: Waiting while no other member has a key it can encrypt to. `members` nil: not known yet.
+    public static func groupLock(_ group: LumigramPeerKey, members: [LumigramPeerKey]?) -> LumigramChatLock {
+        if group.lost {
+            return .encrypted
+        }
+        guard group.enabled else {
+            return .notEncrypted
+        }
+        guard let members else {
+            return .encrypted
+        }
+        return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .encrypted : .waiting
+    }
+
+    /// Turn Off: only what the user sends stops being encrypted. Their key, its trust and the keys exchanged stay,
+    /// so their messages still show as theirs and turning it on again sends nothing.
     public static func turnOff(_ entry: inout LumigramPeerKey) {
-        guard !entry.isGroup else {
-            entry.enabled = false
-            entry.sendUnencrypted = false
-            return
-        }
         entry.enabled = false
-        entry.sendUnencrypted = false
-        if let sent = entry.sentOwnKey {
-            entry.offeredOwnKey = sent
-        }
-        entry.sentOwnKey = nil
+        // Keys that couldn't be read: the user chose plain text here, so it stops waiting to be set up again.
+        entry.lost = false
     }
 
     private static func retire(_ entry: inout LumigramPeerKey, _ old: LumigramPeerKey.Key) {
-        if !entry.retired.contains(old.fingerprint) {
-            entry.retired.append(old.fingerprint)
-        }
         if !entry.retiredKeys.contains(where: { $0.fingerprint == old.fingerprint }) {
             entry.retiredKeys.append(old)
         }
@@ -394,7 +364,6 @@ public enum LumigramEncryptionRules {
         if !entry.rejected.contains(current.fingerprint) {
             entry.rejected.append(current.fingerprint)
         }
-        entry.retired.removeAll { $0 == previous.fingerprint }
         entry.retiredKeys.removeAll { $0.fingerprint == previous.fingerprint }
         entry.key = previous
         entry.replaced = nil
@@ -413,7 +382,7 @@ public enum LumigramEncryptionRules {
     /// Forgets their key and this chat's encryption; the keys it knew are never trusted on sight again.
     public static func forget(_ entry: inout LumigramPeerKey) {
         var rejected = entry.rejected
-        for fingerprint in [entry.key?.fingerprint, entry.pending?.fingerprint].compactMap({ $0 }) + entry.retired where !rejected.contains(fingerprint) {
+        for fingerprint in ([entry.key, entry.pending].compactMap { $0 } + entry.retiredKeys).map(\.fingerprint) where !rejected.contains(fingerprint) {
             rejected.append(fingerprint)
         }
         entry = LumigramPeerKey()
@@ -439,7 +408,6 @@ public enum LumigramEncryptionRules {
     public static func turnOn(_ entry: inout LumigramPeerKey, ownFingerprint: String) {
         entry.enabled = true
         entry.lost = false
-        entry.sendUnencrypted = false
         entry.sentOwnKey = ownFingerprint
     }
 }
@@ -448,13 +416,13 @@ public enum LumigramEncryptionRules {
 
 /// One stored copy of an own secret key.
 public struct LumigramStoredKey: Equatable {
-    public var fingerprint: String?
+    public var fingerprint: String
     public var secretKey: String
     public var synchronizable: Bool
     /// When it was stored on the first device; the newest one is the key in use.
     public var added: Double
 
-    public init(fingerprint: String?, secretKey: String, synchronizable: Bool, added: Double) {
+    public init(fingerprint: String, secretKey: String, synchronizable: Bool, added: Double) {
         self.fingerprint = fingerprint
         self.secretKey = secretKey
         self.synchronizable = synchronizable
@@ -488,27 +456,15 @@ public struct LumigramOwnKeys {
         self.now = now
     }
 
-    /// The account's keys, the one in use first; nil when they can't be read now. Keys stored by the first
-    /// version (one item per account, no fingerprint) are moved to the current form.
+    /// The account's keys, the one in use first; nil when they can't be read now.
     public func load(account: Int64) -> [LumigramStoredKey]? {
-        guard var keys = self.backend.keys(account: account) else {
+        guard let keys = self.backend.keys(account: account) else {
             return nil
-        }
-        for (index, key) in keys.enumerated() where key.fingerprint == nil {
-            guard let fingerprint = self.fingerprint(key.secretKey) else {
-                continue
-            }
-            var moved = key
-            moved.fingerprint = fingerprint
-            if keys.contains(where: { $0.fingerprint == fingerprint && $0.synchronizable == key.synchronizable }) || self.backend.add(moved, account: account) {
-                let _ = self.backend.delete(key, account: account)
-                keys[index] = moved
-            }
         }
         var seen = Set<String>()
         return keys
-            .filter { key in key.fingerprint.map { seen.insert($0).inserted } ?? true }
-            .sorted { ($0.added, $0.fingerprint ?? "") > ($1.added, $1.fingerprint ?? "") }
+            .filter { seen.insert($0.fingerprint).inserted }
+            .sorted { ($0.added, $0.fingerprint) > ($1.added, $1.fingerprint) }
     }
 
     /// Stores a key and makes it the one in use; the others stay for decrypting older messages.
@@ -525,7 +481,7 @@ public struct LumigramOwnKeys {
     public func upgrade(account: Int64, _ upgraded: (String) -> String?) -> Bool {
         var changed = false
         for key in self.load(account: account) ?? [] {
-            guard let fingerprint = key.fingerprint, let newer = upgraded(key.secretKey), newer != key.secretKey, self.fingerprint(newer) == fingerprint else {
+            guard let newer = upgraded(key.secretKey), newer != key.secretKey, self.fingerprint(newer) == key.fingerprint else {
                 continue
             }
             if self.backend.replace(key, secretKey: newer, account: account) {

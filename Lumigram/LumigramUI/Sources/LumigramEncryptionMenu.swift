@@ -217,32 +217,26 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
     let store = LumigramEncryptionStore.shared(account: account)
     let entry = store.peer(owner.toInt64())
     var items: [ContextMenuItem] = []
-    if !isGroup, entry.key?.fingerprint == info.fingerprint, !entry.enabled {
+    let current = entry.key?.fingerprint == info.fingerprint
+    if !isGroup, current, LumigramEncryptionEngine.lockState(account: account, chat: chat.toInt64()) == .notEncrypted {
         // Their key, with encryption off here: nothing is sent unless the user asks.
-        if lumigramOffersSendKey(account: account, chat: chat.toInt64()) {
-            items.append(menuItem(strings.sendMyKeyBack, icon: "Chat/Context Menu/Forward") {
-                lumigramConfirmSendKey(context: context, peerId: chat)
-            })
-        }
-        if LumigramEncryptionEngine.turnOnAction(account: account, chat: chat.toInt64()) != nil {
-            items.append(menuItem(strings.turnOnEncryption, icon: "Chat/Context Menu/Lock") {
-                lumigramConfirmTurnOn(context: context, peerId: chat)
-            })
-        }
-    }
-    if entry.key?.fingerprint == info.fingerprint, entry.replaced != nil {
-        items.append(menuItem(strings.verify, icon: "Chat/Context Menu/Info") {
-            lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
+        items.append(menuItem(strings.encryptThisChat, icon: "Chat/Context Menu/Lock") {
+            lumigramToggleEncryption(context: context, peerId: chat)
         })
+    }
+    if current, !isGroup, entry.key != nil, LumigramEncryptionEngine.ownKey(account: account) != nil {
+        items.append(menuItem(strings.verify, icon: "Chat/Context Menu/Info") {
+            lumigramPush(context, lumigramVerifyScreen(context: context, peerId: owner, changed: {}))
+        })
+    }
+    if current, entry.replaced != nil {
         items.append(menuItem(strings.keepPreviousKey, icon: "Chat/Context Menu/Lock") {
             store.update(owner.toInt64()) { LumigramEncryptionRules.keepPreviousKey(&$0) }
             LumigramEncryptionEngine.forgetDecrypted()
         })
     }
-    if entry.pending != nil || entry.lost {
-        items.append(menuItem(strings.encryption, icon: "Chat/Context Menu/Info") {
-            lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
-        })
-    }
+    items.append(menuItem(strings.encryption, icon: "Chat/Context Menu/Info") {
+        lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
+    })
     return items
 }

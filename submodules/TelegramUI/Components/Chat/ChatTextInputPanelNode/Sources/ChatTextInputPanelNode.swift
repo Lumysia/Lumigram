@@ -2615,7 +2615,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                         }
                     }
                 }
-                placeholder = lumigramComposerPlaceholder(placeholder, account: self.context?.account.peerId.toInt64(), chat: interfaceState.chatLocation.peerId?.toInt64(), languageCode: interfaceState.strings.baseLanguageCode) // MARK: Lumigram
                 if case let .customChatContents(customChatContents) = interfaceState.subject {
                     switch customChatContents.kind {
                     case .hashTagSearch:
@@ -7316,6 +7315,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     self.interfaceInteraction?.openPremiumGift()
                 case .suggestPost:
                     self.interfaceInteraction?.openSuggestPost(nil, .default)
+                case .lumigramLock: lumigramInputLockTapped(account: self.context?.account.peerId.toInt64(), chat: self.presentationInterfaceState?.chatLocation.peerId?.toInt64()) // MARK: Lumigram
                 }
                 break
             }

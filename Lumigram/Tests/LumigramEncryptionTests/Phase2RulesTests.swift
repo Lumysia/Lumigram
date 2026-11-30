@@ -21,10 +21,10 @@ final class KeyTransitionTests: XCTestCase {
     func testVouchedKeyTakesOverAndKeepsTheOldOneForOldMessages() {
         var entry = self.encrypted(with: key("OLD", id: 10))
         let bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "NEW", publicKey: "pub-NEW", messageId: 20, vouchedByCurrent: true)
-        XCTAssertEqual(bubble, .inUse(verified: true))
+        XCTAssertEqual(bubble, .current(verified: true))
         XCTAssertEqual(entry.key?.fingerprint, "NEW")
         XCTAssertNil(entry.pending)
-        XCTAssertEqual(entry.retired, ["OLD"])
+        XCTAssertEqual(entry.retiredKeys.map(\.fingerprint), ["OLD"])
         XCTAssertEqual(entry.retiredKeys.map(\.fingerprint), ["OLD"])
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
     }
@@ -51,14 +51,6 @@ final class KeyTransitionTests: XCTestCase {
         LumigramEncryptionRules.useNewKey(&entry)
         XCTAssertEqual(entry.retiredKeys.map(\.publicKey), ["pub-OLD"])
         XCTAssertFalse(entry.verified)
-    }
-
-    func testEntriesFromEarlierVersionsDecode() throws {
-        let json = #"{"key":{"fingerprint":"A","publicKey":"p"},"retired":["B"],"enabled":true}"#
-        let entry = try JSONDecoder().decode(LumigramPeerKey.self, from: Data(json.utf8))
-        XCTAssertEqual(entry.retiredKeys, [])
-        XCTAssertFalse(entry.isGroup)
-        XCTAssertEqual(entry.retired, ["B"])
     }
 }
 
@@ -195,15 +187,5 @@ final class KeySwitchTests: XCTestCase {
         LumigramEncryptionRules.trust(&entry)
         XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
         XCTAssertNil(entry.replaced, "trusted: no going back")
-    }
-
-    /// Send My Key: our key goes out without turning encryption on, and a later Turn On sends nothing again.
-    func testOfferedKeyDoesNotTurnEncryptionOn() throws {
-        var entry = LumigramPeerKey()
-        entry.offeredOwnKey = "OWN+pq"
-        let decoded = try JSONDecoder().decode(LumigramPeerKey.self, from: JSONEncoder().encode(entry))
-        XCTAssertFalse(decoded.enabled)
-        XCTAssertEqual(decoded.offeredOwnKey, "OWN+pq")
-        XCTAssertEqual(LumigramEncryptionRules.chatState(decoded, own: .usable), .off)
     }
 }
