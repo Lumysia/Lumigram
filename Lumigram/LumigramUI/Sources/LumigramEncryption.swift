@@ -711,16 +711,16 @@ enum LumigramEncryptionEngine {
         }
     }
 
-    private static let details = NSCache<NSString, Details>()
+    private static let detailsCache = NSCache<NSString, Details>()
 
     /// What Encryption Info says about a decrypted message besides its signature: post-quantum or not, and whom
     /// it was encrypted to.
     static func noteDetails(_ details: Details, text: String) {
-        self.details.setObject(details, forKey: "\(text.hashValue)" as NSString)
+        self.detailsCache.setObject(details, forKey: "\(text.hashValue)" as NSString)
     }
 
     static func details(_ text: String) -> Details? {
-        return self.details.object(forKey: "\(text.hashValue)" as NSString)
+        return self.detailsCache.object(forKey: "\(text.hashValue)" as NSString)
     }
 
     /// Sends our key message to a chat. `turnOn`: the user agreed to encrypt it (after `lumigramConfirmTurnOn`);

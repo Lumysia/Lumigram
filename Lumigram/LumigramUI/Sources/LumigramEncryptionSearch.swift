@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSignalKit
+import Display
 import TelegramCore
 import AccountContext
 import TelegramStringFormatting
