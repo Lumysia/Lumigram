@@ -207,6 +207,19 @@ fn snippet(text: &str, folded: &str, word: &str) -> String {
     s
 }
 
+/// The messages `(chat, id)` the index holds for `account`, so the app can drop those that were deleted.
+pub fn messages(path: &Path, key: &IndexKey, account: i64) -> Result<Vec<(i64, i32)>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    each_record(path, key, |mut r| {
+        if r.account == account && seen.insert((r.chat, r.id)) {
+            out.push((r.chat, r.id));
+        }
+        r.text.zeroize();
+    })?;
+    Ok(out)
+}
+
 /// Rewrites the index without the records `remove` picks (and without older copies of a message), or without
 /// everything that no longer opens with `key`.
 pub fn remove(path: &Path, key: &IndexKey, remove: impl Fn(&Record) -> bool) -> Result<()> {
@@ -280,6 +293,8 @@ mod tests {
         // An edit replaces the old text.
         add(&path, &k, &[rec(10, 1, 100, "Lunch instead")]).unwrap();
         assert_eq!(search(&path, &k, "dinner", 1, None, 10).unwrap().len(), 1);
+        assert_eq!(messages(&path, &k, 1).unwrap(), vec![(10, 1), (10, 2), (11, 3)]);
+        assert!(messages(&path, &k, 2).unwrap().is_empty());
         remove(&path, &k, |r| r.chat == 11).unwrap();
         assert!(search(&path, &k, "dinner", 1, None, 10).unwrap().is_empty());
         assert_eq!(search(&path, &k, "lunch", 1, None, 10).unwrap().len(), 1);

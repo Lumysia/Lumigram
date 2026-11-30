@@ -91,6 +91,32 @@ enum LumigramEncryptionSearch {
         }
     }
 
+    /// Forgets messages that are gone from the chat (deleted, or removed by their timer).
+    static func removeMessages(account: Int64, messages: [(Int64, Int32)]) {
+        self.queue.async {
+            if let path = self.path, let key = LumigramDeviceSecret.hex(self.secretName, create: false) {
+                try? LumigramPGP.Index.remove(path: path, key: key, account: account, messages: messages)
+            }
+        }
+    }
+
+    /// Forgets messages that were deleted since they were indexed.
+    static func prune(context: AccountContext) {
+        let account = context.account.peerId.toInt64()
+        self.queue.async {
+            guard let path = self.path, FileManager.default.fileExists(atPath: path), let key = LumigramDeviceSecret.hex(self.secretName, create: false), let held = try? LumigramPGP.Index.messages(path: path, key: key, account: account), !held.isEmpty else {
+                return
+            }
+            let ids = Set(held.map { EngineMessage.Id(peerId: EnginePeer.Id($0.0), namespace: Namespaces.Message.Cloud, id: $0.1) })
+            let _ = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Messages(ids: ids)).start(next: { existing in
+                let gone = held.filter { existing[EngineMessage.Id(peerId: EnginePeer.Id($0.0), namespace: Namespaces.Message.Cloud, id: $0.1)] == nil }
+                if !gone.isEmpty {
+                    self.removeMessages(account: account, messages: gone)
+                }
+            })
+        }
+    }
+
     /// Forgets one chat's entries (its encryption was turned off or its keys forgotten).
     static func removeChat(account: Int64, chat: Int64) {
         self.queue.async {
@@ -140,7 +166,27 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
     var hits: [LumigramPGP.Index.Hit] = []
     var names: [Int64: String] = [:]
     var searched = ""
+    func messageId(_ hit: LumigramPGP.Index.Hit) -> EngineMessage.Id {
+        return EngineMessage.Id(peerId: EnginePeer.Id(hit.chat), namespace: Namespaces.Message.Cloud, id: hit.id)
+    }
     let (controller, handle) = lumigramListScreen(context: context, title: { $0.searchEncrypted }) { strings, handle in
+        func show(_ found: [LumigramPGP.Index.Hit], _ current: String) {
+            hits = found
+            searched = current
+            let missing = Set(found.map(\.chat)).subtracting(names.keys)
+            if !missing.isEmpty {
+                let _ = (context.engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) }))
+                |> deliverOnMainQueue).start(next: { peers in
+                    for (id, peer) in peers {
+                        if let peer {
+                            names[id.toInt64()] = peer.compactDisplayTitle
+                        }
+                    }
+                    handle.reload()
+                })
+            }
+            handle.reload()
+        }
         var sections = [LumigramListSection(header: nil, rows: [
             .input(strings.searchPlaceholder, query, { text in
                 query = text
@@ -149,21 +195,18 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
                     guard current == query else {
                         return
                     }
-                    hits = found
-                    searched = current
-                    let missing = Set(found.map(\.chat)).subtracting(names.keys)
-                    if !missing.isEmpty {
-                        let _ = (context.engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) }))
-                        |> deliverOnMainQueue).start(next: { peers in
-                            for (id, peer) in peers {
-                                if let peer {
-                                    names[id.toInt64()] = peer.compactDisplayTitle
-                                }
-                            }
-                            handle.reload()
-                        })
-                    }
-                    handle.reload()
+                    let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(found.map(messageId))))
+                    |> deliverOnMainQueue).start(next: { existing in
+                        guard current == query else {
+                            return
+                        }
+                        // A deleted message leaves the index too: nothing it said is kept once it is gone.
+                        let gone = found.filter { existing[messageId($0)] == nil }
+                        if !gone.isEmpty {
+                            LumigramEncryptionSearch.removeMessages(account: account, messages: gone.map { ($0.chat, $0.id) })
+                        }
+                        show(found.filter { existing[messageId($0)] != nil }, current)
+                    })
                 }
             }),
         ], footer: LumigramEncryptionSearch.isOn ? nil : strings.searchIsOff)]
@@ -174,7 +217,7 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
                 let title = chat == nil ? (names[hit.chat] ?? "") + " · " + date : date
                 return .disclosure(hit.snippet, label: title, {
                     let peerId = EnginePeer.Id(hit.chat)
-                    context.sharedContext.navigateToChat(accountId: context.account.id, peerId: peerId, messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: hit.id))
+                    context.sharedContext.navigateToChat(accountId: context.account.id, peerId: peerId, messageId: messageId(hit))
                 })
             }, footer: nil))
         } else if !searched.isEmpty && searched == query {
