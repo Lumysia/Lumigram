@@ -299,3 +299,5 @@ local_path_override(
     module_name = "build_configuration",
     path = "./build-input/configuration-repository",
 )
+
+include("//Lumigram/LumigramPGP:crates.MODULE.bazel")  # MARK: Lumigram

@@ -1,0 +1,214 @@
+//! OpenPGP for Lumigram's encrypted messages, on rPGP, behind a two-function C ABI.
+//!
+//! `lumigram_pgp_call` takes a JSON request and returns a JSON response, so the ABI stays two functions however
+//! many operations there are, and Swift decodes with Codable. Every message a chat partner sends is parsed here
+//! automatically, so a panic must never take the app (or the notification extension) down: the crate builds with
+//! `panic=unwind` and every call runs under `catch_unwind`.
+
+mod cert;
+mod error;
+pub mod ops;
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use zeroize::Zeroize;
+
+pub use error::{Code, Failure};
+
+/// Requests larger than this are refused before parsing.
+pub const MAX_REQUEST: usize = 2 * 1024 * 1024;
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+enum Request {
+    Generate {
+        user_id: String,
+    },
+    ImportSecret {
+        armored: String,
+        passphrase: String,
+    },
+    ExportSecret {
+        secret_key: String,
+        passphrase: String,
+    },
+    InspectPublic {
+        armored: String,
+    },
+    Encrypt {
+        text: String,
+        recipients: Vec<String>,
+        secret_key: String,
+    },
+    Decrypt {
+        message: String,
+        secret_key: String,
+        senders: Vec<String>,
+    },
+    SafetyCode {
+        a: String,
+        b: String,
+    },
+    #[cfg(test)]
+    Panic,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeyInfoOut<'a> {
+    fingerprint: &'a str,
+    user_ids: &'a [String],
+    created: u32,
+    algorithm: &'a str,
+    public_key: &'a str,
+}
+
+fn key_info(info: &ops::KeyInfo) -> Value {
+    json!(KeyInfoOut {
+        fingerprint: &info.fingerprint,
+        user_ids: &info.user_ids,
+        created: info.created,
+        algorithm: &info.algorithm,
+        public_key: &info.public_key,
+    })
+}
+
+fn secret_info(info: ops::SecretInfo) -> Value {
+    json!({ "secretKey": info.secret_key, "key": key_info(&info.info) })
+}
+
+fn handle(request: Request) -> Result<Value, Failure> {
+    Ok(match request {
+        Request::Generate { user_id } => secret_info(ops::generate(&user_id)?),
+        Request::ImportSecret { armored, mut passphrase } => {
+            let result = ops::import_secret(&armored, &passphrase);
+            passphrase.zeroize();
+            secret_info(result?)
+        }
+        Request::ExportSecret { secret_key, mut passphrase } => {
+            let result = ops::export_secret(&secret_key, &passphrase);
+            passphrase.zeroize();
+            json!({ "armored": result? })
+        }
+        Request::InspectPublic { armored } => key_info(&ops::inspect_public(&armored)?),
+        Request::Encrypt { text, recipients, secret_key } => {
+            json!({ "messages": ops::encrypt(&text, &recipients, &secret_key)? })
+        }
+        Request::Decrypt { message, secret_key, senders } => {
+            let d = ops::decrypt(&message, &secret_key, &senders)?;
+            let signature = match d.signature {
+                ops::SignatureStatus::Verified(fp) => json!({ "status": "verified", "fingerprint": fp }),
+                ops::SignatureStatus::Unsigned => json!({ "status": "unsigned" }),
+                ops::SignatureStatus::UnknownSigner(issuer) => json!({ "status": "unknownSigner", "issuer": issuer }),
+                ops::SignatureStatus::Bad => json!({ "status": "bad" }),
+            };
+            json!({ "text": d.text, "signature": signature })
+        }
+        Request::SafetyCode { a, b } => json!({ "code": ops::safety_code(&a, &b)? }),
+        #[cfg(test)]
+        Request::Panic => panic!("test panic"),
+    })
+}
+
+/// Runs one request. Never panics: a panic inside becomes an `internal` error.
+pub fn call(request: &[u8]) -> Vec<u8> {
+    let response = catch_unwind(AssertUnwindSafe(|| {
+        if request.len() > MAX_REQUEST {
+            return Err(Failure::new(Code::TooLarge, "request too large"));
+        }
+        let parsed: Request =
+            serde_json::from_slice(request).map_err(|e| Failure::new(Code::BadRequest, e.to_string()))?;
+        handle(parsed)
+    }))
+    .unwrap_or_else(|_| Err(Failure::new(Code::Internal, "panic")));
+    let value = match response {
+        Ok(ok) => json!({ "ok": ok }),
+        Err(failure) => json!({ "error": failure }),
+    };
+    serde_json::to_vec(&value).unwrap_or_else(|_| br#"{"error":{"code":"internal","detail":"encoding"}}"#.to_vec())
+}
+
+#[repr(C)]
+pub struct LumigramPGPBuffer {
+    pub ptr: *mut u8,
+    pub len: usize,
+}
+
+/// # Safety
+/// `request` must point to `length` readable bytes (or be null with `length` 0). The result must be passed to
+/// `lumigram_pgp_free` exactly once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lumigram_pgp_call(request: *const u8, length: usize) -> LumigramPGPBuffer {
+    // A panic message could quote parts of a message or key; keep it out of the device log. The hook is this
+    // library's own: its std is private to it (see lto.bzl).
+    static QUIET: std::sync::Once = std::sync::Once::new();
+    QUIET.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+    let input: &[u8] = if request.is_null() || length == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller guarantees `length` readable bytes at `request`.
+        unsafe { std::slice::from_raw_parts(request, length) }
+    };
+    let out = catch_unwind(|| call(input)).unwrap_or_default().into_boxed_slice();
+    let len = out.len();
+    LumigramPGPBuffer { ptr: Box::into_raw(out).cast::<u8>(), len }
+}
+
+/// Wipes and frees a response; it may hold decrypted text or a secret key.
+///
+/// # Safety
+/// `buffer` must come from `lumigram_pgp_call` and not have been freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lumigram_pgp_free(buffer: LumigramPGPBuffer) {
+    if buffer.ptr.is_null() {
+        return;
+    }
+    // SAFETY: `ptr`/`len` came from `Box::into_raw` of a boxed slice in `lumigram_pgp_call`.
+    let mut boxed = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.len)) };
+    boxed.zeroize();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn response(request: &str) -> Value {
+        serde_json::from_slice(&call(request.as_bytes())).unwrap()
+    }
+
+    #[test]
+    fn panic_becomes_error() {
+        let v = response(r#"{"op":"panic"}"#);
+        assert_eq!(v["error"]["code"], "internal");
+    }
+
+    #[test]
+    fn bad_json_is_an_error() {
+        for input in ["", "{", "null", r#"{"op":"nope"}"#, r#"{"op":"generate"}"#, "\u{0}\u{1}"] {
+            assert_eq!(response(input)["error"]["code"], "badRequest", "{input:?}");
+        }
+    }
+
+    #[test]
+    fn ffi_round_trip_and_null() {
+        let req = br#"{"op":"safetyCode","a":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","b":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}"#;
+        unsafe {
+            let buf = lumigram_pgp_call(req.as_ptr(), req.len());
+            let v: Value = serde_json::from_slice(std::slice::from_raw_parts(buf.ptr, buf.len)).unwrap();
+            assert_eq!(v["ok"]["code"].as_str().unwrap().len(), 71);
+            lumigram_pgp_free(buf);
+            let buf = lumigram_pgp_call(std::ptr::null(), 0);
+            assert!(buf.len > 0);
+            lumigram_pgp_free(buf);
+        }
+    }
+
+    #[test]
+    fn oversized_request_is_refused() {
+        let big = vec![b' '; MAX_REQUEST + 1];
+        let v: Value = serde_json::from_slice(&call(&big)).unwrap();
+        assert_eq!(v["error"]["code"], "tooLarge");
+    }
+}
