@@ -222,7 +222,7 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
                     TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
                     TextAlertAction(type: .defaultAction, title: strings.add, action: {
                         LumigramEncryptionStore.shared(account: account).update(owner) { entry in
-                            let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: pasted.fingerprint, publicKey: pasted.publicKey, messageId: message.id.id)
+                            let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: pasted.fingerprint, publicKey: pasted.publicKey, messageId: message.id.id, space: LumigramEncryptionEngine.idSpace(message.id.peerId.toInt64()))
                         }
                         lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(owner)))
                     }),
