@@ -123,13 +123,24 @@ final class KeyMessageTests: XCTestCase {
         XCTAssertNil(entry.pending)
     }
 
-    /// L3: a newer copy of the same key (renewed expiry) replaces the stored copy; an older one doesn't.
-    func testSameFingerprintUpdatesTheStoredKey() {
+    /// M2 (was L3): another copy of the same key is merged with the stored one, never swapped in: a copy missing
+    /// parts (the post-quantum subkey, a revocation) can't take them away, whatever its message id.
+    func testSameFingerprintMergesWithTheStoredKey() {
+        let merge = { (stored: String, incoming: String) -> String? in
+            return Set(stored.split(separator: "+") + incoming.split(separator: "+")).sorted().joined(separator: "+")
+        }
         var entry = agreed("A")
+        let stored = entry.key!.publicKey
         XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "renewed", messageId: 90), .current(verified: false))
-        XCTAssertEqual(entry.key?.publicKey, "renewed")
-        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "stale", messageId: 5)
-        XCTAssertEqual(entry.key?.publicKey, "renewed")
+        XCTAssertEqual(entry.key?.publicKey, stored, "without a merge the stored copy stays")
+        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "renewed", messageId: 90, merge: merge)
+        XCTAssertEqual(entry.key?.publicKey, merge(stored, "renewed"))
+        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "stale", messageId: 5, merge: merge)
+        XCTAssertEqual(entry.key?.publicKey, merge(merge(stored, "renewed")!, "stale"), "an older copy adds its parts too")
+        XCTAssertEqual(entry.key?.messageId, 90)
+        let before = entry.key
+        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "x", messageId: 95, merge: { _, _ in nil })
+        XCTAssertEqual(entry.key, before, "a failed merge keeps the stored copy")
     }
 }
 

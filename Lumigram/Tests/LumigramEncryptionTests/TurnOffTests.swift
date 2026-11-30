@@ -108,7 +108,7 @@ final class RedrawTests: XCTestCase {
             XCTAssertTrue(LumigramEncryptionRules.changesShownMessages(entry, after), name)
         }
         var again = entry
-        _ = LumigramEncryptionRules.receiveKey(&again, fingerprint: "A", publicKey: "pub-A2", messageId: 30)
+        _ = LumigramEncryptionRules.receiveKey(&again, fingerprint: "A", publicKey: "pub-A2", messageId: 30, merge: { _, incoming in incoming })
         XCTAssertEqual(again.key?.messageId, 30)
         XCTAssertFalse(LumigramEncryptionRules.changesShownMessages(entry, again), "a newer copy of the same key")
     }

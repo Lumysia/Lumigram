@@ -242,7 +242,14 @@ fn integrity(e: impl std::fmt::Display) -> Failure {
 
 /// Decrypts an OpenPGP file (binary or armored) with any of `secrets` into `output`, and checks its signature
 /// against `senders`. `output` exists afterwards only if everything verified.
-pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[String]) -> Result<FileDecrypted> {
+pub fn decrypt_file(
+    input: &Path,
+    output: &Path,
+    secrets: &[&str],
+    senders: &[String],
+    chat: Option<&str>,
+    max_output: Option<u64>,
+) -> Result<FileDecrypted> {
     let (file, input_size) = open_input(input)?;
     if secrets.is_empty() || secrets.len() > 8 {
         return Err(Failure::new(Code::BadRequest, "1-8 secret keys"));
@@ -282,7 +289,10 @@ pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[St
     outer_gate.store(true, Ordering::Relaxed);
 
     let limit = if message.is_compressed() {
-        EXPANSION_SLACK.saturating_add(input_size.saturating_mul(MAX_EXPANSION)).min(MAX_FILE)
+        EXPANSION_SLACK
+            .saturating_add(input_size.saturating_mul(MAX_EXPANSION))
+            .min(MAX_FILE)
+            .min(max_output.unwrap_or(u64::MAX))
     } else {
         MAX_FILE
     };
@@ -305,6 +315,12 @@ pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[St
     }
     pending.finish(writer)?;
     out.quantum_safe = pq;
+    // Written for another chat (its signature names that chat) and re-sent here.
+    if let (Some(chat), ops::SignatureStatus::Verified { fingerprint, .. }) = (chat, &out.signature)
+        && out.notations.iter().any(|n| n.name == ops::CHAT_NOTATION && n.value != chat)
+    {
+        out.signature = ops::SignatureStatus::Readdressed(fingerprint.clone());
+    }
     Ok(out)
 }
 
