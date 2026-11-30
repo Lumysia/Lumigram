@@ -151,7 +151,7 @@ text, and anything for a group, to TelegramCore as one plain piece, which the gu
 Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, so other clients show a file GnuPG
 opens. The literal data is the original file; its name, kind and size ride in signed notations
 (`filename@`, `media@` and `caption@lumigram.lumysia.net`), and the caption is encrypted with it. With Strip File Metadata on,
-images lose their location and camera metadata before encryption, as plain uploads do. Decryption streams (`files.rs`): at most 256 KB of
+images lose their location and camera metadata before encryption, as plain uploads do. Decryption streams (`files.rs`): at most 512 KiB of
 packets before the data, at most four signatures, decompressed output capped at 16 MiB plus 64 times the input,
 written to a `.partial` file that becomes the result only after the integrity and signature checks. The decrypted
 file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
@@ -161,9 +161,12 @@ A group of up to 200 people encrypts to every member who shared a key and leaves
 keys the user trusted). The member list is read again right before each send (one server page, which is why 200),
 posting as the group or a channel is refused, and a toast says when who can read it changed; decrypting returns
 the signature's Intended Recipient Fingerprints, so Encryption Info names whom each message went to. A contact's new
-key takes over at once and their key message says so (`receiveKey(autoAccept:)`, `keepPreviousKey`); strict mode
+key takes over at once and their key message says so (`receiveKey(autoAccept:)`, `keepPreviousKey`), and the lock keeps a
+badge while `replaced` is set; key messages are ordered by id only within one id space (`Key.space`), and another copy of a
+stored key is merged with it (`mergePublic`), never swapped in; strict mode
 (`LumigramPeerKey.strict`, per chat) leaves an untrusted key out until Trust or verification. Trust and verification
-live on the person's entry, which groups share with the one-to-one chat. A key message signed by the sender's previous key replaces it without a note, which is how a
+live on the person's entry, which groups share with the one-to-one chat. A key message whose primary user ID carries a certification by the sender's previous key with the notation
+`rotation@lumigram.lumysia.net` naming it replaces it without a note, which is how a
 second device's new key or a rotated key (Rotate My Key) arrives. Text that is already
 OpenPGP (an armored message, a cleartext signature, a `.pgp`/`.gpg`/`.asc` file) is sent as it is; a pasted public
 key is only offered, never taken as a contact's key.
