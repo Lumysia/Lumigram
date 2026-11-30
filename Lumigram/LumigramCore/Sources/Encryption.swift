@@ -36,6 +36,8 @@ public enum LumigramEncryption {
     public static let mediaFileName = "encrypted.pgp"
     /// A cleartext-signed message whose signature is the author's.
     public static let signedMark = "✍️"
+    /// The first line of an emoji verification message (LumigramUI's `LumigramSAS`).
+    public static let verificationMarker = "🔐 Lumigram verification"
 
     public struct Shown {
         public let text: String
@@ -190,7 +192,7 @@ public func lumigramReplyText(_ text: String, account: Int64, chat: Int64, autho
 
 /// The text a message bubble shows in place of an encrypted, signed or key message.
 public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? {
-    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) || LumigramEncryption.isClearsigned(message.text) else {
+    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) || LumigramEncryption.isClearsigned(message.text) || message.text.hasPrefix(LumigramEncryption.verificationMarker + "\n") else {
         return nil
     }
     return LumigramEncryption.show?(message)?.text

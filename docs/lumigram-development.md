@@ -137,6 +137,12 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   anything that isn't already OpenPGP to `LumigramEncryptedChats.encrypt` instead of sending it. The two standalone
   send functions (share sheet, Siri) refuse it.
 
+Verifying from afar compares emoji (`rust/src/sas.rs`, `LumigramUI/Sources/LumigramSAS.swift`), after Matrix's
+`m.sas.v1`: start, a commitment to the responder's ephemeral X25519 key over the start message, both keys, seven
+emoji from HKDF over the shared secret bound to both fingerprints, both ephemeral keys and the transaction, then MACs
+of each side's fingerprint after the user taps They Match. The messages are a marker line and one line of JSON,
+encrypted in an encrypted chat and shown as short notes. Nothing is marked verified without the tap and a valid MAC.
+
 Text is never split: `ops::encrypt` returns one armored message or `tooLarge`, and then the text goes through the
 file path below as kind `text`, shown as a text bubble (up to 64 KB, else as a file). The input panel hands such a
 text, and anything for a group, to TelegramCore as one plain piece, which the guard holds back and passes to

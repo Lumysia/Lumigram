@@ -446,6 +446,11 @@ func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, change
                         done()
                     }))
                 }),
+                .button(strings.verifyWithEmoji, destructive: false, {
+                    if let session = LumigramSAS.begin(context: context, chat: peer) {
+                        handle.push(LumigramSasScreen(context: context, session: session))
+                    }
+                }),
                 .button(entry.verified ? strings.unmarkVerified : strings.markVerified, destructive: false, {
                     store.update(peer) {
                         $0.verified.toggle()
