@@ -9,25 +9,6 @@ import LumigramPGP
 
 /// What an encrypted media file is, besides its bytes. It travels in a notation of the file's signature, inside the
 /// encryption, so Telegram's servers see one file named `encrypted.pgp` and nothing about what it holds.
-struct LumigramMediaDetails: Codable, Equatable {
-    enum Kind: String, Codable {
-        case photo, video, round, voice, audio, gif, sticker, file
-        /// A text too long for one encrypted message: shown as a text bubble.
-        case text
-    }
-
-    var kind: Kind
-    var mimeType: String
-    var width: Int?
-    var height: Int?
-    var duration: Double?
-    /// A voice message's waveform, base64.
-    var waveform: String?
-    var title: String?
-    var performer: String?
-    var emoji: String?
-}
-
 /// Encrypted photos, videos, files, voice and round messages, stickers and GIFs.
 ///
 /// Sending: the media's bytes become an OpenPGP file (signed, encrypted to every recipient and to us) that any
@@ -408,10 +389,10 @@ enum LumigramEncryptedMedia {
 
     /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual.
     private static func media(_ record: Record, id: Int64) -> EngineRawMedia {
-        let details = record.details
+        let details = record.details.validated(signedByAuthor: record.trusted)
         let resource = LocalFileMediaResource(fileId: id, size: record.size)
         let size = PixelDimensions(width: Int32(clamping: details.width ?? 0), height: Int32(clamping: details.height ?? 0))
-        let duration = details.duration ?? 0.0
+        let duration = min(max(details.duration ?? 0.0, 0.0), LumigramMediaDetails.maxDuration)
         if details.kind == .photo {
             return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: size, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
@@ -502,12 +483,8 @@ enum LumigramEncryptedMedia {
         }
         let notations = Dictionary(result.notations.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
         let name = notations[self.fileNameNotation].map(self.cleanName) ?? (result.fileName.isEmpty ? "file" : result.fileName)
-        var details = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
+        let described = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
             ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
-        // What the sender says the file is decides only how it is shown; anything Lumigram can't show stays a file.
-        if details.kind == .photo && !details.mimeType.hasPrefix("image/") {
-            details.kind = .file
-        }
         let trusted: Bool
         var signer: String?
         if case let .verified(fingerprint, _) = result.signature {
@@ -518,6 +495,9 @@ enum LumigramEncryptedMedia {
         } else {
             trusted = false
         }
+        // What the sender says the file is decides only how it is shown, checked first: anything out of range or
+        // that Lumigram can't show stays a file, and only the author's signature can make it more than a file.
+        var details = described.validated(signedByAuthor: trusted)
         var shownText: String?
         if details.kind == .text {
             // A long text: shown as text when it is small enough and really text, else as the file it is.
