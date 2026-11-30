@@ -37,6 +37,9 @@ enum Request {
     InspectPublic {
         armored: String,
     },
+    OwnKeyStatus {
+        secret_key: String,
+    },
     Encrypt {
         text: String,
         recipients: Vec<String>,
@@ -60,6 +63,7 @@ enum Request {
 struct KeyInfoOut<'a> {
     fingerprint: &'a str,
     user_ids: &'a [String],
+    shared_user_id: Option<&'a str>,
     created: u32,
     algorithm: &'a str,
     public_key: &'a str,
@@ -69,6 +73,7 @@ fn key_info(info: &ops::KeyInfo) -> Value {
     json!(KeyInfoOut {
         fingerprint: &info.fingerprint,
         user_ids: &info.user_ids,
+        shared_user_id: info.shared_user_id.as_deref(),
         created: info.created,
         algorithm: &info.algorithm,
         public_key: &info.public_key,
@@ -79,27 +84,39 @@ fn secret_info(info: ops::SecretInfo) -> Value {
     json!({ "secretKey": info.secret_key, "key": key_info(&info.info) })
 }
 
+/// Runs `f` and wipes the secrets the request carried, whatever the outcome.
+fn wiping<T>(secrets: &mut [&mut String], f: impl FnOnce(&[&mut String]) -> T) -> T {
+    let result = f(secrets);
+    for s in secrets.iter_mut() {
+        s.zeroize();
+    }
+    result
+}
+
 fn handle(request: Request) -> Result<Value, Failure> {
     Ok(match request {
         Request::Generate { user_id } => secret_info(ops::generate(&user_id)?),
-        Request::ImportSecret { armored, mut passphrase } => {
-            let result = ops::import_secret(&armored, &passphrase);
-            passphrase.zeroize();
-            secret_info(result?)
+        Request::ImportSecret { mut armored, mut passphrase } => {
+            secret_info(wiping(&mut [&mut armored, &mut passphrase], |s| ops::import_secret(s[0], s[1]))?)
         }
-        Request::ExportSecret { secret_key, mut passphrase } => {
-            let result = ops::export_secret(&secret_key, &passphrase);
-            passphrase.zeroize();
-            json!({ "armored": result? })
+        Request::ExportSecret { mut secret_key, mut passphrase } => {
+            json!({ "armored": wiping(&mut [&mut secret_key, &mut passphrase], |s| ops::export_secret(s[0], s[1]))? })
         }
         Request::InspectPublic { armored } => key_info(&ops::inspect_public(&armored)?),
-        Request::Encrypt { text, recipients, secret_key } => {
-            json!({ "messages": ops::encrypt(&text, &recipients, &secret_key)? })
+        Request::OwnKeyStatus { mut secret_key } => {
+            let status = wiping(&mut [&mut secret_key], |s| ops::own_key_status(s[0]))?;
+            json!({ "key": key_info(&status.info), "problem": status.problem })
         }
-        Request::Decrypt { message, secret_key, senders } => {
-            let d = ops::decrypt(&message, &secret_key, &senders)?;
+        Request::Encrypt { text, recipients, mut secret_key } => {
+            json!({ "messages": wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0]))? })
+        }
+        Request::Decrypt { message, mut secret_key, senders } => {
+            let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders))?;
             let signature = match d.signature {
-                ops::SignatureStatus::Verified(fp) => json!({ "status": "verified", "fingerprint": fp }),
+                ops::SignatureStatus::Verified { fingerprint, addressed } => {
+                    json!({ "status": "verified", "fingerprint": fingerprint, "addressed": addressed })
+                }
+                ops::SignatureStatus::Readdressed(fp) => json!({ "status": "readdressed", "fingerprint": fp }),
                 ops::SignatureStatus::Unsigned => json!({ "status": "unsigned" }),
                 ops::SignatureStatus::UnknownSigner(issuer) => json!({ "status": "unknownSigner", "issuer": issuer }),
                 ops::SignatureStatus::Bad => json!({ "status": "bad" }),
