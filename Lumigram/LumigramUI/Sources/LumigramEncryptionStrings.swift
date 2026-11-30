@@ -2,16 +2,14 @@ import Foundation
 
 extension LumigramStrings {
     var encryptionHeader: String { self.text("Encrypted Messages", zh: "加密消息") }
-    var encryptedMessages: String { self.text("Encrypt One-to-One Chats", zh: "加密一对一聊天") }
     var encryptionFooter: String {
         self.text(
-            "Messages in a one-to-one chat are encrypted with OpenPGP once you and the other person have exchanged keys, so only the two of you can read them; Telegram still sees who you talk to and when. Turning this on creates your key, synced to your other Apple devices through iCloud Keychain unless you turn that off in Your Key. Encryption starts in a chat only when you turn it on there, which sends your public key to that chat. Only typed text is encrypted: Lumigram asks before sending photos, files or voice messages unencrypted, and doesn't send captions. If you lose your key, encrypted messages can't be read again.",
-            zh: "你和对方交换密钥后，一对一聊天里的消息会用 OpenPGP 加密，只有你们两人能读；Telegram 仍能看到你和谁、在什么时候聊天。打开后会为你创建密钥，并通过 iCloud 钥匙串同步到你的其他 Apple 设备（可在“我的密钥”里关闭同步）。只有你在某个聊天里打开加密，那个聊天才会加密，同时会把你的公钥发到那里。只加密输入的文字：发送不加密的照片、文件或语音消息前，Lumigram 会先问你；附带的说明文字不会发出。密钥丢了，加密过的消息就再也读不了。"
+            "Messages in a one-to-one chat are encrypted with OpenPGP once you and the other person have exchanged keys, so only the two of you can read them; Telegram still sees who you talk to and when. Encryption starts in a chat only when you turn it on there (Encryption in their profile, or hold the key they sent), which sends your public key to that chat. If you don't have a key yet, that creates one, synced to your other Apple devices through iCloud Keychain unless you turn that off in Your Key; to use a key of your own, import it there first. Only typed text is encrypted: Lumigram asks before sending photos, files or voice messages unencrypted, and doesn't send captions. If you lose your key, encrypted messages can't be read again.",
+            zh: "你和对方交换密钥后，一对一聊天里的消息会用 OpenPGP 加密，只有你们两人能读；Telegram 仍能看到你和谁、在什么时候聊天。只有你在某个聊天里打开加密（在对方资料页点“加密”，或长按对方发来的密钥），那个聊天才会加密，同时会把你的公钥发到那里。如果你还没有密钥，这一步会顺便创建一把，并通过 iCloud 钥匙串同步到你的其他 Apple 设备（可在“我的密钥”里关闭同步）；想用自己的密钥，请先在那里导入。只加密输入的文字：发送不加密的照片、文件或语音消息前，Lumigram 会先问你；附带的说明文字不会发出。密钥丢了，加密过的消息就再也读不了。"
         )
     }
     var yourKey: String { self.text("Your Key", zh: "我的密钥") }
     var contactsKeys: String { self.text("Contacts' Keys", zh: "联系人的密钥") }
-    var noKeyYet: String { self.text("None", zh: "无") }
 
     // Your key
     var fingerprint: String { self.text("Fingerprint", zh: "指纹") }
@@ -43,13 +41,9 @@ extension LumigramStrings {
     func olderKeys(_ count: Int) -> String {
         self.text("Earlier keys: \(count), kept to read older messages", zh: "以前的密钥：\(count) 把，留着读以前的消息")
     }
-    var noKeyYetAlert: String {
-        self.text(
-            "There's no encryption key on this device yet. If you already use encrypted messages on another device with iCloud Keychain sync, wait for its key to arrive instead of creating a second one.",
-            zh: "这台设备上还没有加密密钥。如果你已经在另一台开着 iCloud 钥匙串同步的设备上用加密消息，请等它的密钥同步过来，不要再建一把。"
-        )
+    var createKeyFailed: String {
+        self.text("Your key couldn't be created, so nothing changed. Try again.", zh: "没能创建密钥，所以什么都没变。请再试一次。")
     }
-    var notNow: String { self.text("Not Now", zh: "暂不") }
     var syncFooter: String {
         self.text(
             "Your other Apple devices signed in to the same Apple ID get the key, end-to-end encrypted by iCloud Keychain. Without sync, export the private key and import it on the other device.",
@@ -141,14 +135,47 @@ extension LumigramStrings {
     var turnOn: String { self.text("Turn On", zh: "打开") }
     var turnOnFooter: String {
         self.text(
-            "Sends your public key to this chat as a message. When the other person uses Lumigram with encrypted messages on, they can turn encryption on with it, which sends theirs; people using other apps can import it into any OpenPGP app.",
-            zh: "会把你的公钥作为一条消息发到这个聊天。对方用 Lumigram 并开着加密消息的话，可以用它打开加密，同时回发自己的公钥；用其他应用的人可以把它导入任何 OpenPGP 应用。"
+            "Sends your public key to this chat as a message, and creates your key first if you don't have one yet. When the other person uses Lumigram, they can turn encryption on with it, which sends theirs; people using other apps can import it into any OpenPGP app.",
+            zh: "会把你的公钥作为一条消息发到这个聊天；你还没有密钥的话，会先创建一把。对方用 Lumigram 的话，可以用它打开加密，同时回发自己的公钥；用其他应用的人可以把它导入任何 OpenPGP 应用。"
         )
     }
     func turnOnConfirm(_ userId: String) -> String {
         self.text(
             "Encrypt this chat? Lumigram sends your public key here as a message. Anyone who sees it sees your key's name: “\(userId)”.",
             zh: "加密这个聊天？Lumigram 会把你的公钥作为一条消息发到这里。看到它的人都会看到你密钥的名称：“\(userId)”。"
+        )
+    }
+    func turnOnCreatesKey(_ userId: String, mayBeSyncing: Bool) -> String {
+        let text = self.text(
+            "Encrypt this chat? Lumigram creates your encryption key and sends its public key here as a message. Anyone who sees it sees your key's name: “\(userId)”. To use a key of your own, import it first in Lumigram settings > Encrypted Messages > Your Key.",
+            zh: "加密这个聊天？Lumigram 会为你创建加密密钥，并把公钥作为一条消息发到这里。看到它的人都会看到你密钥的名称：“\(userId)”。想用自己的密钥，请先在 Lumigram 设置 > 加密消息 > 我的密钥 里导入。"
+        )
+        return mayBeSyncing ? text + "\n\n" + self.waitForSyncedKey : text
+    }
+    /// With iCloud Keychain sync on, the key may be on its way from another device.
+    private var waitForSyncedKey: String {
+        self.text(
+            "If you already use encrypted messages on another device, cancel and wait for its key to arrive through iCloud Keychain, so you don't end up with two.",
+            zh: "如果你已经在另一台设备上用加密消息，请取消，等那里的密钥通过 iCloud 钥匙串同步过来，免得有两把。"
+        )
+    }
+    var turnOnOwnChatConfirm: String {
+        self.text(
+            "Encrypt Saved Messages? What you send here from now on is encrypted to your own key, so only your devices with that key can read it.",
+            zh: "加密“收藏夹”？从现在起你发到这里的内容会用你自己的密钥加密，只有装着这把密钥的设备能读。"
+        )
+    }
+    func turnOnOwnChatCreatesKey(mayBeSyncing: Bool) -> String {
+        let text = self.text(
+            "Encrypt Saved Messages? Lumigram creates your encryption key, and what you send here from now on is encrypted to it, so only your devices with that key can read it. To use a key of your own, import it first in Lumigram settings > Encrypted Messages > Your Key.",
+            zh: "加密“收藏夹”？Lumigram 会为你创建加密密钥，从现在起你发到这里的内容都用它加密，只有装着这把密钥的设备能读。想用自己的密钥，请先在 Lumigram 设置 > 加密消息 > 我的密钥 里导入。"
+        )
+        return mayBeSyncing ? text + "\n\n" + self.waitForSyncedKey : text
+    }
+    var ownChatFooter: String {
+        self.text(
+            "Encrypts what you send to Saved Messages with your own key. Nothing is sent to anyone.",
+            zh: "用你自己的密钥加密你发到“收藏夹”的内容，不会发给任何人。"
         )
     }
     var turnOnEncryption: String { self.text("Turn On Encryption…", zh: "打开加密…") }
@@ -267,8 +294,6 @@ extension LumigramStrings {
             return self.text("You don't have a key on this device yet.", zh: "这台设备上还没有你的密钥。")
         case "tooLarge", "unsupported", "malformed":
             return self.text("This message is built in a way Lumigram doesn't open, so it isn't shown.", zh: "这条消息的结构 Lumigram 不支持打开，所以不显示。")
-        case "off":
-            return self.text("Turn on Encrypted Messages in Lumigram settings to read it.", zh: "在 Lumigram 设置里打开加密消息才能读。")
         default:
             return self.text("This message couldn't be decrypted.", zh: "这条消息无法解密。")
         }
@@ -284,8 +309,8 @@ extension LumigramStrings {
     }
     var ownKeyMissingAlert: String {
         self.text(
-            "Your encryption key isn't on this device, so nothing was sent. Open Lumigram settings > Encrypted Messages > Your Key.",
-            zh: "这台设备上没有你的加密密钥，所以没有发送。请打开 Lumigram 设置 > 加密消息 > 我的密钥。"
+            "Your encryption key isn't on this device, so nothing was sent. Import it in Lumigram settings > Encrypted Messages > Your Key, or turn encryption on again in their profile to create a new one.",
+            zh: "这台设备上没有你的加密密钥，所以没有发送。请在 Lumigram 设置 > 加密消息 > 我的密钥 里导入，或在对方资料页重新打开加密来创建一把新的。"
         )
     }
     var ownKeyExpiredAlert: String {

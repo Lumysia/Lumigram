@@ -89,11 +89,4 @@ public enum LumigramEncryptedChats {
         accounts["\(account)"] = peerIds.isEmpty ? nil : peerIds.sorted().map { NSNumber(value: $0) }
         LumigramDefaults.store.set(accounts, forKey: self.key)
     }
-
-    /// No chat is encrypted while the feature is off.
-    public static func clearAll() {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        LumigramDefaults.store.removeObject(forKey: self.key)
-    }
 }

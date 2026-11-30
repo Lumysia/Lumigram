@@ -448,7 +448,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
-                if let shown = lumigramShownText(LumigramEncryption.Message(text: rawText, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), author: item.message.author?.id.toInt64(), incoming: incoming, trustedSender: item.message.forwardInfo == nil && !item.message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) && (item.message.author as? TelegramUser)?.botInfo == nil, stableId: item.message.stableId, id: item.message.id.id)) { rawText = shown; messageEntities = generateTextEntities(shown, enabledTypes: .all) } // MARK: Lumigram
+                if let shown = lumigramShownText(LumigramEncryption.Message(text: rawText, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), author: item.message.author?.id.toInt64(), incoming: incoming, trustedSender: item.message.forwardInfo == nil && !item.message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: item.message.stableId, id: item.message.id.id)) { rawText = shown; messageEntities = generateTextEntities(shown, enabledTypes: .all) } // MARK: Lumigram
                 
                 if incoming && item.associatedData.isSuspiciousPeer, let entities = messageEntities {
                     messageEntities = entities.filter(\.isShownFromSuspiciousPeer)

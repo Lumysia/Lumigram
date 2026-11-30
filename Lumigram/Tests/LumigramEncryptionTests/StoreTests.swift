@@ -6,25 +6,38 @@ import LumigramCore
 
 final class ContactsStoreTests: XCTestCase {
     private var directory: URL!
+    private var suite: String!
+    private var defaults: UserDefaults!
     private let account: Int64 = 7_000_001
 
     override func setUp() {
         self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("lumigram-store-\(UUID().uuidString)", isDirectory: true)
         try! FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
-        LumigramEncryptedChats.clearAll()
+        self.suite = "lumigram-tests-\(UUID().uuidString)"
+        self.defaults = UserDefaults(suiteName: self.suite)!
+        LumigramEncryptedChats.set([], account: self.account)
     }
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: self.directory)
-        LumigramEncryptedChats.clearAll()
+        self.defaults.removePersistentDomain(forName: self.suite)
+        LumigramEncryptedChats.set([], account: self.account)
     }
 
     private var url: URL {
         return self.directory.appendingPathComponent("\(self.account).json")
     }
 
-    private func store(on: Bool = true) -> LumigramEncryptionStore {
-        return LumigramEncryptionStore(account: self.account, url: self.url, isOn: { on })
+    private var retiredSwitch: LumigramRetiredSwitch {
+        return LumigramRetiredSwitch(defaults: self.defaults)
+    }
+
+    private func store() -> LumigramEncryptionStore {
+        return LumigramEncryptionStore(account: self.account, url: self.url, retiredSwitch: self.retiredSwitch)
+    }
+
+    private func setOldSwitch(_ value: Bool) {
+        self.defaults.set(value, forKey: LumigramDefaults.key("encryptedMessages"))
     }
 
     func testChangesPersistAndPublishEncryptedChats() {
@@ -39,10 +52,60 @@ final class ContactsStoreTests: XCTestCase {
         XCTAssertEqual(self.store().peer(1).enabled, true)
     }
 
-    func testNothingIsPublishedWhileTheFeatureIsOff() {
-        let store = self.store(on: false)
+    /// Chats encrypted while the old switch for the whole feature was off were sending plain text; they keep doing
+    /// so until the user turns encryption on again, and only once.
+    func testOldSwitchOffKeepsThoseChatsUnencrypted() {
+        let store = self.store()
         store.update(1) { $0.key = LumigramPeerKey.Key(fingerprint: "A", publicKey: "a", messageId: 1); $0.enabled = true }
+        store.update(2) { $0.key = LumigramPeerKey.Key(fingerprint: "B", publicKey: "b", messageId: 1) }
+        self.setOldSwitch(false)
+        LumigramEncryptedChats.set([], account: self.account) // what the old switch did
+        let updated = self.store()
+        XCTAssertEqual(updated.peer(1).sendUnencrypted, true)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(updated.peer(1), own: .usable), .off)
+        XCTAssertEqual(updated.peer(2).sendUnencrypted, false, "an offer stays an offer")
         XCTAssertEqual(LumigramEncryptedChats.peers(account: self.account), [])
+        // The user turns it on again; a later load (another account not moved yet) doesn't undo that.
+        updated.update(1) { LumigramEncryptionRules.turnOn(&$0, ownFingerprint: "OWN") }
+        XCTAssertEqual(LumigramEncryptionRules.chatState(self.store().peer(1), own: .usable), .on)
+        self.retiredSwitch.finish(accounts: [self.account, 42])
+        XCTAssertNotNil(self.defaults.object(forKey: LumigramDefaults.key("encryptedMessages")), "kept until account 42 moved")
+        self.retiredSwitch.finish(accounts: [self.account])
+        XCTAssertNil(self.defaults.object(forKey: LumigramDefaults.key("encryptedMessages")))
+        XCTAssertEqual(LumigramEncryptedChats.peers(account: self.account), [1])
+    }
+
+    /// Where the old switch was on, nothing changes: keys and encrypted chats stay as they were.
+    func testOldSwitchOnChangesNothing() {
+        let store = self.store()
+        store.update(1) { $0.key = LumigramPeerKey.Key(fingerprint: "A", publicKey: "a", messageId: 1); LumigramEncryptionRules.turnOn(&$0, ownFingerprint: "OWN") }
+        self.setOldSwitch(true)
+        let reopened = self.store()
+        XCTAssertEqual(reopened.peer(1), store.peer(1))
+        XCTAssertEqual(LumigramEncryptionRules.chatState(reopened.peer(1), own: .usable), .on)
+        XCTAssertEqual(LumigramEncryptedChats.peers(account: self.account), [1])
+        self.retiredSwitch.finish(accounts: [self.account, 42])
+        XCTAssertNil(self.defaults.object(forKey: LumigramDefaults.key("encryptedMessages")))
+    }
+
+    /// An account whose file can't be read yet is moved when it can be, not skipped.
+    func testOldSwitchWaitsForAnUnreadableFile() throws {
+        let store = self.store()
+        store.update(1) { $0.key = LumigramPeerKey.Key(fingerprint: "A", publicKey: "a", messageId: 1); $0.enabled = true }
+        self.setOldSwitch(false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: self.url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: self.url.path) }
+        if (try? Data(contentsOf: self.url)) != nil {
+            throw XCTSkip("running as root: the file stays readable")
+        }
+        let locked = self.store()
+        let _ = locked.peer(1)
+        self.retiredSwitch.finish(accounts: [self.account])
+        XCTAssertNotNil(self.defaults.object(forKey: LumigramDefaults.key("encryptedMessages")))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: self.url.path)
+        XCTAssertEqual(locked.peer(1).sendUnencrypted, true)
+        self.retiredSwitch.finish(accounts: [self.account])
+        XCTAssertNil(self.defaults.object(forKey: LumigramDefaults.key("encryptedMessages")))
     }
 
     /// H4: a damaged file isn't replaced by an empty store; the chats that were encrypted stay closed.
@@ -108,13 +171,12 @@ final class PlaintextGuardTests: XCTestCase {
     private let armored = "-----BEGIN PGP MESSAGE-----\n\nwcBMA\n-----END PGP MESSAGE-----\n"
 
     override func setUp() {
-        LumigramEncryptedChats.clearAll()
         LumigramEncryptedChats.set([5], account: self.account)
     }
 
     override func tearDown() {
         LumigramEncryptedChats.refused = nil
-        LumigramEncryptedChats.clearAll()
+        LumigramEncryptedChats.set([], account: self.account)
     }
 
     func testOutsideEncryptedChatsEverythingGoes() {
