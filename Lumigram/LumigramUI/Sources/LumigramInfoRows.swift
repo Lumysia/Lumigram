@@ -1,26 +1,46 @@
 import Foundation
+import UIKit
 import TelegramPresentationData
+import TelegramCore
+import AccountContext
 import LumigramCore
 
 public struct LumigramInfoRow {
     public let label: String
     public let text: String
     public let copyable: Bool
+    let action: (() -> Void)?
 
     public init(label: String, text: String, copyable: Bool = true) {
+        self.init(label: label, text: text, copyable: copyable, action: nil)
+    }
+
+    init(label: String, text: String, copyable: Bool, action: (() -> Void)?) {
         self.label = label
         self.text = text
         self.copyable = copyable
+        self.action = action
+    }
+
+    /// What a tap on the row does: its own action, else copying the text when it is copyable.
+    public var tap: (() -> Void)? {
+        if let action = self.action {
+            return action
+        }
+        let text = self.text
+        return self.copyable ? { UIPasteboard.general.string = text } : nil
     }
 }
 
 /// Extra rows for a user's profile: the user id, the data center that holds
-/// their profile photo, the estimated registration month, and mutual-contact status.
-public func lumigramUserInfoRows(userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
-    guard LumigramSettings.shared[.showUserInfo] else {
-        return []
-    }
+/// their profile photo, the estimated registration month, mutual-contact status,
+/// and the chat's encryption.
+public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, isBot: Bool, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
     let lumigramStrings = LumigramStrings(strings)
+    let encryption = isBot ? [] : lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
+    guard LumigramSettings.shared[.showUserInfo] else {
+        return encryption
+    }
     var rows = [LumigramInfoRow(label: lumigramStrings.userId, text: "\(userId)")]
     if let datacenterId {
         rows.append(LumigramInfoRow(label: lumigramStrings.dataCenter, text: "DC \(datacenterId)"))
@@ -34,5 +54,5 @@ public func lumigramUserInfoRows(userId: Int64, datacenterId: Int?, isMutualCont
     if isMutualContact {
         rows.append(LumigramInfoRow(label: "", text: lumigramStrings.mutualContact, copyable: false))
     }
-    return rows
+    return rows + encryption
 }
