@@ -99,6 +99,11 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
         return SecItemUpdate(self.query(key, account: account, group: self.accessGroup) as CFDictionary, update as CFDictionary) == errSecSuccess
     }
 
+    public func replace(_ key: LumigramStoredKey, secretKey: String, account: Int64) -> Bool {
+        let update: [String: Any] = [kSecValueData as String: Data(secretKey.utf8)]
+        return SecItemUpdate(self.query(key, account: account, group: self.accessGroup) as CFDictionary, update as CFDictionary) == errSecSuccess
+    }
+
     public func delete(_ key: LumigramStoredKey, account: Int64) -> Bool {
         return SecItemDelete(self.query(key, account: account, group: self.accessGroup) as CFDictionary) == errSecSuccess
     }

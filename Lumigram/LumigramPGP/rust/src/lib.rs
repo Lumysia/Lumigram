@@ -191,7 +191,12 @@ fn handle(request: Request) -> Result<Value, Failure> {
         }
         Request::Decrypt { message, mut secret_key, senders } => {
             let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders))?;
-            json!({ "text": d.text, "signature": signature_json(d.signature), "quantumSafe": d.quantum_safe })
+            json!({
+                "text": d.text,
+                "signature": signature_json(d.signature),
+                "quantumSafe": d.quantum_safe,
+                "recipients": d.recipients,
+            })
         }
         Request::SafetyCode { a, b } => json!({ "code": ops::safety_code(&a, &b)? }),
         Request::EncryptFile { input, output, recipients, mut secret_key, notations } => {
@@ -212,6 +217,7 @@ fn handle(request: Request) -> Result<Value, Failure> {
                 "signature": signature_json(d.signature),
                 "notations": d.notations,
                 "quantumSafe": d.quantum_safe,
+                "recipients": d.recipients,
             })
         }
         Request::VerifyClearsigned { text, senders } => {

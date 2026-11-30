@@ -172,3 +172,57 @@ fn damaged_post_quantum_session_keys_are_refused() {
         assert!(v.get("error").is_some(), "{v}");
     }
 }
+
+/// A group of 200 people: one file to 199 members and the sender, each of whom can open it and see whom it was
+/// written to. Inline it would never fit, which is why groups use the file.
+#[test]
+fn a_group_of_two_hundred_gets_one_file() {
+    let alice = generate("Alice");
+    let members: Vec<Key> = (0..199).map(|i| generate(&format!("M{i}"))).collect();
+    let publics: Vec<&str> = members.iter().map(|m| m.public.as_str()).collect();
+    let v = call(json!({ "op": "encrypt", "text": "hi", "recipients": publics, "secretKey": alice.secret }));
+    assert_eq!(v["error"]["code"], "tooLarge", "{v}");
+
+    let dir = std::env::temp_dir().join(format!("lgpgp-group-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("in.txt");
+    std::fs::write(&input, "大家好").unwrap();
+    let sealed = dir.join("out.pgp");
+    ok(json!({
+        "op": "encryptFile", "input": input, "output": sealed,
+        "recipients": publics, "secretKey": alice.secret, "notations": [],
+    }));
+    for reader in [&members[0], &members[150], &members[198]] {
+        let opened = dir.join("opened");
+        let v = ok(json!({
+            "op": "decryptFile", "input": sealed, "output": opened,
+            "secretKeys": [reader.secret], "senders": [alice.public],
+        }));
+        assert_eq!(std::fs::read_to_string(&opened).unwrap(), "大家好");
+        assert_eq!(v["quantumSafe"], true);
+        let named = v["recipients"].as_array().unwrap();
+        assert_eq!(named.len(), 200);
+        assert!(named.iter().any(|f| f == reader.fingerprint.as_str()));
+        assert!(named.iter().any(|f| f == alice.fingerprint.as_str()));
+    }
+    // 256 recipients is past the limit.
+    let too_many: Vec<&str> = std::iter::repeat_n(publics[0], 256).collect();
+    let v = call(json!({
+        "op": "encryptFile", "input": input, "output": sealed,
+        "recipients": too_many, "secretKey": alice.secret, "notations": [],
+    }));
+    assert_eq!(v["error"]["code"], "badRequest", "{v}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_message_names_whom_it_was_written_to() {
+    let alice = generate("Alice");
+    let bob = generate("Bob");
+    let v = decrypt(&encrypt("hi", &[&bob.public], &alice.secret), &bob.secret, &[&alice.public]);
+    let named: Vec<&str> = v["ok"]["recipients"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    assert_eq!(named, vec![bob.fingerprint.as_str(), alice.fingerprint.as_str()]);
+    // Unverified (no sender key given): nothing is claimed.
+    let v = decrypt(&encrypt("hi", &[&bob.public], &alice.secret), &bob.secret, &[]);
+    assert!(v["ok"]["recipients"].as_array().unwrap().is_empty());
+}

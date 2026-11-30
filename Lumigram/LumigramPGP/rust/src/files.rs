@@ -28,7 +28,7 @@ use crate::ops;
 pub const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
 /// Bytes a message may hold before its literal data starts: session keys, one-pass signatures, packet headers. A
 /// real one needs a few kilobytes; the limit stops a flood of tiny packets the parser would collect in memory.
-pub const MAX_HEADER: u64 = 256 * 1024;
+pub const MAX_HEADER: u64 = 512 * 1024;
 /// Signatures over one file; each one hashes the whole file again.
 pub const MAX_SIGNATURES: usize = 4;
 pub const MAX_NOTATIONS_BYTES: usize = 32 * 1024;
@@ -227,6 +227,7 @@ pub struct FileDecrypted {
     pub signature: ops::SignatureStatus,
     pub notations: Vec<NamedValue>,
     pub quantum_safe: bool,
+    pub recipients: Vec<String>,
 }
 
 fn is_armored(reader: &mut impl BufRead) -> Result<bool> {
@@ -340,12 +341,14 @@ fn read_out(
     }
     let (signature, verified) = ops::check_signatures_at(message, senders, ours);
     let notations = signature_notations(message, verified);
+    let recipients = ops::signed_recipients(message, verified);
     let out = FileDecrypted {
         file_name: clean_file_name(&file_name),
         size: copied,
         signature,
         notations,
         quantum_safe: false,
+        recipients,
     };
     Ok((out, pending, writer))
 }
