@@ -60,11 +60,10 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.confirmCalls, .confirmCalls),
             .screen(strings.privacyCheckup, .privacyCheckup),
         ], footer: strings.privacyFooter),
-        Section(header: strings.encryptionHeader, rows: LumigramSettings.shared[.encryptedMessages] ? [
-            .toggle(strings.encryptedMessages, .encryptedMessages),
+        Section(header: strings.encryptionHeader, rows: [
             .screen(strings.yourKey, .encryptionKey),
             .screen(strings.contactsKeys, .encryptionContacts),
-        ] : [.toggle(strings.encryptedMessages, .encryptedMessages)], footer: strings.encryptionFooter),
+        ], footer: strings.encryptionFooter),
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings.speedBoostFooter),
@@ -167,13 +166,6 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         LumigramSettings.shared[key] = value
         if key == LumigramSettings.Keys.keepChatsOutOfSiri && value {
             INInteraction.deleteAll()
-        }
-        if key == LumigramSettings.Keys.encryptedMessages {
-            LumigramEncryptionEngine.forgetDecrypted()
-            LumigramEncryptionStore.republishAll()
-            if value {
-                LumigramEncryptionEngine.offerOwnKey(context: context)
-            }
         }
         changed.putNext(Void())
     }, choose: { key, value in

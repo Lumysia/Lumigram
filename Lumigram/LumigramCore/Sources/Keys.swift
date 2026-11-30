@@ -21,6 +21,5 @@ public extension LumigramSettings.Keys {
     static let cleanLinks = LumigramSettings.Key<Bool>("cleanLinks", default: true)
     static let confirmCalls = LumigramSettings.Key<Bool>("confirmCalls", default: true)
     static let speedBoost = LumigramSettings.Key<Int>(LumigramSpeedBoost.settingName, default: LumigramSpeedBoost.off.rawValue)
-    static let encryptedMessages = LumigramSettings.Key<Bool>("encryptedMessages", default: false)
     static let encryptionKeySync = LumigramSettings.Key<Bool>("encryptionKeySync", default: true)
 }

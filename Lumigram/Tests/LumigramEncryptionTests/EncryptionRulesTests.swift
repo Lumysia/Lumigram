@@ -142,3 +142,96 @@ final class KeyMessageTests: XCTestCase {
         XCTAssertEqual(entry.key?.publicKey, "renewed")
     }
 }
+
+final class TurnOnTests: XCTestCase {
+    private func offered() -> LumigramPeerKey {
+        var entry = LumigramPeerKey()
+        entry.key = key("A", 10)
+        return entry
+    }
+
+    /// No key yet: the same Turn On creates one, with no setting to switch on first.
+    func testWithoutAKeyTurnOnCreatesOne() {
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(LumigramPeerKey(), own: .missing, keySync: false), .createKey(mayBeSyncing: false))
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(self.offered(), own: .missing, keySync: false), .createKey(mayBeSyncing: false))
+        // A chat that was encrypted with a key since removed gets a new key the same way.
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(agreed("A"), own: .missing, keySync: false), .createKey(mayBeSyncing: false))
+    }
+
+    /// With iCloud Keychain sync on, the key may be arriving from another device: the confirmation says to wait.
+    func testWithSyncTheConfirmationOffersToWait() {
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(self.offered(), own: .missing, keySync: true), .createKey(mayBeSyncing: true))
+    }
+
+    func testWithAKeyTurnOnSendsIt() {
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(LumigramPeerKey(), own: .usable, keySync: true), .sendKey)
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(self.offered(), own: .usable, keySync: true), .sendKey)
+        var lost = agreed("A")
+        lost.lost = true
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(lost, own: .usable, keySync: true), .sendKey)
+        XCTAssertNil(LumigramEncryptionRules.turnOnAction(agreed("A"), own: .usable, keySync: true), "already on")
+    }
+
+    /// Fail closed: a locked Keychain, or a key that is there but expired or unusable, never gets a new key made
+    /// over it from a chat; Your Key handles those.
+    func testNoKeyIsCreatedOverOneThatCantBeRead() {
+        for own in [nil, LumigramOwnKeyCondition.expired, .unusable] {
+            XCTAssertNil(LumigramEncryptionRules.turnOnAction(self.offered(), own: own, keySync: false), "\(String(describing: own))")
+            XCTAssertNil(LumigramEncryptionRules.turnOnAction(LumigramPeerKey(), own: own, keySync: true), "\(String(describing: own))")
+        }
+    }
+
+    /// Turning on is the user's tap in this chat; it also ends Send Unencrypted there.
+    func testTurningOnEncryptsTheChat() {
+        var entry = self.offered()
+        entry.sendUnencrypted = true
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
+        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN")
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
+        XCTAssertEqual(entry.sentOwnKey, "OWN")
+    }
+
+    func testOnlyAgreedChatsAreKeptUnencrypted() {
+        var entry = agreed("A")
+        LumigramEncryptionRules.keepUnencrypted(&entry)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
+        var offer = self.offered()
+        LumigramEncryptionRules.keepUnencrypted(&offer)
+        XCTAssertEqual(offer, self.offered())
+    }
+}
+
+final class ChatKindsTests: XCTestCase {
+    /// A bot's own key message in its chat counts like a person's; consent stays per chat.
+    func testBotsBringTheirKeyLikeAnyoneElse() {
+        let bot: Int64 = 9_000
+        XCTAssertTrue(LumigramEncryptionRules.bringsPartnerKey(incoming: true, author: bot, chat: bot, trustedSender: true))
+        var entry = LumigramPeerKey()
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 1), .offered)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off, "an offer until the user turns it on")
+    }
+
+    /// Forwards and inline-bot posts carry someone else's content; our own messages never bring a partner key.
+    func testOnlyTheAuthorInTheirOwnChatBringsAKey() {
+        XCTAssertFalse(LumigramEncryptionRules.bringsPartnerKey(incoming: true, author: 5, chat: 5, trustedSender: false), "forwarded or via an inline bot")
+        XCTAssertFalse(LumigramEncryptionRules.bringsPartnerKey(incoming: true, author: 6, chat: 5, trustedSender: true), "someone else")
+        XCTAssertFalse(LumigramEncryptionRules.bringsPartnerKey(incoming: true, author: nil, chat: 5, trustedSender: true))
+        XCTAssertFalse(LumigramEncryptionRules.bringsPartnerKey(incoming: false, author: 7, chat: 7, trustedSender: true), "Saved Messages: our own")
+    }
+
+    /// Saved Messages are encrypted to our own key, already trusted, with no key message to wait for.
+    func testSavedMessagesEncryptToOurOwnKey() {
+        var entry = LumigramPeerKey()
+        XCTAssertEqual(LumigramEncryptionRules.turnOnAction(entry, own: .usable, keySync: false), .sendKey)
+        LumigramEncryptionRules.turnOnOwnChat(&entry, ownFingerprint: "OWN", ownPublicKey: "own key")
+        XCTAssertEqual(entry.key?.fingerprint, "OWN")
+        XCTAssertEqual(entry.verified, true)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
+        XCTAssertTrue(LumigramEncryptionRules.isEncrypted(entry))
+        XCTAssertNil(LumigramEncryptionRules.turnOnAction(entry, own: .usable, keySync: false), "already on")
+        LumigramEncryptionRules.forget(&entry)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .off)
+        LumigramEncryptionRules.turnOnOwnChat(&entry, ownFingerprint: "OWN", ownPublicKey: "own key")
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on, "on again after turning off")
+    }
+}

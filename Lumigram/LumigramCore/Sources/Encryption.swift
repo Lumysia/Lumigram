@@ -36,8 +36,8 @@ public enum LumigramEncryption {
         public let chat: Int64
         public let author: Int64?
         public let incoming: Bool
-        /// Sent by a person in their own name: not forwarded, not through an inline bot, not by a bot. Only such a
-        /// message can bring the author's key.
+        /// Sent by the author in their own name (a person or a bot): not forwarded, and not through an inline bot,
+        /// whose content someone else wrote. Only such a message can bring the author's key.
         public let trustedSender: Bool
         public let stableId: UInt32
         /// The message's id in the chat; ids grow with time, which orders key messages by when they were sent.

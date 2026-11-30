@@ -74,7 +74,44 @@ enum LumigramKeyBubble: Equatable {
     case rejected
 }
 
+/// What Turn On does in a chat.
+enum LumigramTurnOn: Equatable {
+    /// Sends our key to the chat once the user agrees.
+    case sendKey
+    /// There's no key on this device yet: the same tap creates one, then sends it. With iCloud Keychain sync on, the
+    /// key may be on its way from another device, and the confirmation says to wait for it in that case.
+    case createKey(mayBeSyncing: Bool)
+}
+
 enum LumigramEncryptionRules {
+    /// What Turn On does here, or nil when it isn't offered: encryption already runs in this chat, or the user's key
+    /// is there but can't be used or read now (`own` nil: the Keychain is locked), so nothing is created over it.
+    static func turnOnAction(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition?, keySync: Bool) -> LumigramTurnOn? {
+        switch own {
+        case .usable?:
+            return !entry.enabled || entry.lost ? .sendKey : nil
+        case .missing?:
+            return .createKey(mayBeSyncing: keySync)
+        case .expired?, .unusable?, nil:
+            return nil
+        }
+    }
+
+    /// The chat was encrypted while the old switch for the whole feature was off, which sent plain text there; it
+    /// stays that way until the user turns encryption on again.
+    static func keepUnencrypted(_ entry: inout LumigramPeerKey) {
+        if entry.enabled {
+            entry.sendUnencrypted = true
+        }
+    }
+
+    /// Whether a key message can bring its author's key: the chat partner (a person or a bot) sent it in their own
+    /// one-to-one chat themselves. Not a forward, not something posted through an inline bot (someone else wrote
+    /// it), and nothing of our own, which also keeps Saved Messages out.
+    static func bringsPartnerKey(incoming: Bool, author: Int64?, chat: Int64, trustedSender: Bool) -> Bool {
+        return incoming && author == chat && trustedSender
+    }
+
     /// A chat's state for sending. Encryption needs the user's agreement in this chat and their key; once it is
     /// on, a missing or expired own key stops sending instead of falling back to plain text.
     static func chatState(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition) -> LumigramEncryption.ChatState {
@@ -173,10 +210,19 @@ enum LumigramEncryptionRules {
         entry.rejected = rejected
     }
 
+    /// The user agreed to encrypt Saved Messages: they are encrypted to our own key, which is the chat's key.
+    static func turnOnOwnChat(_ entry: inout LumigramPeerKey, ownFingerprint: String, ownPublicKey: String) {
+        entry.key = LumigramPeerKey.Key(fingerprint: ownFingerprint, publicKey: ownPublicKey, messageId: nil)
+        entry.pending = nil
+        entry.verified = true
+        self.turnOn(&entry, ownFingerprint: ownFingerprint)
+    }
+
     /// The user agreed to encrypt this chat, and our key goes out to it.
     static func turnOn(_ entry: inout LumigramPeerKey, ownFingerprint: String) {
         entry.enabled = true
         entry.lost = false
+        entry.sendUnencrypted = false
         entry.sentOwnKey = ownFingerprint
     }
 }
