@@ -93,7 +93,7 @@ If the generated project fails with "Telegram_xcodeproj: no such package" after 
 
 ## Encrypted messages
 
-Encrypted one-to-one chats (people, bots, and Saved Messages to one's own key) are the one feature that hooks many places in Telegram's code (the exception is recorded
+Encrypted chats (people, bots, small groups, and Saved Messages to one's own key) are the one feature that hooks many places in Telegram's code (the exception is recorded
 in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 
 - `Lumigram/LumigramPGP/rust`: the OpenPGP core on [rPGP](https://github.com/rpgp/rpgp). `lib.rs` exposes two C
@@ -108,14 +108,39 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 - There is no switch for the whole feature: Turn On in a chat creates the account's key when it has none
   (`LumigramEncryptionRules.turnOnAction`). 480011 and 480181 had one; where it was off, chats encrypted then are
   moved to Send Unencrypted on first load (`LumigramRetiredSwitch`).
-- `LumigramUI/Sources/LumigramEncryption*.swift`: `Rules` holds the decisions in plain values (when a chat
-  encrypts, how key messages are trusted and ordered, how own keys are stored and picked); `Contacts` is the JSON file
-  of contacts' keys per account in the app group; `Keychain` stores own secret keys, one item per key named
-  `<account>:<fingerprint>`, never deleting one before its replacement is stored; the rest decrypts with an
-  in-memory cache, transforms what is sent, and has the screens and the message menu.
-- `LumigramBase/Sources/EncryptedChats.swift`: the chats where text may leave only encrypted, published by LumigramUI.
-  TelegramCore reads it to keep drafts off the cloud and, in `enqueueMessages(transaction:…)` and the two standalone
-  send functions, to refuse plain text (captions, share-sheet comments, Siri) and to hold media until the user agrees.
+- `LumigramPGP/Sources/Keys`: `Rules` holds the decisions in plain values (when a chat or group encrypts, how key
+  messages are trusted and ordered, how a key signed by the previous one takes over, how own keys are stored and
+  picked); `Contacts` is the JSON file of contacts' keys per account in the app group; `Keychain` stores own secret
+  keys in the app group's access group (so the notification service can read them, which iCloud Keychain syncs to
+  the user's other devices), one item per key named `<account>:<fingerprint>`, never deleting one before its
+  replacement is stored. `LumigramNotificationText.swift` is what the notification service calls.
+- `LumigramUI/Sources/LumigramEncrypt*.swift`: decrypting with an in-memory cache, transforming what is sent, the
+  screens and the message menu. `LumigramEncryptedSend` turns a held-back batch into encrypted messages,
+  `LumigramEncryptedMedia` encrypts and shows media, `LumigramEncryptedGroups` watches group members and
+  `LumigramEncryptionSearch` keeps the opt-in index.
+- `LumigramBase/Sources/EncryptedChats.swift`: the chats where content may leave only encrypted, published by
+  LumigramUI. TelegramCore reads it to keep drafts off the cloud and, in `enqueueMessages(transaction:…)`, to hand
+  anything that isn't already OpenPGP to `LumigramEncryptedChats.encrypt` instead of sending it. The two standalone
+  send functions (share sheet, Siri) refuse it.
+
+Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, so other clients show a file GnuPG
+opens. The literal data is the original file; its name, kind and size ride in signed notations
+(`filename@`, `media@` and `caption@lumigram.lumysia.net`), and the caption is encrypted with it. With Strip File Metadata on,
+images lose their location and camera metadata before encryption, as plain uploads do. Decryption streams (`files.rs`): at most 256 KB of
+packets before the data, at most four signatures, decompressed output capped at 16 MiB plus 64 times the input,
+written to a `.partial` file that becomes the result only after the integrity and signature checks. The decrypted
+file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
+message with that media in place of the document; it is removed with the chat's encryption, the key or the account.
+
+A group of up to eleven people (you and ten others) encrypts to every member's key and refuses to send while someone has none; members
+come from Telegram's member list and are watched for changes. A key message signed by the sender's previous key
+replaces it without a warning, which is how a second device's new key or a rotated key arrives. Text that is already
+OpenPGP (an armored message, a cleartext signature, a `.pgp`/`.gpg`/`.asc` file) is sent as it is; a pasted public
+key is only offered, never taken as a contact's key.
+
+The search index (`index.rs`) is a file of AES-256-GCM sealed records under a key kept in the Keychain on this
+device only. It holds only messages this device decrypted and is deleted when search is turned off, the chat stops
+encrypting or the key is removed.
 
 Every incoming encrypted message is parsed automatically, so a malformed one must never crash the app. The Rust
 crate builds with `panic=unwind` and catches panics at the C boundary. Telegram's own Rust libraries use
@@ -128,14 +153,15 @@ routines), and the other is renamed (it uses `llvm-nm` and `llvm-objcopy` from R
 build fails if anything else stays global or the panic runtime would come from outside.
 
 Tests run on Linux with GnuPG installed: `cd Lumigram/LumigramPGP/rust && LUMIGRAM_PGP_REQUIRE_GPG=1 cargo test
---release`. They round-trip with GnuPG in both directions (signed and unsigned, a passphrase-protected GnuPG key
-imported, an exported key opened by GnuPG), and feed the core tampered, unprotected, oversized and randomly mutated
+--release`. They round-trip messages and files with GnuPG in both directions (signed and unsigned, a
+passphrase-protected GnuPG key imported, an exported key opened by GnuPG), decrypt a 768 MB file in bounded memory,
+and feed the core tampered, unprotected, oversized and randomly mutated
 input, decompression bombs and packet floods, weak-hash signatures and keys, and messages re-encrypted to someone
 they weren't written for. `.github/workflows/lumigram-pgp.yml` runs them with `cargo audit` on changes and weekly;
 `rust/.cargo/audit.toml` lists the known advisories in rPGP's dependencies with the reason each doesn't apply.
 
 The Swift decisions run on Linux too: `cd Lumigram && swift test` (Swift 6.2; `Package.swift` builds LumigramBase,
-LumigramCore and the two plain-Swift files of LumigramUI, with `Tests/Shims` standing in for ImageIO). The same
+LumigramCore and `LumigramPGP/Sources/Keys`, with `Tests/Shims` standing in for ImageIO). The same
 workflow runs them.
 
 Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp`, run the tests, and commit
