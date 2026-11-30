@@ -5,8 +5,8 @@ extension LumigramStrings {
     var encryptedMessages: String { self.text("Encrypt One-to-One Chats", zh: "加密一对一聊天") }
     var encryptionFooter: String {
         self.text(
-            "Messages in a one-to-one chat are encrypted with OpenPGP once you and the other person have exchanged keys, so only the two of you can read them; Telegram still sees who you talk to and when. Turning this on creates your key. Lumigram sends your public key in a chat when you turn encryption on there, or with your first encrypted message. Only text is encrypted: photos, files and voice messages are not. If you lose your key, encrypted messages can't be read again.",
-            zh: "你和对方交换密钥后，一对一聊天里的消息会用 OpenPGP 加密，只有你们两人能读；Telegram 仍能看到你和谁、在什么时候聊天。打开后会为你创建密钥。你在某个聊天里打开加密时，或发出第一条加密消息时，Lumigram 会在那个聊天里发送你的公钥。只加密文字，照片、文件和语音消息不加密。密钥丢了，加密过的消息就再也读不了。"
+            "Messages in a one-to-one chat are encrypted with OpenPGP once you and the other person have exchanged keys, so only the two of you can read them; Telegram still sees who you talk to and when. Turning this on creates your key, synced to your other Apple devices through iCloud Keychain unless you turn that off in Your Key. Encryption starts in a chat only when you turn it on there, which sends your public key to that chat. Only typed text is encrypted: Lumigram asks before sending photos, files or voice messages unencrypted, and doesn't send captions. If you lose your key, encrypted messages can't be read again.",
+            zh: "你和对方交换密钥后，一对一聊天里的消息会用 OpenPGP 加密，只有你们两人能读；Telegram 仍能看到你和谁、在什么时候聊天。打开后会为你创建密钥，并通过 iCloud 钥匙串同步到你的其他 Apple 设备（可在“我的密钥”里关闭同步）。只有你在某个聊天里打开加密，那个聊天才会加密，同时会把你的公钥发到那里。只加密输入的文字：发送不加密的照片、文件或语音消息前，Lumigram 会先问你；附带的说明文字不会发出。密钥丢了，加密过的消息就再也读不了。"
         )
     }
     var yourKey: String { self.text("Your Key", zh: "我的密钥") }
@@ -21,6 +21,35 @@ extension LumigramStrings {
     var sharePublicKey: String { self.text("Share Public Key", zh: "分享公钥") }
     var exportPrivateKey: String { self.text("Export Private Key…", zh: "导出私钥…") }
     var syncWithICloud: String { self.text("Sync with iCloud Keychain", zh: "通过 iCloud 钥匙串同步") }
+    var syncOffConfirm: String {
+        self.text(
+            "Turning this off removes your key from iCloud Keychain, so your other devices lose it too. Export it first if they still need it.",
+            zh: "关闭后，你的密钥会从 iCloud 钥匙串删除，其他设备上的也会一起消失。如果它们还要用，请先导出。"
+        )
+    }
+    var turnOff: String { self.text("Turn Off", zh: "关闭") }
+    var syncFailed: String {
+        self.text("The key couldn't be moved, so nothing changed. Try again later.", zh: "密钥没能迁移，所以什么都没变。请稍后再试。")
+    }
+    var keyStatus: String { self.text("Status", zh: "状态") }
+    var keyExpired: String { self.text("Expired: encrypted chats can't send", zh: "已过期：加密聊天无法发送") }
+    var keyUnusable: String { self.text("Can't be used: encrypted chats can't send", zh: "无法使用：加密聊天无法发送") }
+    var keyExpiredFooter: String {
+        self.text(
+            "Messages sent to this key still open. To send again, renew it in GnuPG and import it again, or create a new key.",
+            zh: "发给这把密钥的消息仍能打开。要继续发送，请在 GnuPG 里续期后重新导入，或创建新的密钥。"
+        )
+    }
+    func olderKeys(_ count: Int) -> String {
+        self.text("Earlier keys: \(count), kept to read older messages", zh: "以前的密钥：\(count) 把，留着读以前的消息")
+    }
+    var noKeyYetAlert: String {
+        self.text(
+            "There's no encryption key on this device yet. If you already use encrypted messages on another device with iCloud Keychain sync, wait for its key to arrive instead of creating a second one.",
+            zh: "这台设备上还没有加密密钥。如果你已经在另一台开着 iCloud 钥匙串同步的设备上用加密消息，请等它的密钥同步过来，不要再建一把。"
+        )
+    }
+    var notNow: String { self.text("Not Now", zh: "暂不") }
     var syncFooter: String {
         self.text(
             "Your other Apple devices signed in to the same Apple ID get the key, end-to-end encrypted by iCloud Keychain. Without sync, export the private key and import it on the other device.",
@@ -59,8 +88,16 @@ extension LumigramStrings {
     var passphrase: String { self.text("Passphrase", zh: "密码") }
     var passphraseAgain: String { self.text("Repeat passphrase", zh: "再次输入密码") }
     var passphrasesDiffer: String { self.text("The passphrases don't match.", zh: "两次输入的密码不一致。") }
+    var passphraseTooShort: String {
+        self.text("Use at least 12 characters: the file may sit in Files or mail for a long time.", zh: "请至少用 12 个字符：这个文件可能会在“文件”或邮件里放很久。")
+    }
     var unlockToExport: String { self.text("Export your private encryption key", zh: "导出你的加密私钥") }
-    var keyImported: String { self.text("Key imported.", zh: "密钥已导入。") }
+    func keyImported(_ userId: String) -> String {
+        self.text(
+            "Key imported. Chats where you turn encryption on get its public key, with the name “\(userId)”.",
+            zh: "密钥已导入。你打开加密的聊天会收到它的公钥，名称是“\(userId)”。"
+        )
+    }
     var cancel: String { self.text("Cancel", zh: "取消") }
     var ok: String { self.text("OK", zh: "好") }
 
@@ -80,6 +117,11 @@ extension LumigramStrings {
             return self.text("This key has expired.", zh: "这把密钥已过期。")
         case "revoked":
             return self.text("This key has been revoked.", zh: "这把密钥已被吊销。")
+        case "weakHash":
+            return self.text(
+                "This key's signatures use SHA-1, which is no longer safe. Renew its expiry in GnuPG, which signs it again, then import it again.",
+                zh: "这把密钥的签名用的是 SHA-1，已经不安全。请在 GnuPG 里给它续期（会重新签名），再重新导入。"
+            )
         default:
             return self.text("The key couldn't be imported.", zh: "无法导入这把密钥。")
         }
@@ -92,14 +134,24 @@ extension LumigramStrings {
     var encryptionOff: String { self.text("Off", zh: "未开启") }
     var encryptionWaiting: String { self.text("Waiting for their key", zh: "等待对方的密钥") }
     var encryptionPausedShort: String { self.text("Paused: their key changed", zh: "已暂停：对方的密钥变了") }
+    var encryptionOffered: String { self.text("Off · they sent their key", zh: "未开启 · 对方发来了公钥") }
+    var encryptionLost: String { self.text("Paused: keys couldn't be read", zh: "已暂停：读不出密钥") }
+    var encryptionNoOwnKey: String { self.text("Paused: check your key", zh: "已暂停：请查看你的密钥") }
     var encryptionStatus: String { self.text("Status", zh: "状态") }
     var turnOn: String { self.text("Turn On", zh: "打开") }
     var turnOnFooter: String {
         self.text(
-            "Sends your public key to this chat as a message. When the other person uses Lumigram with encrypted messages on, their app adds it and replies with theirs; people using other apps can import it into any OpenPGP app.",
-            zh: "会把你的公钥作为一条消息发到这个聊天。对方用 Lumigram 并开着加密消息的话，会自动添加并回发他的公钥；用其他应用的人可以把它导入任何 OpenPGP 应用。"
+            "Sends your public key to this chat as a message. When the other person uses Lumigram with encrypted messages on, they can turn encryption on with it, which sends theirs; people using other apps can import it into any OpenPGP app.",
+            zh: "会把你的公钥作为一条消息发到这个聊天。对方用 Lumigram 并开着加密消息的话，可以用它打开加密，同时回发自己的公钥；用其他应用的人可以把它导入任何 OpenPGP 应用。"
         )
     }
+    func turnOnConfirm(_ userId: String) -> String {
+        self.text(
+            "Encrypt this chat? Lumigram sends your public key here as a message. Anyone who sees it sees your key's name: “\(userId)”.",
+            zh: "加密这个聊天？Lumigram 会把你的公钥作为一条消息发到这里。看到它的人都会看到你密钥的名称：“\(userId)”。"
+        )
+    }
+    var turnOnEncryption: String { self.text("Turn On Encryption…", zh: "打开加密…") }
     var sendKeyAgain: String { self.text("Send My Key Again", zh: "再次发送我的公钥") }
     var keyChangedHeader: String { self.text("Their Key Changed", zh: "对方的密钥变了") }
     var keyChangedFooter: String {
@@ -116,6 +168,15 @@ extension LumigramStrings {
     }
     var newFingerprint: String { self.text("New fingerprint", zh: "新指纹") }
     var useNewKey: String { self.text("Use New Key", zh: "使用新密钥") }
+    var keepCurrentKey: String { self.text("Keep Current Key", zh: "保留当前密钥") }
+    var keyRejectedHeader: String { self.text("A Key You Didn't Accept", zh: "你没有接受的密钥") }
+    var keyRejectedFooter: String {
+        self.text(
+            "You kept this key out or forgot it before. Use it only after comparing codes with them in person or on a call.",
+            zh: "你之前拒绝或删除过这把密钥。请先当面或打电话核对安全码，再决定是否使用。"
+        )
+    }
+    var useThisKey: String { self.text("Use This Key", zh: "使用这把密钥") }
     var verifyHeader: String { self.text("Verify", zh: "验证") }
     var verifyFooter: String {
         self.text(
@@ -132,6 +193,12 @@ extension LumigramStrings {
         self.text("Messages you send here go out as plain text. Encrypted messages you receive still open.", zh: "你在这里发的消息会以明文发出。收到的加密消息照样能打开。")
     }
     var forgetTheirKey: String { self.text("Forget Their Key", zh: "删除对方的密钥") }
+    var forgetFooter: String {
+        self.text(
+            "Turns encryption off here. Keys this chat used are never trusted again on their own: if one shows up, you decide.",
+            zh: "会关闭这里的加密。这个聊天用过的密钥以后不会再自动信任：再出现时由你决定。"
+        )
+    }
     var noContactsKeys: String {
         self.text("No keys yet. Open a chat's profile and turn encryption on.", zh: "还没有密钥。在聊天对象的资料页里打开加密。")
     }
@@ -148,6 +215,12 @@ extension LumigramStrings {
     }
     var keyInUse: String { self.text("🔑 Encryption key · in use", zh: "🔑 加密密钥 · 使用中") }
     var keyInUseVerified: String { self.text("🔑 Encryption key · verified", zh: "🔑 加密密钥 · 已验证") }
+    var keyOffered: String {
+        self.text("🔑 Their encryption key · hold to turn on encryption", zh: "🔑 对方的加密密钥 · 长按可打开加密")
+    }
+    var keyRejectedBubble: String {
+        self.text("⚠️ An encryption key you didn't accept. Open their profile to check it.", zh: "⚠️ 你没有接受的加密密钥，请到资料页查看。")
+    }
     var keyChangedBubble: String {
         self.text("⚠️ Their encryption key changed. Open their profile to check it.", zh: "⚠️ 对方的加密密钥变了，请到资料页查看。")
     }
@@ -156,7 +229,22 @@ extension LumigramStrings {
     var copyDecrypted: String { self.text("Copy Decrypted Text", zh: "复制解密后的文字") }
     var encryptionInfo: String { self.text("Encryption Info", zh: "加密信息") }
     var signedByPartner: String {
-        self.text("Decrypted. Signed with their key, so it really comes from them.", zh: "已解密。用对方的密钥签了名，确实是对方发的。")
+        self.text(
+            "Decrypted. Signed with their key and written to you. (Someone with access to this chat could still resend an older message of theirs.)",
+            zh: "已解密。用对方的密钥签名，写给的是你。（能进入这个聊天的人仍可能把对方以前的消息再发一次。）"
+        )
+    }
+    var signedByPartnerUnaddressed: String {
+        self.text(
+            "Decrypted. Signed with their key, but their app doesn't say who it was written for, so it may be something they wrote to someone else.",
+            zh: "已解密。用对方的密钥签了名，但对方的应用没有写明是写给谁的，所以也可能是对方写给别人的内容。"
+        )
+    }
+    var readdressed: String {
+        self.text(
+            "Decrypted and signed with their key, but they wrote it for someone else. It was encrypted to you again by someone, so don't take it as written to you.",
+            zh: "已解密，也是对方签名的，但对方是写给别人的。有人把它重新加密后发给了你，别当成是写给你的。"
+        )
     }
     var signedByYou: String { self.text("Decrypted. Signed with your key.", zh: "已解密。用你的密钥签了名。") }
     var signedByNewKey: String {
@@ -177,6 +265,8 @@ extension LumigramStrings {
             return self.text("This message was changed after it was encrypted, so it isn't shown.", zh: "这条消息加密后被改动过，所以不显示。")
         case "noKey":
             return self.text("You don't have a key on this device yet.", zh: "这台设备上还没有你的密钥。")
+        case "tooLarge", "unsupported", "malformed":
+            return self.text("This message is built in a way Lumigram doesn't open, so it isn't shown.", zh: "这条消息的结构 Lumigram 不支持打开，所以不显示。")
         case "off":
             return self.text("Turn on Encrypted Messages in Lumigram settings to read it.", zh: "在 Lumigram 设置里打开加密消息才能读。")
         default:
@@ -186,6 +276,52 @@ extension LumigramStrings {
     var cantEncrypt: String {
         self.text("Couldn't encrypt the message, so nothing was sent.", zh: "无法加密这条消息，所以没有发送。")
     }
+    var theirKeyExpiredAlert: String {
+        self.text(
+            "Their key has expired, so nothing was sent. Ask them to send their renewed key.",
+            zh: "对方的密钥过期了，所以没有发送。请对方发来续期后的密钥。"
+        )
+    }
+    var ownKeyMissingAlert: String {
+        self.text(
+            "Your encryption key isn't on this device, so nothing was sent. Open Lumigram settings > Encrypted Messages > Your Key.",
+            zh: "这台设备上没有你的加密密钥，所以没有发送。请打开 Lumigram 设置 > 加密消息 > 我的密钥。"
+        )
+    }
+    var ownKeyExpiredAlert: String {
+        self.text(
+            "Your encryption key has expired, so nothing was sent. Renew it in GnuPG and import it again, or create a new key in Your Key.",
+            zh: "你的加密密钥过期了，所以没有发送。请在 GnuPG 里续期后重新导入，或在“我的密钥”里创建新密钥。"
+        )
+    }
+    var ownKeyUnusableAlert: String {
+        self.text("Your encryption key can't be used any more, so nothing was sent. Check it in Your Key.", zh: "你的加密密钥不能再用了，所以没有发送。请在“我的密钥”里查看。")
+    }
+    var keysLostAlert: String {
+        self.text(
+            "Lumigram couldn't read the keys for this chat, so nothing was sent. Open their profile to set encryption up again, or turn on Send Unencrypted there.",
+            zh: "Lumigram 读不出这个聊天的密钥，所以没有发送。请到对方资料页重新设置加密，或在那里打开“发送时不加密”。"
+        )
+    }
+    var plainTextRefused: String {
+        self.text(
+            "Not sent. In an encrypted chat only the message field encrypts; captions and text sent from other places can't be encrypted yet. Type it as a message instead.",
+            zh: "没有发送。加密聊天里只有输入框的文字会加密，说明文字和从其他地方发出的文字暂时还不能加密。请把它作为消息输入。"
+        )
+    }
+    var mediaNotEncrypted: String {
+        self.text(
+            "Photos, files and voice messages aren't encrypted yet. Send this unencrypted?",
+            zh: "照片、文件和语音消息暂时还不能加密。要不加密发送吗？"
+        )
+    }
+    var mediaRefused: String {
+        self.text(
+            "Not sent: photos and files to an encrypted chat can only be sent from inside the chat, where Lumigram asks first.",
+            zh: "没有发送：发到加密聊天的照片和文件只能在聊天里发送，Lumigram 会先问你。"
+        )
+    }
+    var replyNotSent: String { self.text("Reply not sent", zh: "回复没有发出") }
     var encryptionPausedAlert: String {
         self.text(
             "Their encryption key changed, so nothing was sent. Check the new key in their profile, or turn on Send Unencrypted there.",
