@@ -91,20 +91,101 @@ public enum LumigramPGP {
     /// Decrypts one armored message; `senders` are the public keys allowed to have signed it.
     public static func decrypt(message: String, secretKey: String, senders: [String]) throws -> Decrypted {
         let result: DecryptResult = try call(["op": "decrypt", "message": message, "secretKey": secretKey, "senders": senders])
-        let signature: Signature
-        switch result.signature.status {
-        case "verified":
-            signature = .verified(fingerprint: result.signature.fingerprint ?? "", addressed: result.signature.addressed ?? false)
-        case "readdressed":
-            signature = .readdressed(fingerprint: result.signature.fingerprint ?? "")
-        case "unsigned":
-            signature = .unsigned
-        case "unknownSigner":
-            signature = .unknownSigner(issuer: result.signature.issuer)
-        default:
-            signature = .bad
+        return Decrypted(text: result.text, signature: result.signature.signature)
+    }
+
+    /// A name and value carried in a file's signature (OpenPGP notation), inside the encryption.
+    public struct Notation: Codable, Equatable {
+        public let name: String
+        public let value: String
+
+        public init(name: String, value: String) {
+            self.name = name
+            self.value = value
         }
-        return Decrypted(text: result.text, signature: signature)
+    }
+
+    public struct DecryptedFile {
+        /// The name in the literal packet; empty for files made by rPGP, which name the file in a notation instead.
+        public let fileName: String
+        public let size: Int64
+        public let signature: Signature
+        public let notations: [Notation]
+    }
+
+    /// Encrypts the file at `input` into `output` (an OpenPGP file GnuPG opens), signed and carrying `notations`.
+    /// Streams, so any size works in little memory.
+    public static func encryptFile(input: String, output: String, recipients: [String], secretKey: String, notations: [Notation]) throws {
+        let _: Empty = try call(["op": "encryptFile", "input": input, "output": output, "recipients": recipients, "secretKey": secretKey, "notations": notations.map { ["name": $0.name, "value": $0.value] }])
+    }
+
+    /// Decrypts an OpenPGP file (binary or armored) with any of `secretKeys`. `output` exists afterwards only if the
+    /// whole file decrypted and its integrity check passed.
+    public static func decryptFile(input: String, output: String, secretKeys: [String], senders: [String]) throws -> DecryptedFile {
+        let result: DecryptFileResult = try call(["op": "decryptFile", "input": input, "output": output, "secretKeys": secretKeys, "senders": senders])
+        return DecryptedFile(fileName: result.fileName, size: result.size, signature: result.signature.signature, notations: result.notations)
+    }
+
+    /// Checks a cleartext-signed message against `senders`; the text is the signed text with plain line breaks.
+    public static func verifyClearsigned(_ text: String, senders: [String]) throws -> Decrypted {
+        let result: DecryptResult = try call(["op": "verifyClearsigned", "text": text, "senders": senders])
+        return Decrypted(text: result.text, signature: result.signature.signature)
+    }
+
+    /// The public key to share for `secretKey`, certified by `certifiers` (the account's earlier secret keys), so
+    /// partners who trusted one of those take it without a warning.
+    public static func shareKey(secretKey: String, certifiers: [String]) throws -> String {
+        let result: SharedKey = try call(["op": "shareKey", "secretKey": secretKey, "certifiers": certifiers])
+        return result.publicKey
+    }
+
+    /// Fingerprints of `certifiers` (public keys) that certified the key `armored`.
+    public static func certifiedBy(_ armored: String, certifiers: [String]) throws -> [String] {
+        let result: Fingerprints = try call(["op": "certifiedBy", "armored": armored, "certifiers": certifiers])
+        return result.fingerprints
+    }
+
+    /// The on-device search index of decrypted messages: a file of records sealed with `key` (64 hex digits).
+    public enum Index {
+        public struct Record: Encodable {
+            public let account: Int64
+            public let chat: Int64
+            public let id: Int32
+            public let timestamp: Int32
+            public let text: String
+
+            public init(account: Int64, chat: Int64, id: Int32, timestamp: Int32, text: String) {
+                self.account = account
+                self.chat = chat
+                self.id = id
+                self.timestamp = timestamp
+                self.text = text
+            }
+        }
+
+        public struct Hit: Decodable, Equatable {
+            public let chat: Int64
+            public let id: Int32
+            public let timestamp: Int32
+            public let snippet: String
+        }
+
+        public static func add(path: String, key: String, records: [Record]) throws {
+            let encoded = records.map { ["account": $0.account, "chat": $0.chat, "id": $0.id, "timestamp": $0.timestamp, "text": $0.text] as [String: Any] }
+            let _: Empty = try call(["op": "indexAdd", "path": path, "key": key, "records": encoded])
+        }
+
+        public static func search(path: String, key: String, query: String, account: Int64, chat: Int64?, limit: Int) throws -> [Hit] {
+            let result: Hits = try call(["op": "indexSearch", "path": path, "key": key, "query": query, "account": account, "chat": chat.map { $0 as Any } ?? NSNull(), "limit": limit])
+            return result.hits
+        }
+
+        /// Removes the account's records: all, or those of `chats`, or the messages `(chat, id)`.
+        public static func remove(path: String, key: String, account: Int64, chats: [Int64]? = nil, messages: [(Int64, Int32)]? = nil) throws {
+            let _: Empty = try call(["op": "indexRemove", "path": path, "key": key, "account": account, "chats": chats.map { $0 as Any } ?? NSNull(), "messages": messages.map { $0.map { [$0.0, $0.1] as [Any] } as Any } ?? NSNull()])
+        }
+
+        private struct Hits: Decodable { let hits: [Hit] }
     }
 
     /// 60 digits in groups of five, the same on both sides, to compare in person or on a call.
@@ -113,18 +194,44 @@ public enum LumigramPGP {
         return result.code
     }
 
+    private struct Empty: Decodable {}
+    private struct SharedKey: Decodable { let publicKey: String }
+    private struct Fingerprints: Decodable { let fingerprints: [String] }
     private struct Armored: Decodable { let armored: String }
     private struct Messages: Decodable { let messages: [String] }
     private struct SafetyCodeResult: Decodable { let code: String }
-    private struct DecryptResult: Decodable {
-        struct SignatureResult: Decodable {
-            let status: String
-            let fingerprint: String?
-            let addressed: Bool?
-            let issuer: String?
+    private struct SignatureResult: Decodable {
+        let status: String
+        let fingerprint: String?
+        let addressed: Bool?
+        let issuer: String?
+
+        var signature: Signature {
+            switch self.status {
+            case "verified":
+                return .verified(fingerprint: self.fingerprint ?? "", addressed: self.addressed ?? false)
+            case "readdressed":
+                return .readdressed(fingerprint: self.fingerprint ?? "")
+            case "unsigned":
+                return .unsigned
+            case "unknownSigner":
+                return .unknownSigner(issuer: self.issuer)
+            default:
+                return .bad
+            }
         }
+    }
+
+    private struct DecryptResult: Decodable {
         let text: String
         let signature: SignatureResult
+    }
+
+    private struct DecryptFileResult: Decodable {
+        let fileName: String
+        let size: Int64
+        let signature: SignatureResult
+        let notations: [Notation]
     }
 
     private struct Response<T: Decodable>: Decodable {
