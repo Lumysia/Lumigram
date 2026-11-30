@@ -133,8 +133,9 @@ enum LumigramEncryptedSend {
             return texts(text)
         }
         let media = mediaReference.media
-        if let file = media as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType) {
-            // OpenPGP already: the file goes as it is, and a caption as its own encrypted message after it.
+        if let file = media as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType), self.isEncryptedContainer(file, context: context) {
+            // OpenPGP already (checked by its content, not its name): the file goes as it is, and a caption as its
+            // own encrypted message after it. Anything else named .pgp/.gpg/.asc is encrypted like any file.
             return texts(text) |> map { captions in [make("", mediaReference)] + captions }
         }
         if let map = media as? TelegramMediaMap {
@@ -155,6 +156,17 @@ enum LumigramEncryptedSend {
             }
         }
         return .fail(Refusal(reason: strings.cantEncryptThis))
+    }
+
+    /// Whether a file on this device starts like an encrypted OpenPGP message; false when it can't be read here.
+    private static func isEncryptedContainer(_ file: TelegramMediaFile, context: AccountContext) -> Bool {
+        guard let path = context.account.postbox.mediaBox.completedResourcePath(file.resource), let handle = FileHandle(forReadingAtPath: path) else {
+            return false
+        }
+        defer {
+            try? handle.close()
+        }
+        return LumigramArmor.isEncryptedContainer(handle.readData(ofLength: 64))
     }
 
     private static func locationText(_ map: TelegramMediaMap, caption: String) -> String {

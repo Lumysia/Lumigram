@@ -199,3 +199,27 @@ final class GroupReaderTests: XCTestCase {
         XCTAssertEqual(changes.cantRead, [])
     }
 }
+
+/// L1: only real encrypted containers pass as OpenPGP; a name or MIME type isn't enough.
+final class ContainerTests: XCTestCase {
+    func testContentDecides() {
+        XCTAssertTrue(LumigramArmor.isEncryptedContainer(Data("-----BEGIN PGP MESSAGE-----\n\nwcBM".utf8)))
+        XCTAssertTrue(LumigramArmor.isEncryptedContainer(Data([0xC1, 0x0C])), "new-format session key packet")
+        XCTAssertTrue(LumigramArmor.isEncryptedContainer(Data([0xD2, 0x0C])), "new-format encrypted data")
+        XCTAssertTrue(LumigramArmor.isEncryptedContainer(Data([0x84, 0x5E])), "old-format session key packet")
+        XCTAssertFalse(LumigramArmor.isEncryptedContainer(Data("= My notes\nplain AsciiDoc".utf8)))
+        XCTAssertFalse(LumigramArmor.isEncryptedContainer(Data("-----BEGIN PGP SIGNED MESSAGE-----\n".utf8)))
+        XCTAssertFalse(LumigramArmor.isEncryptedContainer(Data([0x89, 0x01])), "a signature packet")
+        XCTAssertFalse(LumigramArmor.isEncryptedContainer(Data()))
+    }
+
+    func testTheGuardTrustsOnlyLumigramsOwnFile() {
+        let account: Int64 = 7_100_003
+        LumigramEncryptedChats.set([9], account: account)
+        defer { LumigramEncryptedChats.set([], account: account) }
+        let ours = LumigramEncryptedChats.Outgoing(text: "", hasMedia: true, fileName: "encrypted.pgp", mimeType: "application/pgp-encrypted")
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([ours], account: account, peerId: 9))
+        let notes = LumigramEncryptedChats.Outgoing(text: "", hasMedia: true, fileName: "notes.asc", mimeType: "text/plain")
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([notes], account: account, peerId: 9), "checked by its content in LumigramEncryptedSend")
+    }
+}
