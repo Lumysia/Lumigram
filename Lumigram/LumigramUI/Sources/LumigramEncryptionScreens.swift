@@ -187,11 +187,9 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                     let rotate = { (leaked: Bool) in
                         // The new key's message is signed by this one, so contacts take it without a warning, unless
                         // this one may have leaked; this one stays to read older messages.
-                        LumigramEncryptionEngine.createOwnKey(name: own.info.sharedUserId ?? "Lumigram", account: account) { saved in
+                        LumigramEncryptionEngine.createOwnKey(name: own.info.sharedUserId ?? "Lumigram", account: account, unvouched: leaked) { saved in
                             if !saved {
                                 lumigramAlert(context, strings.createKeyFailed)
-                            } else if leaked, let new = LumigramEncryptionEngine.ownKey(account: account) {
-                                LumigramEncryptionEngine.markUnvouched(new.info.fingerprint)
                             }
                             handle.reload()
                         }
@@ -510,6 +508,9 @@ private func lumigramEncryptionAdvancedScreen(context: AccountContext, peerId: E
         var keys: [LumigramListSection.Row] = []
         if !isGroup, !ownChat, let key = entry.key {
             keys.append(.value(strings.theirFingerprint, lumigramGroupedFingerprint(key.fingerprint)))
+            if let previous = entry.vouchedFrom {
+                keys.append(.value(strings.tookOverFrom, lumigramGroupedFingerprint(previous)))
+            }
         }
         if let own {
             keys.append(.value(strings.yourFingerprint, lumigramGroupedFingerprint(own.info.fingerprint)))

@@ -175,7 +175,7 @@ extension LumigramStrings {
     var cantEncrypt: String {
         self.text("Couldn't encrypt the message, so nothing was sent.", zh: "无法加密这条消息，所以没有发送。")
     }
-    var theirKeyExpiredAlert: String { self.text("Not sent: their key has expired.", zh: "没有发送：对方的密钥过期了。") }
+    var theirKeyExpiredAlert: String { self.text("Not sent: their key has expired or was revoked.", zh: "没有发送：对方的密钥已过期或已吊销。") }
     var ownKeyMissingAlert: String { self.text("Not sent: your key isn't on this device. Import it in Your Key, or turn encryption on again to create one.", zh: "没有发送：这台设备上没有你的密钥。请在“我的密钥”里导入，或重新打开加密来创建一把。") }
     var ownKeyExpiredAlert: String { self.text("Not sent: your key has expired. Replace it in Your Key.", zh: "没有发送：你的密钥过期了，请在“我的密钥”里更换。") }
     var ownKeyUnusableAlert: String { self.text("Not sent: your key can't be used. Check it in Your Key.", zh: "没有发送：你的密钥不能用了，请在“我的密钥”里查看。") }
@@ -215,6 +215,8 @@ extension LumigramStrings {
     var notTrustedHeader: String { self.text("Not Trusted Yet", zh: "尚未信任") }
     var keepPreviousKey: String { self.text("Keep Previous Key", zh: "保留之前的密钥") }
     var verify: String { self.text("Verify", zh: "验证") }
+    var tookOverFrom: String { self.text("Replaced Their Key", zh: "替换了对方的密钥") }
+    var keyRevokedBubble: String { self.text("⚠️ Their key was revoked", zh: "⚠️ 对方的密钥已吊销") }
     var keySwitchedBubble: String { self.text("⚠️ Their key changed", zh: "⚠️ 对方的密钥变了") }
     var canReadHeader: String { self.text("Can Read", zh: "能读") }
     var cantReadHeader: String { self.text("Can't Read", zh: "读不到") }

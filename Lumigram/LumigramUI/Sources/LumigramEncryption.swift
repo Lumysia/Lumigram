@@ -25,6 +25,8 @@ struct LumigramOwnKeyInfo {
     let info: LumigramPGP.KeyInfo
     let condition: LumigramOwnKeyCondition
     let older: [Older]
+    /// Made because the one before may have leaked: its key message isn't vouched for by older keys.
+    let unvouched: Bool
 }
 
 /// Encrypted one-to-one chats: what a message shows, what a chat's state is, and what goes out when sending.
@@ -95,12 +97,7 @@ enum LumigramEncryptionEngine {
                 sharedContext.mainWindow?.present(textAlertController(sharedContext: sharedContext, title: nil, text: strings.sendWithoutEncryptingConfirm, actions: [
                     TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
                     TextAlertAction(type: .destructiveAction, title: strings.send, action: {
-                        LumigramEncryptedChats.allowPlainOnce(account: account, peerId: chat)
-                        send()
-                        // Whatever happened to that send, the choice doesn't carry over to the next message.
-                        Queue.mainQueue().after(2.0) {
-                            LumigramEncryptedChats.clearPlainOnce(account: account, peerId: chat)
-                        }
+                        lumigramOneOffSend(account: account, chat: chat, plain: true, send: send)
                     }),
                 ]), on: .root)
             }
@@ -309,19 +306,19 @@ enum LumigramEncryptionEngine {
         guard let stored = self.ownKeys.load(account: account) else {
             return nil // can't be read right now; try again next time
         }
-        var active: (String, LumigramPGP.OwnKeyStatus)?
+        var active: (String, LumigramPGP.OwnKeyStatus, Bool)?
         var older: [LumigramOwnKeyInfo.Older] = []
         for key in stored {
             guard let status = try? LumigramPGP.ownKeyStatus(secretKey: key.secretKey) else {
                 continue
             }
             if active == nil {
-                active = (key.secretKey, status)
+                active = (key.secretKey, status, key.unvouched)
             } else {
                 older.append(LumigramOwnKeyInfo.Older(fingerprint: status.key.fingerprint, secretKey: key.secretKey, publicKey: status.key.publicKey))
             }
         }
-        guard let (secretKey, status) = active else {
+        guard let (secretKey, status, unvouched) = active else {
             return nil
         }
         let condition: LumigramOwnKeyCondition
@@ -333,7 +330,7 @@ enum LumigramEncryptionEngine {
         default:
             condition = .unusable
         }
-        let info = LumigramOwnKeyInfo(secretKey: secretKey, info: status.key, condition: condition, older: older)
+        let info = LumigramOwnKeyInfo(secretKey: secretKey, info: status.key, condition: condition, older: older, unvouched: unvouched)
         self.lock.lock()
         self.ownInfo[account] = info
         self.lock.unlock()
@@ -366,10 +363,10 @@ enum LumigramEncryptionEngine {
     }
 
     /// Stores a key and makes it the account's key in use; earlier keys stay to read older messages.
-    static func setOwnKey(_ key: LumigramPGP.SecretKey, account: Int64) -> Bool {
+    static func setOwnKey(_ key: LumigramPGP.SecretKey, account: Int64, unvouched: Bool = false) -> Bool {
         // An imported key gets its post-quantum subkey before it is stored (new keys have one already).
         let secretKey = (try? LumigramPGP.withPqSubkey(secretKey: key.secretKey))?.secretKey ?? key.secretKey
-        let saved = self.ownKeys.save(secretKey: secretKey, fingerprint: key.key.fingerprint, account: account, synchronizable: LumigramSettings.shared[.encryptionKeySync])
+        let saved = self.ownKeys.save(secretKey: secretKey, fingerprint: key.key.fingerprint, account: account, synchronizable: LumigramSettings.shared[.encryptionKeySync], unvouched: unvouched)
         self.forgetOwnKey(account: account)
         return saved
     }
@@ -511,7 +508,7 @@ enum LumigramEncryptionEngine {
         guard LumigramEncryptionEngine.isUserChat(message.chat), message.chat != message.account, LumigramEncryption.isClearsigned(text) else {
             return nil
         }
-        let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id)
+        let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id, timestamp: message.timestamp)
         guard case let .decrypted(signed, signer)? = self.clearsignedOutcome(inner), signer.isTrusted, let note = LumigramVerifyNote(signed), let own = self.ownKey(account: message.account), let theirs = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).key else {
             return nil
         }
@@ -676,13 +673,44 @@ enum LumigramEncryptionEngine {
     /// The author's key in a key message: our marked format only (a key pasted by hand is an offer, see
     /// `pastedKey`), sent by the chat partner in their one-to-one chat or by a member in a group, in their own name.
     static func partnerKey(_ message: LumigramEncryption.Message) -> LumigramPGP.KeyInfo? {
+        return self.partnerKeyBlock(message).flatMap(self.inspect)
+    }
+
+    /// The key block of a key message that may bring the author's key, before it is checked.
+    private static func partnerKeyBlock(_ message: LumigramEncryption.Message) -> String? {
         let brings = LumigramEncryptedGroups.isGroup(message.chat)
             ? LumigramEncryptionRules.bringsMemberKey(incoming: message.incoming, author: message.author, chat: message.chat, trustedSender: message.trustedSender)
             : LumigramEncryptionRules.bringsPartnerKey(incoming: message.incoming, author: message.author, chat: message.chat, trustedSender: message.trustedSender)
-        guard brings, LumigramEncryption.isMarkedKeyMessage(message.text), let block = self.keyBlock(message.text) else {
+        guard brings, LumigramEncryption.isMarkedKeyMessage(message.text) else {
             return nil
         }
-        return self.inspect(block)
+        return self.keyBlock(message.text)
+    }
+
+    /// A key message carrying a revoked copy of the author's stored key: the revocation is merged into the stored
+    /// copy, which then encrypts no more. A revoked copy of any other key is ignored.
+    private static func revokedKeyMessage(_ message: LumigramEncryption.Message, strings: LumigramStrings) -> LumigramEncryption.Shown? {
+        guard let block = self.partnerKeyBlock(message) else {
+            return nil
+        }
+        let owner = LumigramEncryptedGroups.isGroup(message.chat) ? (message.author ?? message.chat) : message.chat
+        let store = LumigramEncryptionStore.shared(account: message.account)
+        guard let current = store.peer(owner).key, let merged = try? LumigramPGP.mergePublic(stored: current.publicKey, incoming: block) else {
+            return nil
+        }
+        do {
+            _ = try LumigramPGP.inspectPublic(merged)
+            return nil
+        } catch let error as LumigramPGP.Failure where error.code == .revoked {
+            store.update(owner) { entry in
+                if entry.key?.fingerprint == current.fingerprint {
+                    entry.key?.publicKey = merged
+                }
+            }
+            return LumigramEncryption.Shown(text: strings.keyRevokedBubble, mark: nil)
+        } catch {
+            return nil
+        }
     }
 
     /// A public key someone pasted into a message by hand: never taken on its own, only offered ("Add This Key").
@@ -717,7 +745,7 @@ enum LumigramEncryptionEngine {
             return ours ? LumigramEncryption.Shown(text: strings.keyShared, mark: nil) : nil
         }
         guard let info = self.partnerKey(message), let block = self.keyBlock(message.text) else {
-            return nil
+            return self.revokedKeyMessage(message, strings: strings)
         }
         let isGroup = LumigramEncryptedGroups.isGroup(message.chat)
         let owner = isGroup ? (message.author ?? message.chat) : message.chat
@@ -726,7 +754,7 @@ enum LumigramEncryptionEngine {
         let vouched = current.map { $0.fingerprint != info.fingerprint && self.vouched(block, by: $0.publicKey) } ?? false
         var bubble: LumigramKeyBubble?
         store.update(owner) { entry in
-            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, space: self.idSpace(message.chat), vouchedByCurrent: vouched, autoAccept: true, merge: { stored, incoming in
+            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, space: self.idSpace(message.chat), date: message.timestamp, vouchedByCurrent: vouched, autoAccept: true, merge: { stored, incoming in
                 return try? LumigramPGP.mergePublic(stored: stored, incoming: incoming)
             })
         }
@@ -764,18 +792,10 @@ enum LumigramEncryptionEngine {
 
     /// Our key message: the marked intro, the fingerprint and the public key, certified by up to three of our earlier
     /// keys so partners who trusted those take it without a warning.
-    private static let unvouchedKey = LumigramDefaults.key("unvouchedKeys")
-
-    /// A key made because the old one may have leaked: its key message isn't vouched for by the old keys, so
-    /// contacts see the change (whoever holds a leaked key could vouch just as well).
-    static func markUnvouched(_ fingerprint: String) {
-        let current = LumigramDefaults.store.stringArray(forKey: self.unvouchedKey) ?? []
-        LumigramDefaults.store.set(Array(Set(current + [fingerprint])).sorted(), forKey: self.unvouchedKey)
-    }
-
+    /// A key made because the old one may have leaked (`LumigramStoredKey.unvouched`) isn't vouched for by the old
+    /// keys, so contacts see the change (whoever holds a leaked key could vouch just as well).
     static func keyMessage(_ own: LumigramOwnKeyInfo, strings: LumigramStrings) -> String {
-        let unvouched = (LumigramDefaults.store.stringArray(forKey: self.unvouchedKey) ?? []).contains(own.info.fingerprint)
-        let certifiers = unvouched ? [] : own.older.prefix(3).map(\.secretKey)
+        let certifiers = own.unvouched ? [] : own.older.prefix(3).map(\.secretKey)
         let publicKey = (try? LumigramPGP.shareKey(secretKey: own.secretKey, certifiers: Array(certifiers))) ?? own.info.publicKey
         return "\(strings.keyMessageIntro)\n\(strings.fingerprint): \(lumigramGroupedFingerprint(own.info.fingerprint))\n\n\(publicKey)"
     }
@@ -958,11 +978,11 @@ enum LumigramEncryptionEngine {
 
     /// Makes a key for the account (v4 Ed25519) and makes it the key in use; completes on the main queue with
     /// whether it was stored.
-    static func createOwnKey(name: String, account: Int64, completion: @escaping (Bool) -> Void) {
+    static func createOwnKey(name: String, account: Int64, unvouched: Bool = false, completion: @escaping (Bool) -> Void) {
         Queue.concurrentDefaultQueue().async {
             var saved = false
             if let key = try? LumigramPGP.generate(userId: name) {
-                saved = self.setOwnKey(key, account: account)
+                saved = self.setOwnKey(key, account: account, unvouched: unvouched)
             }
             Queue.mainQueue().async {
                 completion(saved)
@@ -1121,11 +1141,26 @@ private func lumigramSendMenu(sharedContext: SharedAccountContext, account: Int6
     }
     if lock == .notEncrypted, LumigramEncryptionEngine.isUserChat(chat), chat != account, entry.key != nil, entry.pending == nil, !entry.strict || LumigramEncryptionRules.isTrusted(entry), LumigramEncryptionEngine.ownKeyCondition(account: account) == .usable {
         return [LumigramSendMenuItem(title: strings.sendEncrypted, symbol: "lock", run: { send in
-            LumigramEncryptedChats.allowEncryptOnce(account: account, peerId: chat)
-            send()
+            lumigramOneOffSend(account: account, chat: chat, plain: false, send: send)
         })]
     }
     return []
+}
+
+/// The chat whose send runs right now from a one-off choice (main queue only).
+private var lumigramOneOffScope: String?
+
+/// Runs the send a one-off choice was made for. Text from the message field takes the choice while this runs
+/// (`lumigramOutgoingPieces`); media prepared later takes it at TelegramCore's guard. Any other send clears it.
+private func lumigramOneOffSend(account: Int64, chat: Int64, plain: Bool, send: () -> Void) {
+    if plain {
+        LumigramEncryptedChats.allowPlainOnce(account: account, peerId: chat)
+    } else {
+        LumigramEncryptedChats.allowEncryptOnce(account: account, peerId: chat)
+    }
+    lumigramOneOffScope = "\(account):\(chat)"
+    send()
+    lumigramOneOffScope = nil
 }
 
 /// The pieces of a message about to be sent: unchanged, one encrypted message (formatting dropped), or none when
@@ -1136,11 +1171,21 @@ private var lumigramWaitingToldOnce = Set<String>()
 
 public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entities: [MessageTextEntity])], context: AccountContext, peerId: EnginePeer.Id?) -> [(text: NSAttributedString, entities: [MessageTextEntity])] {
     let account = context.account.peerId.toInt64()
-    guard let peerId, !pieces.isEmpty, !LumigramEncryptedChats.hasPlainOnce(account: account, peerId: peerId.toInt64()) else {
+    guard let peerId, !pieces.isEmpty else {
         return pieces
     }
     let chat = peerId.toInt64()
-    let oneOff = LumigramEncryptedChats.hasEncryptOnce(account: account, peerId: chat)
+    // Send Without Encryption applies to the send it was made for, never to a later one; a send that runs later
+    // (after a paid-message alert, say) is encrypted then. Send Encrypted goes with the first send after it.
+    if lumigramOneOffScope != "\(account):\(chat)" {
+        LumigramEncryptedChats.clearPlainOnce(account: account, peerId: chat)
+    }
+    if LumigramEncryptedChats.takePlainOnceChoice(account: account, peerId: chat) {
+        // Exactly these pieces go out as they are, once.
+        LumigramEncryptedChats.decide(pieces.map { LumigramEncryptedChats.Outgoing(text: $0.text.string, hasMedia: false, fileName: nil, mimeType: nil) }, .pass, account: account, peerId: chat)
+        return pieces
+    }
+    let oneOff = LumigramEncryptedChats.takeEncryptOnce(account: account, peerId: chat)
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
     let text = pieces.map(\.text.string).joined()
     let whole = [(text: NSAttributedString(string: text), entities: [MessageTextEntity]())]
@@ -1153,40 +1198,45 @@ public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entitie
     }
     switch LumigramEncryptionEngine.outgoing(text, account: account, chat: chat, strings: strings, oneOff: oneOff) {
     case .plain:
-        if oneOff {
-            let _ = LumigramEncryptedChats.takeEncryptOnce(account: account, peerId: chat)
-        }
         return pieces
     case let .encrypted(texts):
-        if oneOff {
-            let _ = LumigramEncryptedChats.takeEncryptOnce(account: account, peerId: chat)
-        }
         return texts.map { (text: NSAttributedString(string: $0), entities: []) }
     case .file:
-        // A one-off keeps its choice for TelegramCore's check, which hands the text over to be encrypted.
+        // TelegramCore holds the text back and hands it over to be sent as a file; a one-off choice goes with
+        // exactly this text.
+        if oneOff {
+            LumigramEncryptedChats.decide([LumigramEncryptedChats.Outgoing(text: text, hasMedia: false, fileName: nil, mimeType: nil)], .encryptOnce, account: account, peerId: chat)
+        }
         return whole
     case let .refused(reason):
-        if oneOff {
-            let _ = LumigramEncryptedChats.takeEncryptOnce(account: account, peerId: chat)
-        }
         lumigramAlert(context, reason)
         return []
     }
 }
 
-/// A reply typed into a notification, encrypted like any other message in an encrypted chat. When it can't be
-/// encrypted it isn't sent, and a notification says so.
-public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, peerId: EnginePeer.Id) -> [EnqueueMessage] {
+/// A reply typed into a notification, encrypted like any other message in an encrypted chat, ready for the caller
+/// to send and wait for (iOS may suspend the app once it says it's done). When it can't be encrypted it isn't sent,
+/// and a notification says so.
+public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, peerId: EnginePeer.Id) -> Signal<[EnqueueMessage], NoError> {
     let strings = LumigramStrings(languageCode: Locale.preferredLanguages.first ?? "en")
+    let notSent = { (reason: String) in
+        let content = UNMutableNotificationContent()
+        content.title = strings.replyNotSent
+        content.body = reason
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lumigram.reply-not-sent.\(peerId.toInt64())", content: content, trigger: nil), withCompletionHandler: nil)
+    }
+    if LumigramEncryptedGroups.isGroup(peerId.toInt64()), LumigramEncryptedChats.peers(account: account.peerId.toInt64()).contains(peerId.toInt64()) {
+        // Groups go through LumigramEncryptedSend like the message field: the member list is read again and posting
+        // as someone else is refused.
+        return LumigramEncryptedSend.notificationReply(account: account, peerId: peerId, messages: messages, strings: strings)
+        |> `catch` { refusal -> Signal<[EnqueueMessage], NoError> in
+            notSent(refusal.reason)
+            return .single([])
+        }
+    }
     var result: [EnqueueMessage] = []
     for message in messages {
         guard case let .message(text, _, _, _, threadId, replyToMessageId, _, _, _, _) = message else {
-            result.append(message)
-            continue
-        }
-        if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
-            // Groups go through LumigramEncryptedSend like the message field: the member list is read again, posting
-            // as someone else is refused, and a change in who can read is told. TelegramCore's guard hands it over.
             result.append(message)
             continue
         }
@@ -1196,16 +1246,17 @@ public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, p
         case let .encrypted(texts):
             result += texts.map { EnqueueMessage.message(text: $0, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyToMessageId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []) }
         case .file:
-            // Too long for one message: TelegramCore hands it to LumigramEncryptedSend, which sends it as a file.
-            result.append(message)
+            // Too long for one message: sent as an encrypted file like any long message, and waited for.
+            return LumigramEncryptedSend.notificationReply(account: account, peerId: peerId, messages: messages, strings: strings)
+            |> `catch` { refusal -> Signal<[EnqueueMessage], NoError> in
+                notSent(refusal.reason)
+                return .single([])
+            }
         case let .refused(reason):
-            let content = UNMutableNotificationContent()
-            content.title = strings.replyNotSent
-            content.body = reason
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lumigram.reply-not-sent.\(peerId.toInt64())", content: content, trigger: nil), withCompletionHandler: nil)
+            notSent(reason)
         }
     }
-    return result
+    return .single(result)
 }
 
 /// Whether the message field should look for link previews: never in an encrypted chat, where fetching one would
@@ -1227,9 +1278,10 @@ public func lumigramSendsWithoutFormatting(context: AccountContext, peerId: Engi
     return LumigramEncryptionEngine.state(account: account, chat: peerId.toInt64()) != .off || LumigramEncryptedChats.hasEncryptOnce(account: account, peerId: peerId.toInt64())
 }
 
-/// Encrypted messages can't be edited: the editor would hold the OpenPGP text.
+/// Whether Edit is offered: not for a message shown decrypted (the editor would hold its text, and saving would put
+/// it on the server), and not at all in a chat that encrypts, where TelegramCore refuses every edit.
 public func lumigramAllowsEditing(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
-    return !lumigramIsDecrypted(text, account: account, chat: chat, id: id)
+    return !LumigramEncryptedChats.peers(account: account).contains(chat) && !lumigramIsDecrypted(text, account: account, chat: chat, id: id)
 }
 
 /// Whether a message is shown decrypted (see `lumigramIsDecrypted`), for Telegram modules that see LumigramUI only.
