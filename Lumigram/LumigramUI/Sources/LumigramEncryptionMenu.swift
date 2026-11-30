@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import ContextUI
@@ -40,6 +41,60 @@ private func signerNote(_ signer: LumigramEncryptionEngine.Signer, strings: Lumi
     }
 }
 
+/// Encryption Info: what the signature says, then whether it is post-quantum and whom it was encrypted to (and, in
+/// a group, which members it wasn't), so someone left out stays visible after the toast at sending is gone.
+private func showInfo(_ context: AccountContext, note: String, chat: Int64, details: LumigramEncryptionEngine.Details?) {
+    let account = context.account.peerId.toInt64()
+    let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
+    guard let details else {
+        lumigramAlert(context, note)
+        return
+    }
+    let store = LumigramEncryptionStore.shared(account: account)
+    let own = LumigramEncryptionEngine.ownKey(account: account)
+    let ownFingerprints = Set([own?.info.fingerprint].compactMap { $0 } + (own?.older.map(\.fingerprint) ?? []))
+    var named: [Int64] = []
+    var includesUs = false
+    var unknown = 0
+    for fingerprint in details.recipients {
+        if ownFingerprints.contains(fingerprint) {
+            includesUs = true
+        } else if let peer = store.all.first(where: { _, entry in
+            entry.key?.fingerprint == fingerprint || entry.retiredKeys.contains { $0.fingerprint == fingerprint } || entry.replaced?.fingerprint == fingerprint
+        })?.key {
+            named.append(peer)
+        } else {
+            unknown += 1
+        }
+    }
+    let leftOut = LumigramEncryptedGroups.isGroup(chat) ? (LumigramEncryptedGroups.members(account: account, group: chat) ?? []).filter { !named.contains($0) } : []
+    let ids = Set(named + leftOut).map { EnginePeer.Id($0) }
+    let _ = (context.engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
+    |> deliverOnMainQueue).start(next: { peers in
+        let name = { (id: Int64) -> String in
+            return peers[EnginePeer.Id(id)].flatMap { $0?.compactDisplayTitle } ?? "\(EnginePeer.Id(id).id._internalGetInt64Value())"
+        }
+        var lines = [note]
+        if details.quantumSafe {
+            lines.append(strings.quantumSafe)
+        }
+        var to = named.map(name)
+        if includesUs {
+            to.append(strings.you)
+        }
+        if unknown > 0 {
+            to.append("+\(unknown)")
+        }
+        if !to.isEmpty {
+            lines.append(strings.encryptedTo(to.joined(separator: ", ")))
+        }
+        if !leftOut.isEmpty {
+            lines.append(strings.notEncryptedTo(leftOut.map(name).joined(separator: ", ")))
+        }
+        lumigramAlert(context, lines.joined(separator: "\n"))
+    })
+}
+
 /// Our items in a message's menu: for an encrypted message, copying the decrypted text and what its lock means; for
 /// encrypted media, what its lock means, or decrypting an OpenPGP file on request; for a key message, turning
 /// encryption on with it, or opening the chat's encryption screen when it changed; for a key pasted by hand, adding it.
@@ -54,11 +109,19 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
     let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat.toInt64(), author: message.author?.id.toInt64(), incoming: incoming, trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id)
     switch LumigramEncryptedMedia.status(message, context: context) {
     case let .decrypted(trusted):
-        return [
+        let record = LumigramEncryptedMedia.record(message, context: context)
+        var items = [
             menuItem(strings.encryptionInfo, icon: "Chat/Context Menu/Info") {
-                lumigramAlert(context, trusted ? (incoming ? strings.signedByPartner : strings.signedByYou) : strings.signedByOther)
+                let note = trusted ? (incoming ? strings.signedByPartner : strings.signedByYou) : strings.signedByOther
+                showInfo(context, note: note, chat: chat.toInt64(), details: record.map { LumigramEncryptionEngine.Details(quantumSafe: $0.quantumSafe ?? false, recipients: $0.recipients ?? []) })
             },
         ]
+        if let text = record?.text {
+            items.insert(menuItem(strings.copyDecrypted, icon: "Chat/Context Menu/Copy") {
+                lumigramCopyLocally(text)
+            }, at: 0)
+        }
+        return items
     case .canDecrypt:
         return [
             menuItem(strings.decryptFile, icon: "Chat/Context Menu/Lock") {
@@ -87,7 +150,7 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
         case let .decrypted(text, signer)?:
             var items = [
                 menuItem(strings.encryptionInfo, icon: "Chat/Context Menu/Info") {
-                    lumigramAlert(context, signerNote(signer, strings: strings))
+                    showInfo(context, note: signerNote(signer, strings: strings), chat: chat.toInt64(), details: LumigramEncryptionEngine.details(message.text))
                 },
             ]
             if LumigramEncryption.isMessage(message.text) {
@@ -129,20 +192,37 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
     guard let info = LumigramEncryptionEngine.partnerKey(shown) else {
         return []
     }
-    let entry = LumigramEncryptionStore.shared(account: account).peer(chat.toInt64())
-    if entry.key?.fingerprint == info.fingerprint, !entry.enabled, LumigramEncryptionEngine.turnOnAction(account: account, chat: chat.toInt64()) != nil {
-        return [
-            menuItem(strings.turnOnEncryption, icon: "Chat/Context Menu/Lock") {
+    let isGroup = LumigramEncryptedGroups.isGroup(chat.toInt64())
+    let owner = isGroup ? (message.author?.id ?? chat) : chat
+    let store = LumigramEncryptionStore.shared(account: account)
+    let entry = store.peer(owner.toInt64())
+    var items: [ContextMenuItem] = []
+    if !isGroup, entry.key?.fingerprint == info.fingerprint, !entry.enabled {
+        // Their key, with encryption off here: nothing is sent unless the user asks.
+        if lumigramOffersSendKey(account: account, chat: chat.toInt64()) {
+            items.append(menuItem(strings.sendMyKeyBack, icon: "Chat/Context Menu/Forward") {
+                lumigramConfirmSendKey(context: context, peerId: chat)
+            })
+        }
+        if LumigramEncryptionEngine.turnOnAction(account: account, chat: chat.toInt64()) != nil {
+            items.append(menuItem(strings.turnOnEncryption, icon: "Chat/Context Menu/Lock") {
                 lumigramConfirmTurnOn(context: context, peerId: chat)
-            },
-        ]
+            })
+        }
+    }
+    if entry.key?.fingerprint == info.fingerprint, entry.replaced != nil {
+        items.append(menuItem(strings.verify, icon: "Chat/Context Menu/Info") {
+            lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
+        })
+        items.append(menuItem(strings.keepPreviousKey, icon: "Chat/Context Menu/Lock") {
+            store.update(owner.toInt64()) { LumigramEncryptionRules.keepPreviousKey(&$0) }
+            LumigramEncryptionEngine.forgetDecrypted()
+        })
     }
     if entry.pending != nil || entry.lost {
-        return [
-            menuItem(strings.encryption, icon: "Chat/Context Menu/Info") {
-                lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: chat))
-            },
-        ]
+        items.append(menuItem(strings.encryption, icon: "Chat/Context Menu/Info") {
+            lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
+        })
     }
-    return []
+    return items
 }
