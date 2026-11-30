@@ -9,8 +9,7 @@ on:
       - Lumigram/LumigramPGP/rust/**
       - Lumigram/LumigramBase/**
       - Lumigram/LumigramCore/**
-      - Lumigram/LumigramUI/Sources/LumigramEncryptionRules.swift
-      - Lumigram/LumigramUI/Sources/LumigramEncryptionContacts.swift
+      - Lumigram/LumigramPGP/Sources/**
       - Lumigram/Tests/**
       - Lumigram/Package.swift
       - .github/workflows/lumigram-pgp.yml
