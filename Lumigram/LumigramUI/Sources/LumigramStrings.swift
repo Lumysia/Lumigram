@@ -53,12 +53,13 @@ public struct LumigramStrings {
     public var privacyHeader: String { self.text("Privacy", zh: "隐私") }
     public var hideInAppSwitcher: String { self.text("Hide Chats in App Switcher", zh: "在应用切换器中隐藏聊天") }
     public var keepChatsOutOfSiri: String { self.text("Keep Chats Out of Siri and Spotlight", zh: "不向 Siri 和聚焦搜索提供聊天") }
+    public var stripFileMetadata: String { self.text("Remove Location from Photo Files", zh: "移除照片文件中的位置信息") }
     public var linkPreviews: String { self.text("Link Previews", zh: "链接预览") }
     public var confirmCalls: String { self.text("Ask Before Calling", zh: "拨打前确认") }
     public var privacyFooter: String {
         self.text(
-            "A blurred cover replaces your chats in the app switcher, with or without a passcode. Chats and contacts aren't offered to Siri suggestions or the share sheet, and are removed from Spotlight when the app restarts. With link previews off, links you send don't get a preview card, so no preview is fetched for them.",
-            zh: "应用切换器里会用模糊的遮罩代替聊天内容，不论是否设置了密码锁。聊天和联系人不会提供给 Siri 建议或分享面板，重启应用后也会从聚焦搜索中移除。关闭链接预览后，你发送的链接不会生成预览卡片，也不会为它们抓取预览。"
+            "A blurred cover replaces your chats in the app switcher, with or without a passcode. Chats and contacts aren't offered to Siri suggestions or the share sheet, and are removed from Spotlight when the app restarts. JPEG and HEIC photos sent as files lose their location, camera and time details. With link previews off, links you send don't get a preview card, so no preview is fetched for them.",
+            zh: "应用切换器里会用模糊的遮罩代替聊天内容，不论是否设置了密码锁。聊天和联系人不会提供给 Siri 建议或分享面板，重启应用后也会从聚焦搜索中移除。以文件形式发送的 JPEG 和 HEIC 照片会去掉位置、相机和时间信息。关闭链接预览后，你发送的链接不会生成预览卡片，也不会为它们抓取预览。"
         )
     }
     public var confirmCall: String { self.text("Start a voice call?", zh: "要发起语音通话吗？") }
