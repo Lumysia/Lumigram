@@ -135,6 +135,15 @@ public enum LumigramEncryptedChats {
         return false
     }
 
+    /// Whether an edit may go to the chat: in an encrypted chat only OpenPGP text with the media kept (an edit
+    /// would otherwise put typed or decrypted text, or a new unencrypted file, on the server). Fails closed.
+    public static func allowsEdit(text: String, mediaChanged: Bool, account: Int64, peerId: Int64) -> Bool {
+        guard self.peers(account: account).contains(peerId) else {
+            return true
+        }
+        return !mediaChanged && LumigramArmor.isMessage(text)
+    }
+
     /// The user chose Send Encrypted for the next message to this chat, which doesn't encrypt otherwise.
     public static func allowEncryptOnce(account: Int64, peerId: Int64) {
         self.lock.lock()

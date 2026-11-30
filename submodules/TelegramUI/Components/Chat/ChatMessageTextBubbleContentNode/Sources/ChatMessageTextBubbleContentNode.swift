@@ -1635,7 +1635,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     guard let strongSelf = self, let item = strongSelf.item else {
                         return
                     }
-                    if case .copy = action, LumigramEncryption.isMessage(item.message.text), let copy = LumigramEncryption.copyLocally { copy(text.string); return } // MARK: Lumigram
+                    if case .copy = action, lumigramIsDecrypted(item.message.text, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), id: item.message.id.id), let copy = LumigramEncryption.copyLocally { copy(text.string); return } // MARK: Lumigram
                     item.controllerInteraction.performTextSelectionAction(item.message, true, text, nil, action)
                 })
                 textSelectionNode.updateRange = { [weak self] selectionRange in
@@ -1684,7 +1684,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 textSelectionNode.enableQuote = enableQuote
                 textSelectionNode.enableTranslate = enableOtherActions
                 textSelectionNode.enableShare = enableOtherActions && enableCopy
-                if LumigramEncryption.isMessage(item.message.text) { textSelectionNode.enableQuote = false; textSelectionNode.enableTranslate = false; textSelectionNode.enableShare = false } // MARK: Lumigram
+                if lumigramIsDecrypted(item.message.text, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), id: item.message.id.id) { textSelectionNode.enableQuote = false; textSelectionNode.enableTranslate = false; textSelectionNode.enableShare = false } // MARK: Lumigram
                 textSelectionNode.menuSkipCoordnateConversion = !enableOtherActions
                 self.textSelectionNode = textSelectionNode
                 self.containerNode.addSubnode(textSelectionNode)
@@ -1785,7 +1785,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     private func getSelectionState(range: NSRange?) -> ChatControllerSubject.MessageOptionsInfo.SelectionState {
-        if let item = self.item, LumigramEncryption.isMessage(item.message.text) { return ChatControllerSubject.MessageOptionsInfo.SelectionState(canQuote: false, quote: nil) } // MARK: Lumigram
+        if let item = self.item, lumigramIsDecrypted(item.message.text, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), id: item.message.id.id) { return ChatControllerSubject.MessageOptionsInfo.SelectionState(canQuote: false, quote: nil) } // MARK: Lumigram
         var quote: ChatControllerSubject.MessageOptionsInfo.Quote?
         if let item = self.item, let range, let selection = self.getCurrentTextSelection(customRange: range) {
             quote = ChatControllerSubject.MessageOptionsInfo.Quote(messageId: item.message.id, text: selection.text, offset: selection.offset)
@@ -1850,7 +1850,7 @@ extension ChatMessageTextBubbleContentNode: ChatMessageQuoteSourceContentNode {
     }
 
     public func currentReplyQuote(maxLength: Int) -> EngineMessageReplyQuote? {
-        if let item = self.item, LumigramEncryption.isMessage(item.message.text) { return nil } // MARK: Lumigram
+        if let item = self.item, lumigramIsDecrypted(item.message.text, account: item.context.account.peerId.toInt64(), chat: item.message.id.peerId.toInt64(), id: item.message.id.id) { return nil } // MARK: Lumigram
         guard let textSelection = self.getCurrentTextSelection() else {
             return nil
         }
