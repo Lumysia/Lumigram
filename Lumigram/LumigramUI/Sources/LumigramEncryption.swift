@@ -391,6 +391,11 @@ enum LumigramEncryptionEngine {
         return store.peer(chat).replaced != nil
     }
 
+    /// The chat's name in signatures, so a message signed for one chat shows as re-sent in another.
+    static func chatName(account: Int64, chat: Int64) -> String {
+        return LumigramEncryptionRules.chatName(account: account, chat: chat, isGroup: LumigramEncryptedGroups.isGroup(chat))
+    }
+
     /// A chat's lock (Encrypted, Not encrypted, Waiting for their key), nil where chats can't be encrypted.
     static func lockState(account: Int64, chat: Int64) -> LumigramChatLock? {
         guard self.isEncryptableChat(chat) else {
@@ -566,7 +571,7 @@ enum LumigramEncryptionEngine {
         var failure = "internal"
         for secretKey in [own.secretKey] + own.older.map(\.secretKey) {
             do {
-                let result = try LumigramPGP.decrypt(message: message.text, secretKey: secretKey, senders: senders.publicKeys)
+                let result = try LumigramPGP.decrypt(message: message.text, secretKey: secretKey, senders: senders.publicKeys, chat: self.chatName(account: message.account, chat: message.chat))
                 self.noteDetails(Details(quantumSafe: result.quantumSafe, recipients: result.recipients), text: message.text)
                 return .decrypted(result.text, self.signer(result.signature, incoming: message.incoming, senders: senders))
             } catch let error as LumigramPGP.Failure where error.code == .notForUs {
@@ -706,7 +711,9 @@ enum LumigramEncryptionEngine {
         let vouched = current.map { $0.fingerprint != info.fingerprint && self.vouched(block, by: $0.publicKey) } ?? false
         var bubble: LumigramKeyBubble?
         store.update(owner) { entry in
-            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, vouchedByCurrent: vouched, autoAccept: true)
+            bubble = LumigramEncryptionRules.receiveKey(&entry, fingerprint: info.fingerprint, publicKey: info.publicKey, messageId: message.id, vouchedByCurrent: vouched, autoAccept: true, merge: { stored, incoming in
+                return try? LumigramPGP.mergePublic(stored: stored, incoming: incoming)
+            })
         }
         switch bubble {
         case let .current(verified)?:
@@ -841,7 +848,7 @@ enum LumigramEncryptionEngine {
         case let .keys(own, recipients):
             let message: String
             do {
-                let encrypted = try LumigramPGP.encrypt(text: text, recipients: recipients, secretKey: own.secretKey)
+                let encrypted = try LumigramPGP.encrypt(text: text, recipients: recipients, secretKey: own.secretKey, chat: self.chatName(account: account, chat: chat))
                 message = encrypted.message
             } catch let error as LumigramPGP.Failure where error.code == .tooLarge {
                 return .file

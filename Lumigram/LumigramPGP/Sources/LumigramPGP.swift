@@ -107,13 +107,19 @@ public enum LumigramPGP {
 
     /// Signed with `secretKey`, encrypted to `recipients` and to the sender, as one armored message within
     /// Telegram's 4,096-character limit; `tooLarge` if it doesn't fit (it goes as a file then).
-    public static func encrypt(text: String, recipients: [String], secretKey: String) throws -> Encrypted {
-        return try call(["op": "encrypt", "text": text, "recipients": recipients, "secretKey": secretKey])
+    /// `chat`: the chat it is written for (`LumigramEncryptionRules.chatName`), named in the signature.
+    public static func encrypt(text: String, recipients: [String], secretKey: String, chat: String? = nil) throws -> Encrypted {
+        var request: [String: Any] = ["op": "encrypt", "text": text, "recipients": recipients, "secretKey": secretKey]
+        request["chat"] = chat
+        return try call(request)
     }
 
     /// Decrypts one armored message; `senders` are the public keys allowed to have signed it.
-    public static func decrypt(message: String, secretKey: String, senders: [String]) throws -> Decrypted {
-        let result: DecryptResult = try call(["op": "decrypt", "message": message, "secretKey": secretKey, "senders": senders])
+    /// `chat`: the chat it is shown in; a signature naming another chat makes it `readdressed`.
+    public static func decrypt(message: String, secretKey: String, senders: [String], chat: String? = nil) throws -> Decrypted {
+        var request: [String: Any] = ["op": "decrypt", "message": message, "secretKey": secretKey, "senders": senders]
+        request["chat"] = chat
+        let result: DecryptResult = try call(request)
         return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: result.quantumSafe ?? false, recipients: result.recipients ?? [])
     }
 
@@ -146,8 +152,12 @@ public enum LumigramPGP {
 
     /// Decrypts an OpenPGP file (binary or armored) with any of `secretKeys`. `output` exists afterwards only if the
     /// whole file decrypted and its integrity check passed.
-    public static func decryptFile(input: String, output: String, secretKeys: [String], senders: [String]) throws -> DecryptedFile {
-        let result: DecryptFileResult = try call(["op": "decryptFile", "input": input, "output": output, "secretKeys": secretKeys, "senders": senders])
+    /// `maxOutput`: a smaller cap on the decrypted size than the general one, for files decrypted without a tap.
+    public static func decryptFile(input: String, output: String, secretKeys: [String], senders: [String], chat: String? = nil, maxOutput: UInt64? = nil) throws -> DecryptedFile {
+        var request: [String: Any] = ["op": "decryptFile", "input": input, "output": output, "secretKeys": secretKeys, "senders": senders]
+        request["chat"] = chat
+        request["maxOutput"] = maxOutput
+        let result: DecryptFileResult = try call(request)
         return DecryptedFile(fileName: result.fileName, size: result.size, signature: result.signature.signature, notations: result.notations, quantumSafe: result.quantumSafe, recipients: result.recipients)
     }
 
@@ -174,6 +184,15 @@ public enum LumigramPGP {
     public static func certifiedBy(_ armored: String, certifiers: [String]) throws -> [String] {
         let result: Fingerprints = try call(["op": "certifiedBy", "armored": armored, "certifiers": certifiers])
         return result.fingerprints
+    }
+
+    /// Two copies of the same key as one, so a copy missing a part (the post-quantum subkey, a revocation) can't
+    /// take it away.
+    private struct PublicKeyResult: Decodable { let publicKey: String }
+
+    public static func mergePublic(stored: String, incoming: String) throws -> String {
+        let result: PublicKeyResult = try call(["op": "mergePublic", "stored": stored, "incoming": incoming])
+        return result.publicKey
     }
 
     /// The on-device search index of decrypted messages: a file of records sealed with `key` (64 hex digits).

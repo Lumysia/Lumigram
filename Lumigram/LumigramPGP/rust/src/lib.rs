@@ -50,11 +50,13 @@ enum Request {
         text: String,
         recipients: Vec<String>,
         secret_key: String,
+        chat: Option<String>,
     },
     Decrypt {
         message: String,
         secret_key: String,
         senders: Vec<String>,
+        chat: Option<String>,
     },
     SafetyCode {
         a: String,
@@ -73,6 +75,9 @@ enum Request {
         output: String,
         secret_keys: Vec<String>,
         senders: Vec<String>,
+        chat: Option<String>,
+        /// A smaller cap on the decrypted size (files decrypted without a tap).
+        max_output: Option<u64>,
     },
     Clearsign {
         text: String,
@@ -90,6 +95,10 @@ enum Request {
     CertifiedBy {
         armored: String,
         certifiers: Vec<String>,
+    },
+    MergePublic {
+        stored: String,
+        incoming: String,
     },
     IndexAdd {
         path: String,
@@ -254,12 +263,12 @@ fn handle(request: Request) -> Result<Value, Failure> {
             value["added"] = json!(added);
             value
         }
-        Request::Encrypt { text, recipients, mut secret_key } => {
-            let e = wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0]))?;
+        Request::Encrypt { text, recipients, mut secret_key, chat } => {
+            let e = wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0], chat.as_deref()))?;
             json!({ "message": e.message, "quantumSafe": e.quantum_safe })
         }
-        Request::Decrypt { message, mut secret_key, senders } => {
-            let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders))?;
+        Request::Decrypt { message, mut secret_key, senders, chat } => {
+            let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders, chat.as_deref()))?;
             json!({
                 "text": d.text,
                 "signature": signature_json(d.signature),
@@ -274,11 +283,11 @@ fn handle(request: Request) -> Result<Value, Failure> {
             })?;
             json!({ "size": size })
         }
-        Request::DecryptFile { input, output, mut secret_keys, senders } => {
+        Request::DecryptFile { input, output, mut secret_keys, senders, chat, max_output } => {
             let mut refs: Vec<&mut String> = secret_keys.iter_mut().collect();
             let d = wiping(&mut refs, |s| {
                 let keys: Vec<&str> = s.iter().map(|k| k.as_str()).collect();
-                files::decrypt_file(input.as_ref(), output.as_ref(), &keys, &senders)
+                files::decrypt_file(input.as_ref(), output.as_ref(), &keys, &senders, chat.as_deref(), max_output)
             })?;
             json!({
                 "fileName": d.file_name,
@@ -307,6 +316,7 @@ fn handle(request: Request) -> Result<Value, Failure> {
         Request::CertifiedBy { armored, certifiers } => {
             json!({ "fingerprints": ops::certified_by(&armored, &certifiers)? })
         }
+        Request::MergePublic { stored, incoming } => json!({ "publicKey": ops::merge_public(&stored, &incoming)? }),
         Request::IndexAdd { path, mut key, records } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
             index::add(path.as_ref(), &k, &records)?;

@@ -112,3 +112,12 @@ final class KeyChangeMarkTests: XCTestCase {
         XCTAssertNil(entry.replaced)
     }
 }
+
+/// M8: a chat's name in signatures is the same on every member's phone.
+final class ChatNameTests: XCTestCase {
+    func testNamesAgreeOnBothSides() {
+        XCTAssertEqual(LumigramEncryptionRules.chatName(account: 10, chat: 20, isGroup: false), LumigramEncryptionRules.chatName(account: 20, chat: 10, isGroup: false))
+        XCTAssertNotEqual(LumigramEncryptionRules.chatName(account: 10, chat: 20, isGroup: false), LumigramEncryptionRules.chatName(account: 10, chat: 30, isGroup: false))
+        XCTAssertEqual(LumigramEncryptionRules.chatName(account: 10, chat: -5, isGroup: true), LumigramEncryptionRules.chatName(account: 11, chat: -5, isGroup: true))
+    }
+}

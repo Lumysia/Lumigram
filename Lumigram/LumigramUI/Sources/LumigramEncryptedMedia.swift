@@ -21,6 +21,7 @@ import LumigramPGP
 enum LumigramEncryptedMedia {
     static let mediaNotation = "media@lumigram.lumysia.net"
     static let captionNotation = "caption@lumigram.lumysia.net"
+    static let chatNotation = "chat@lumigram.lumysia.net"
     static let fileNameNotation = "filename@lumigram.lumysia.net"
     /// Encrypted media up to this size is fetched and opened without a tap, as Telegram does for photos.
     static let autoSize: Int64 = 50 * 1024 * 1024
@@ -200,7 +201,8 @@ enum LumigramEncryptedMedia {
                         subscriber.putError(LumigramEncryptedSend.Refusal(reason: reason))
                     }
                     do {
-                        try LumigramPGP.encryptFile(input: input, output: output, recipients: recipients, secretKey: own.secretKey, notations: notations)
+                        let written = LumigramPGP.Notation(name: self.chatNotation, value: LumigramEncryptionEngine.chatName(account: account, chat: chat))
+                        try LumigramPGP.encryptFile(input: input, output: output, recipients: recipients, secretKey: own.secretKey, notations: notations + [written])
                     } catch let error as LumigramPGP.Failure where error.code == .expired || error.code == .revoked {
                         failed(strings.theirKeyExpiredAlert)
                         return
@@ -424,6 +426,8 @@ enum LumigramEncryptedMedia {
         let account = context.account.peerId.toInt64()
         let key = self.name(account, file.fileId)
         self.lock.lock()
+        // Without a tap, a file may grow only so much when decompressed; a bigger one waits for Decrypt.
+        let maxOutput: UInt64? = self.requested.contains(key) ? nil : self.automaticMaxOutput(size: UInt64(max(file.size ?? 0, 0)))
         if self.states[key] != nil {
             self.lock.unlock()
             return
@@ -442,7 +446,7 @@ enum LumigramEncryptedMedia {
         |> take(1)
         |> deliverOn(self.queue)).start(next: { data in
             fetch.dispose()
-            switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), telegramAccount: context.account) {
+            switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), telegramAccount: context.account, maxOutput: maxOutput) {
             case let .success(record):
                 self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data, message: message.id.id)
                 // The media box moves the file in on its own queue; show it once it is there.
@@ -467,7 +471,12 @@ enum LumigramEncryptedMedia {
         case failure(String)
     }
 
-    private static func decrypt(path: String, message: LumigramEncryption.Message, ids: (data: Int64, record: Int64), telegramAccount: Account) -> Outcome {
+    /// The most a file decrypted without a tap may become: four times its size (at least 1 MB), at most 200 MB.
+    static func automaticMaxOutput(size: UInt64) -> UInt64 {
+        return min(max(size.multipliedReportingOverflow(by: 4).overflow ? UInt64.max : size * 4, 1 << 20), 200 << 20)
+    }
+
+    private static func decrypt(path: String, message: LumigramEncryption.Message, ids: (data: Int64, record: Int64), telegramAccount: Account, maxOutput: UInt64?) -> Outcome {
         guard let own = LumigramEncryptionEngine.ownKey(account: message.account) else {
             return .failure("noKey")
         }
@@ -475,7 +484,7 @@ enum LumigramEncryptedMedia {
         let output = NSTemporaryDirectory() + "lumigram-\(UUID().uuidString)"
         let result: LumigramPGP.DecryptedFile
         do {
-            result = try LumigramPGP.decryptFile(input: path, output: output, secretKeys: [own.secretKey] + own.older.map(\.secretKey), senders: senders.publicKeys)
+            result = try LumigramPGP.decryptFile(input: path, output: output, secretKeys: [own.secretKey] + own.older.map(\.secretKey), senders: senders.publicKeys, chat: LumigramEncryptionEngine.chatName(account: message.account, chat: message.chat), maxOutput: maxOutput)
         } catch let error as LumigramPGP.Failure {
             return .failure(error.code.rawValue)
         } catch {
