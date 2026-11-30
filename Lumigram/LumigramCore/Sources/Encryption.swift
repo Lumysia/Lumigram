@@ -146,6 +146,16 @@ public func lumigramInputLock(account: Int64, chat: Int64?, isChannel: Bool, ref
     return lock.rawValue
 }
 
+/// Whether a message is shown decrypted: an OpenPGP message, or a file shown as its decrypted text or media with
+/// its decrypted caption. Quote, translate, share, edit and copy treat it as private.
+public func lumigramIsDecrypted(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
+    if LumigramEncryption.isMessage(text) {
+        return true
+    }
+    let message = LumigramEncryption.Message(text: text, account: account, chat: chat, author: nil, incoming: true, trustedSender: false, stableId: 0, id: id)
+    return LumigramEncryption.decryptedMediaMark?(message) != nil
+}
+
 /// The lock in the message field was tapped.
 public func lumigramInputLockTapped(account: Int64?, chat: Int64?) {
     guard let account, let chat else {

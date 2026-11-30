@@ -1140,6 +1140,11 @@ public func lumigramAllowsLinkPreviews(context: AccountContext, peerId: EnginePe
 }
 
 /// Encrypted messages can't be edited: the editor would hold the OpenPGP text.
-public func lumigramAllowsEditing(_ text: String) -> Bool {
-    return !LumigramEncryption.isMessage(text)
+public func lumigramAllowsEditing(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
+    return !lumigramIsDecrypted(text, account: account, chat: chat, id: id)
+}
+
+/// Whether a message is shown decrypted (see `lumigramIsDecrypted`), for Telegram modules that see LumigramUI only.
+public func lumigramIsShownDecrypted(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
+    return lumigramIsDecrypted(text, account: account, chat: chat, id: id)
 }

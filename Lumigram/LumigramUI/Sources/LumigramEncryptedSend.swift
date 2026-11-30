@@ -99,8 +99,10 @@ enum LumigramEncryptedSend {
         guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _) = message else {
             return .single([message])
         }
+        // A quote would go to the server as plain text: the reply keeps only which message it answers.
+        let reply = replyToMessageId.map { EngineMessageReplySubject(messageId: $0.messageId, quote: nil, innerSubject: $0.innerSubject) }
         let make = { (text: String, media: AnyMediaReference?) -> EnqueueMessage in
-            return .message(text: text, attributes: self.kept(attributes), inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+            return .message(text: text, attributes: self.kept(attributes), inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: reply, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         }
         let account = context.account.peerId.toInt64()
         let texts = { (text: String) -> Signal<[EnqueueMessage], Refusal> in

@@ -915,7 +915,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         var canEdit = false
         if !isAction {
             let message = messages[0]
-            canEdit = canEditMessage(context: context, limitsConfiguration: limitsConfiguration, message: message) && lumigramAllowsEditing(message.text) // MARK: Lumigram
+            canEdit = canEditMessage(context: context, limitsConfiguration: limitsConfiguration, message: message) && lumigramAllowsEditing(message.text, account: context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), id: message.id.id) // MARK: Lumigram
         }
         
         let translationSettings: TranslationSettings
@@ -1494,6 +1494,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 if let peerId = chatPresentationInterfaceState.chatLocation.peerId, peerId.namespace == Namespaces.Peer.SecretChat {
                     canTranslate = false
                 }
+                if lumigramIsShownDecrypted(message.text, account: context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), id: message.id.id) { canTranslate = false } // MARK: Lumigram
                 if canTranslate {
                     actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuTranslate, icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Translate"), color: theme.actionSheet.primaryTextColor)
