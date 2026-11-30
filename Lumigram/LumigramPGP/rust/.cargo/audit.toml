@@ -1,0 +1,13 @@
+# Advisories in rPGP's dependencies that only a new rPGP release can fix, each checked against how Lumigram uses
+# it. Anything not listed fails the weekly check. Remove an entry when the Cargo.lock no longer has the crate version.
+[advisories]
+ignore = [
+    # rsa 0.9: Marvin timing side channel. Lumigram generates only Curve25519 keys; an imported RSA key is exposed
+    # only to an attacker who can time many decryptions on the phone.
+    "RUSTSEC-2023-0071",
+    # crypto-bigint 0.5: timing variability. Used only for NIST and Ed448 keys (elliptic-curve, cx448), never for
+    # the Ed25519/X25519 keys Lumigram makes.
+    "RUSTSEC-2026-0387",
+    # curve25519-dalek 4: bug in the x86 AVX-512 backend. iOS builds are arm64 and use the serial backend.
+    "RUSTSEC-2026-0620",
+]

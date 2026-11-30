@@ -1,0 +1,46 @@
+# LumigramPGP's external dependencies, pulled into MODULE.bazel with one include() line.
+
+# Third-party crates. Versions come from rust/Cargo.lock; after changing rust/Cargo.toml, run
+# `cargo update -p <crate>` there and commit Cargo.lock.
+lumigram_pgp_crates = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+lumigram_pgp_crates.from_cargo(
+    name = "lumigram_pgp_crates",
+    cargo_lockfile = "//Lumigram/LumigramPGP:rust/Cargo.lock",
+    manifests = ["//Lumigram/LumigramPGP:rust/Cargo.toml"],
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+    ],
+)
+use_repo(lumigram_pgp_crates, "lumigram_pgp_crates")
+
+# llvm-nm and llvm-objcopy for isolate.sh, from the Rust release the toolchain uses (MODULE.bazel `versions`).
+# Checksums: https://static.rust-lang.org/dist/llvm-tools-<version>-<host>.tar.xz.sha256
+lumigram_pgp_http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+lumigram_pgp_http_archive(
+    name = "lumigram_pgp_llvm_tools_aarch64_apple_darwin",
+    build_file_content = """
+filegroup(name = "tools", srcs = glob(["lib/**"]), visibility = ["//visibility:public"])
+filegroup(name = "llvm_nm", srcs = ["lib/rustlib/aarch64-apple-darwin/bin/llvm-nm"], visibility = ["//visibility:public"])
+filegroup(name = "llvm_objcopy", srcs = ["lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy"], visibility = ["//visibility:public"])
+""",
+    sha256 = "9b68ac31be7c6d25a08ce34dbd2c1d026b8006905e74415b6d9576678379ecbc",
+    strip_prefix = "llvm-tools-1.98.1-aarch64-apple-darwin/llvm-tools-preview",
+    urls = ["https://static.rust-lang.org/dist/llvm-tools-1.98.1-aarch64-apple-darwin.tar.xz"],
+)
+
+lumigram_pgp_http_archive(
+    name = "lumigram_pgp_llvm_tools_x86_64_apple_darwin",
+    build_file_content = """
+filegroup(name = "tools", srcs = glob(["lib/**"]), visibility = ["//visibility:public"])
+filegroup(name = "llvm_nm", srcs = ["lib/rustlib/x86_64-apple-darwin/bin/llvm-nm"], visibility = ["//visibility:public"])
+filegroup(name = "llvm_objcopy", srcs = ["lib/rustlib/x86_64-apple-darwin/bin/llvm-objcopy"], visibility = ["//visibility:public"])
+""",
+    sha256 = "3e2649efa7ebd72b96ba23aef4a301dbf9049ce29fb81f6f459772b73451306c",
+    strip_prefix = "llvm-tools-1.98.1-x86_64-apple-darwin/llvm-tools-preview",
+    urls = ["https://static.rust-lang.org/dist/llvm-tools-1.98.1-x86_64-apple-darwin.tar.xz"],
+)
