@@ -309,10 +309,8 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
                     handle.reload()
                 }
             }))
-            sections.append(LumigramListSection(header: nil, rows: statusRows, footer: ownChat ? strings.ownChatFooter : strings.turnOnFooter))
-        } else {
-            sections.append(LumigramListSection(header: nil, rows: statusRows, footer: nil))
         }
+        sections.append(LumigramListSection(header: nil, rows: statusRows, footer: nil))
         if let pending = entry.pending {
             let use = { (title: String) -> LumigramListSection.Row in
                 return .button(title, destructive: false, {
@@ -356,7 +354,7 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
                     store.update(peer) { $0.sendUnencrypted = value }
                     handle.reload()
                 }),
-            ], footer: strings.sendUnencryptedFooter))
+            ], footer: nil))
         }
         var otherRows: [LumigramListSection.Row] = []
         if own?.condition == .usable, entry.enabled, entry.sentOwnKey != nil, !ownChat {

@@ -59,7 +59,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
             .screen(strings.privacyCheckup, .privacyCheckup),
-        ], footer: strings.privacyFooter),
+        ], footer: nil),
         Section(header: strings.encryptionHeader, rows: [
             .screen(strings.yourKey, .encryptionKey),
             .screen(strings.contactsKeys, .encryptionContacts),
