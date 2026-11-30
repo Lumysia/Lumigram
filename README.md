@@ -13,7 +13,7 @@ servers of our own, no accounts, no purchases.
   notifications, privacy (link previews, asking before calls) and faster uploads and downloads.
 - Passkeys work with Lumigram's own domain.
 - Chats are blurred in the app switcher even without a passcode, and aren't handed to Siri suggestions, the share
-  sheet or Spotlight (settings, on by default).
+  sheet or Spotlight, and photos sent as files lose their location, camera and time details (settings, on by default).
 - No usage telemetry: the app doesn't send Telegram its app-usage events, network statistics, diagnostic logs, reading
   times or music listening reports.
 

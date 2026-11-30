@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
+internal import LumigramBase
 
 #if os(iOS)
 import Photos
@@ -50,6 +51,11 @@ func fetchCloudMediaLocation(
 
 private func fetchLocalFileResource(path: String, move: Bool) -> Signal<MediaResourceDataFetchResult, NoError> {
     return Signal { subscriber in
+        if let strippedPath = LumigramMetadata.strippedCopy(ofImageAt: path) { // MARK: Lumigram
+            subscriber.putNext(.moveLocalFile(path: strippedPath))
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }
         if move {
             subscriber.putNext(.moveLocalFile(path: path))
             subscriber.putCompletion()
