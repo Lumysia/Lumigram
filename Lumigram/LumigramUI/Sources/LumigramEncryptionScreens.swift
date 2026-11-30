@@ -274,7 +274,7 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                     }), action: {
                         LumigramEncryptionEngine.removeOwnKeys(account: account)
                         // What those keys opened goes with them: decrypted media and the search index.
-                        LumigramEncryptedMedia.remove(account: account, mediaBox: context.account.postbox.mediaBox)
+                        LumigramEncryptedMedia.remove(account: account, telegramAccount: context.account)
                         LumigramEncryptionSearch.removeAccount(account)
                         handle.reload()
                     })
@@ -377,7 +377,7 @@ private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer
     other.append(.button(strings.turnOff, destructive: true, {
         store.update(group) { LumigramEncryptionRules.forget(&$0) }
         LumigramEncryptedGroups.stopWatching(account: account, group: group)
-        LumigramEncryptedMedia.remove(account: account, chat: group, mediaBox: context.account.postbox.mediaBox)
+        LumigramEncryptedMedia.remove(account: account, chat: group, telegramAccount: context.account)
         LumigramEncryptionSearch.removeChat(account: account, chat: group)
         LumigramEncryptionEngine.forgetDecrypted()
         handle.reload()
@@ -511,7 +511,7 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
         if entry.key != nil || entry.pending != nil || entry.enabled || entry.lost {
             otherRows.append(.button(ownChat ? strings.turnOff : strings.forgetTheirKey, destructive: true, {
                 store.update(peer) { LumigramEncryptionRules.forget(&$0) }
-                LumigramEncryptedMedia.remove(account: account, chat: peer, mediaBox: context.account.postbox.mediaBox)
+                LumigramEncryptedMedia.remove(account: account, chat: peer, telegramAccount: context.account)
                 LumigramEncryptionSearch.removeChat(account: account, chat: peer)
                 LumigramEncryptionEngine.forgetDecrypted()
                 handle.reload()
