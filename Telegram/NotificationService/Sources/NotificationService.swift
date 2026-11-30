@@ -2142,7 +2142,7 @@ private final class NotificationServiceHandler {
                                             var content = content
                                             
                                             var parsedMedia: Media?
-                                            if let messageId, let message = transaction.getMessage(messageId), let body = lumigramNotificationText(message.text, pushBody: content.body, account: accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
+                                            if let messageId, let message = transaction.getMessage(messageId), let body = lumigramNotificationText(message.text, pushBody: content.body, account: stateManager.accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
                                             if let messageId, let message = transaction.getMessage(messageId), !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                 if let media = message.media.first {
                                                     parsedMedia = media
