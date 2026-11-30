@@ -9,10 +9,15 @@ public struct LumigramStrings {
     private let isChinese: Bool
 
     public init(_ strings: PresentationStrings) {
-        self.isChinese = strings.baseLanguageCode.hasPrefix("zh")
+        self.init(languageCode: strings.baseLanguageCode)
     }
 
-    private func text(_ english: String, zh: String) -> String {
+    /// For places without the app's strings (a notification reply, layout on a background queue).
+    init(languageCode: String) {
+        self.isChinese = languageCode.hasPrefix("zh")
+    }
+
+    func text(_ english: String, zh: String) -> String {
         return self.isChinese ? zh : english
     }
 

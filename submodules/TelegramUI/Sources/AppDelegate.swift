@@ -431,6 +431,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.statusBarHost = statusBarHost
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
         lumigramUpdateAppBadge(self.mainWindow.badgeView, iconName: application.alternateIconName) // MARK: Lumigram
+        lumigramStartEncryption() // MARK: Lumigram
         if let traitCollection = window.rootViewController?.traitCollection {
             if #available(iOS 13.0, *) {
                 switch traitCollection.userInterfaceStyle {

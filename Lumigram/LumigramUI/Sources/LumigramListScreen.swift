@@ -1,0 +1,140 @@
+import Foundation
+import UIKit
+import Display
+import SwiftSignalKit
+import TelegramPresentationData
+import ItemListUI
+import AccountContext
+import TextFormat
+
+/// A settings-style screen built from sections of rows, rebuilt whenever `reload` is called. The encryption screens
+/// use it; each describes its rows from current state, so there is no state to keep in sync.
+struct LumigramListSection {
+    enum Row {
+        case toggle(String, Bool, (Bool) -> Void)
+        case button(String, destructive: Bool, () -> Void)
+        case disclosure(String, label: String, () -> Void)
+        case value(String, String)
+        case monospace(String)
+    }
+
+    var header: String?
+    var rows: [Row]
+    var footer: String?
+}
+
+private struct ListEntry: ItemListNodeEntry {
+    enum Content: Equatable {
+        case header(String)
+        case toggle(String, Bool)
+        case button(String, destructive: Bool)
+        case disclosure(String, label: String)
+        case value(String, String)
+        case monospace(String)
+        case footer(String)
+    }
+
+    let section: ItemListSectionId
+    let stableId: Int
+    let content: Content
+    let toggle: ((Bool) -> Void)?
+    let action: (() -> Void)?
+
+    static func ==(lhs: ListEntry, rhs: ListEntry) -> Bool {
+        return lhs.section == rhs.section && lhs.stableId == rhs.stableId && lhs.content == rhs.content
+    }
+
+    static func <(lhs: ListEntry, rhs: ListEntry) -> Bool {
+        return lhs.stableId < rhs.stableId
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        switch self.content {
+        case let .header(text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+        case let .toggle(title, value):
+            let toggle = self.toggle
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                toggle?(value)
+            })
+        case let .button(title, destructive):
+            let action = self.action
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: destructive ? .destructive : .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                action?()
+            })
+        case let .disclosure(title, label):
+            let action = self.action
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                action?()
+            })
+        case let .value(label, text):
+            return ItemListTextWithLabelItem(presentationData: presentationData, label: label, text: text, style: .blocks, enabledEntityTypes: [], multiline: true, sectionId: self.section, action: nil)
+        case let .monospace(text):
+            return ItemListMultilineTextItem(presentationData: presentationData, text: text, enabledEntityTypes: [], font: .monospace, sectionId: self.section, style: .blocks)
+        case let .footer(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        }
+    }
+}
+
+private func listEntries(_ sections: [LumigramListSection]) -> [ListEntry] {
+    var entries: [ListEntry] = []
+    for (index, section) in sections.enumerated() {
+        let id = ItemListSectionId(index)
+        func append(_ content: ListEntry.Content, toggle: ((Bool) -> Void)? = nil, action: (() -> Void)? = nil) {
+            entries.append(ListEntry(section: id, stableId: entries.count, content: content, toggle: toggle, action: action))
+        }
+        if let header = section.header {
+            append(.header(header))
+        }
+        for row in section.rows {
+            switch row {
+            case let .toggle(title, value, set):
+                append(.toggle(title, value), toggle: set)
+            case let .button(title, destructive, action):
+                append(.button(title, destructive: destructive), action: action)
+            case let .disclosure(title, label, action):
+                append(.disclosure(title, label: label), action: action)
+            case let .value(label, text):
+                append(.value(label, text))
+            case let .monospace(text):
+                append(.monospace(text))
+            }
+        }
+        if let footer = section.footer {
+            append(.footer(footer))
+        }
+    }
+    return entries
+}
+
+final class LumigramListScreenHandle {
+    fileprivate let changed = ValuePipe<Void>()
+    weak var controller: ViewController?
+
+    func reload() {
+        Queue.mainQueue().async {
+            self.changed.putNext(Void())
+        }
+    }
+
+    func push(_ controller: ViewController) {
+        self.controller?.push(controller)
+    }
+}
+
+/// `build` runs on the main queue each time the screen reloads or the presentation data changes.
+func lumigramListScreen(context: AccountContext, title: @escaping (LumigramStrings) -> String, build: @escaping (LumigramStrings, LumigramListScreenHandle) -> [LumigramListSection]) -> (ViewController, LumigramListScreenHandle) {
+    let handle = LumigramListScreenHandle()
+    let reloads: Signal<Void, NoError> = .single(Void()) |> then(handle.changed.signal())
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, reloads)
+    |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        let strings = LumigramStrings(presentationData.strings)
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title(strings)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: listEntries(build(strings, handle)), style: .blocks, animateChanges: false)
+        return (controllerState, (listState, Void() as Any))
+    }
+    let controller = ItemListController(context: context, state: signal)
+    handle.controller = controller
+    return (controller, handle)
+}

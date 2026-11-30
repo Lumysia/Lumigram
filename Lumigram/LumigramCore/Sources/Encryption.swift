@@ -1,0 +1,132 @@
+import Foundation
+
+/// What Telegram's modules need to know about encrypted messages, in plain types. The work happens in LumigramUI,
+/// which registers the closures below at launch; until then (and in extensions) every helper falls back to text
+/// checks only.
+public enum LumigramEncryption {
+    public static let messageHeader = "-----BEGIN PGP MESSAGE-----"
+    public static let keyHeader = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+    public static let keyFooter = "-----END PGP PUBLIC KEY BLOCK-----"
+
+    /// An OpenPGP message: what an encrypted message looks like to Telegram and to other apps.
+    public static func isMessage(_ text: String) -> Bool {
+        return text.utf8.count < 70_000 && text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(self.messageHeader)
+    }
+
+    /// A message carrying a public key block (a key message, or a key pasted by hand).
+    public static func isKeyMessage(_ text: String) -> Bool {
+        return text.utf8.count < 70_000 && text.contains(self.keyHeader) && text.contains(self.keyFooter)
+    }
+
+    public struct Shown {
+        public let text: String
+        /// "🔒" or "⚠️" before the time, nil for key messages.
+        public let mark: String?
+
+        public init(text: String, mark: String?) {
+            self.text = text
+            self.mark = mark
+        }
+    }
+
+    public struct Message {
+        public let text: String
+        public let account: Int64
+        public let chat: Int64
+        public let author: Int64?
+        public let incoming: Bool
+        /// Sent by a person in their own name: not forwarded, not through an inline bot, not by a bot. Only such a
+        /// message can bring the author's key.
+        public let trustedSender: Bool
+        public let stableId: UInt32
+
+        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32) {
+            self.text = text
+            self.account = account
+            self.chat = chat
+            self.author = author
+            self.incoming = incoming
+            self.trustedSender = trustedSender
+            self.stableId = stableId
+        }
+    }
+
+    public enum ChatState {
+        case off
+        case on
+        /// The partner's key changed; nothing is sent encrypted until the user accepts the new key.
+        case paused
+    }
+
+    /// Set by LumigramUI: what to show for an encrypted message or key message, nil to show the text as it is.
+    public static var show: ((Message) -> Shown?)?
+    /// Set by LumigramUI: the encryption state of a chat, by account and chat peer id.
+    public static var chatState: ((_ account: Int64, _ chat: Int64) -> ChatState)?
+}
+
+/// The text a message bubble shows in place of an encrypted message or key message.
+public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? {
+    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) else {
+        return nil
+    }
+    return LumigramEncryption.show?(message)?.text
+}
+
+/// "🔒 " or "⚠️ " for the time of a decrypted message, nil otherwise.
+public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> String? {
+    guard LumigramEncryption.isMessage(message.text) else {
+        return nil
+    }
+    return LumigramEncryption.show?(message)?.mark.map { $0 + " " }
+}
+
+/// The message field's placeholder in an encrypted chat.
+public func lumigramComposerPlaceholder(_ placeholder: String, account: Int64?, chat: Int64?, languageCode: String) -> String {
+    guard let account, let chat, let state = LumigramEncryption.chatState?(account, chat) else {
+        return placeholder
+    }
+    let strings = LumigramEncryptionStrings(languageCode: languageCode)
+    switch state {
+    case .off:
+        return placeholder
+    case .on:
+        return strings.encryptedMessage
+    case .paused:
+        return strings.encryptionPaused
+    }
+}
+
+/// The chat list's preview of an encrypted message or key message.
+public func lumigramChatListPreview(_ text: String, languageCode: String) -> String {
+    let strings = LumigramEncryptionStrings(languageCode: languageCode)
+    if LumigramEncryption.isMessage(text) {
+        return "🔒 " + strings.encryptedMessage
+    } else if LumigramEncryption.isKeyMessage(text) {
+        return "🔑 " + strings.encryptionKey
+    }
+    return text
+}
+
+/// A notification's text: encrypted messages are never decrypted for notifications, which iOS keeps on disk.
+public func lumigramNotificationBody(_ body: String) -> String {
+    let languageCode = Locale.preferredLanguages.first ?? "en"
+    if body.contains(LumigramEncryption.messageHeader) {
+        return "🔒 " + LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage
+    } else if LumigramEncryption.isKeyMessage(body) {
+        return "🔑 " + LumigramEncryptionStrings(languageCode: languageCode).encryptionKey
+    }
+    return body
+}
+
+/// The few texts shown by Telegram's own modules, which have a language code but no LumigramStrings.
+public struct LumigramEncryptionStrings {
+    private let isChinese: Bool
+
+    public init(languageCode: String) {
+        self.isChinese = languageCode.hasPrefix("zh")
+    }
+
+    public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
+    public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+    public var encryptionPaused: String { self.isChinese ? "加密已暂停：对方的密钥变了" : "Encryption paused: their key changed" }
+}
