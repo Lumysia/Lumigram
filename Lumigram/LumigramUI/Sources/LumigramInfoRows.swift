@@ -35,9 +35,9 @@ public struct LumigramInfoRow {
 /// Extra rows for a user's profile: the user id, the data center that holds
 /// their profile photo, the estimated registration month, mutual-contact status,
 /// and the chat's encryption.
-public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, isBot: Bool, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
+public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
     let lumigramStrings = LumigramStrings(strings)
-    let encryption = isBot ? [] : lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
+    let encryption = lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
     guard LumigramSettings.shared[.showUserInfo] else {
         return encryption
     }

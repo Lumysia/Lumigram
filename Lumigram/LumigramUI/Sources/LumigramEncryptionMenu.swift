@@ -22,13 +22,13 @@ private func menuItem(_ title: String, icon: String, action: @escaping () -> Voi
 /// for their key message, turning encryption on with it, or opening the chat's encryption screen when it changed.
 public func lumigramMessageActions(context: AccountContext, message: EngineRawMessage) -> [ContextMenuItem] {
     let chat = message.id.peerId
-    guard LumigramSettings.shared[.encryptedMessages], chat.namespace == Namespaces.Peer.CloudUser else {
+    guard chat.namespace == Namespaces.Peer.CloudUser else {
         return []
     }
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
     let account = context.account.peerId.toInt64()
     let incoming = message.flags.contains(.Incoming)
-    let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat.toInt64(), author: message.author?.id.toInt64(), incoming: incoming, trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) && (message.author as? TelegramUser)?.botInfo == nil, stableId: message.stableId, id: message.id.id)
+    let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat.toInt64(), author: message.author?.id.toInt64(), incoming: incoming, trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id)
     if LumigramEncryption.isMessage(message.text) {
         let outcome = LumigramEncryptionEngine.outcome(shown)
         switch outcome {
@@ -72,7 +72,7 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
         return []
     }
     let entry = LumigramEncryptionStore.shared(account: account).peer(chat.toInt64())
-    if entry.key?.fingerprint == info.fingerprint, !entry.enabled, LumigramEncryptionEngine.ownKey(account: account)?.condition == .usable {
+    if entry.key?.fingerprint == info.fingerprint, !entry.enabled, LumigramEncryptionEngine.turnOnAction(account: account, chat: chat.toInt64()) != nil {
         return [
             menuItem(strings.turnOnEncryption, icon: "Chat/Context Menu/Lock") {
                 lumigramConfirmTurnOn(context: context, peerId: chat)
