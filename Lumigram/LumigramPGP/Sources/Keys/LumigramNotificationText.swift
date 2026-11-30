@@ -41,11 +41,12 @@ public func lumigramNotificationText(_ text: String, fileName: String?, locKey: 
     if (entries[chat]?.strict ?? false) && !LumigramEncryptionRules.isTrusted(entry) {
         return nil
     }
-    let trusted = [entry.key].compactMap { $0 } + entry.retiredKeys
-    let senders = trusted.map(\.publicKey)
+    // The same rule as in the chat: their key counts whether or not the chat encrypts now.
+    let strict = entries[chat]?.strict ?? false
+    let senders = LumigramEncryptionRules.signatureKeys(entry).map(\.publicKey)
     let isTrusted = { (signature: LumigramPGP.Signature) -> Bool in
         if case let .verified(fingerprint, _) = signature {
-            return trusted.contains { $0.fingerprint == fingerprint }
+            return LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: strict) == .theirs
         }
         return false
     }
@@ -109,7 +110,8 @@ public func lumigramNotificationFileText(_ data: Data, fileName: String?, accoun
     if (entries[chat]?.strict ?? false) && !LumigramEncryptionRules.isTrusted(entry) {
         return nil
     }
-    let trusted = [entry.key].compactMap { $0 } + entry.retiredKeys
+    let strict = entries[chat]?.strict ?? false
+    let trusted = LumigramEncryptionRules.signatureKeys(entry)
     let keys = (LumigramKeychainBackend(accessGroup: LumigramDefaults.appGroup).keys(account: account) ?? []).sorted { $0.added > $1.added }.map(\.secretKey)
     guard !keys.isEmpty, !trusted.isEmpty else {
         return nil
@@ -121,7 +123,7 @@ public func lumigramNotificationFileText(_ data: Data, fileName: String?, accoun
     guard (try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])) != nil,
           (try? data.write(to: URL(fileURLWithPath: directory + "/in.pgp"), options: [.completeFileProtection])) != nil,
           let result = try? LumigramPGP.decryptFile(input: directory + "/in.pgp", output: directory + "/out", secretKeys: keys, senders: trusted.map(\.publicKey)),
-          case let .verified(fingerprint, _) = result.signature, trusted.contains(where: { $0.fingerprint == fingerprint }) else {
+          case let .verified(fingerprint, _) = result.signature, LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: strict) == .theirs else {
         return nil
     }
     let details = result.notations.first { $0.name == "media@lumigram.lumysia.net" }.flatMap { try? JSONSerialization.jsonObject(with: Data($0.value.utf8)) as? [String: Any] }
