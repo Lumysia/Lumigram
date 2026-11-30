@@ -1,0 +1,478 @@
+//! The operations Lumigram needs, each with the input limits and policy checks rPGP leaves to its caller.
+
+use std::io::Read;
+
+use pgp::{
+    composed::{
+        ArmorOptions, DecryptionOptions, Deserializable, EncryptionCaps, KeyType, Message, MessageBuilder,
+        SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder, TheRing,
+    },
+    crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
+    packet::{Signature, SignatureType},
+    types::{
+        CompressionAlgorithm, Fingerprint, KeyDetails, KeyVersion, Password, Seipdv1ReadMode, SigningKey, Timestamp,
+    },
+};
+use rand::thread_rng;
+use sha2::{Digest, Sha512};
+
+use crate::cert::{self, CertView, Component, KeyRef};
+use crate::error::{Code, Failure, Result};
+
+/// Telegram's limit for one text message, in UTF-16 code units; armor is ASCII, so this counts bytes too.
+pub const MAX_MESSAGE_CHARS: usize = 4096;
+/// Plaintext bytes per chunk to start from. Ed25519/X25519 overhead keeps 2,000 bytes under 4,096 armored.
+const CHUNK_BYTES: usize = 2000;
+pub const MAX_ARMORED_MESSAGE: usize = 64 * 1024;
+pub const MAX_KEY: usize = 256 * 1024;
+pub const MAX_PLAINTEXT: usize = 64 * 1024;
+/// Decrypted (and decompressed) output; protects the notification extension's small memory budget.
+pub const MAX_OUTPUT: usize = 1024 * 1024;
+pub const MAX_SESSION_KEY_PACKETS: usize = 16;
+
+fn now() -> u32 {
+    Timestamp::now().as_secs()
+}
+
+fn check_size(input: &str, limit: usize) -> Result<()> {
+    if input.len() > limit {
+        return Err(Failure::new(Code::TooLarge, format!("{} bytes, limit {limit}", input.len())));
+    }
+    Ok(())
+}
+
+pub fn hex(fp: &Fingerprint) -> String {
+    fp.as_bytes().iter().map(|b| format!("{b:02X}")).collect()
+}
+
+pub fn parse_public(armored: &str) -> Result<SignedPublicKey> {
+    check_size(armored, MAX_KEY)?;
+    let (keys, _) = SignedPublicKey::from_string_many(armored).map_err(Failure::malformed)?;
+    let mut keys = keys.take(2);
+    let key = keys.next().ok_or_else(|| Failure::new(Code::Malformed, "no public key"))?.map_err(Failure::malformed)?;
+    if keys.next().is_some() {
+        return Err(Failure::new(Code::MultipleKeys, "more than one key"));
+    }
+    Ok(key)
+}
+
+pub fn parse_secret(armored: &str) -> Result<SignedSecretKey> {
+    check_size(armored, MAX_KEY)?;
+    let (keys, _) =
+        SignedSecretKey::from_string_many(armored).map_err(|_| Failure::new(Code::NotASecretKey, "no secret key"))?;
+    let mut keys = keys.take(2);
+    let key = keys
+        .next()
+        .ok_or_else(|| Failure::new(Code::NotASecretKey, "no secret key"))?
+        .map_err(|_| Failure::new(Code::NotASecretKey, "no secret key"))?;
+    if keys.next().is_some() {
+        return Err(Failure::new(Code::MultipleKeys, "more than one key"));
+    }
+    Ok(key)
+}
+
+pub struct KeyInfo {
+    pub fingerprint: String,
+    pub user_ids: Vec<String>,
+    pub created: u32,
+    pub algorithm: String,
+    pub public_key: String,
+}
+
+/// A certificate usable to talk with now: not revoked or expired, with keys to encrypt to and verify with.
+fn usable_view(cert: &SignedPublicKey) -> Result<CertView> {
+    let view = cert::evaluate(cert);
+    let t = now();
+    if view.revoked {
+        return Err(Failure::new(Code::Revoked, "key is revoked"));
+    }
+    if !view.is_valid_at(t) {
+        return Err(Failure::new(Code::Expired, "key is expired"));
+    }
+    if view.encryption_key(t).is_none() {
+        return Err(Failure::new(Code::NoEncryptionKey, "no usable encryption key"));
+    }
+    if view.signing_key(t).is_none() {
+        return Err(Failure::new(Code::NoSigningKey, "no usable signing key"));
+    }
+    Ok(view)
+}
+
+fn armored_public(cert: &SignedPublicKey, view: &CertView) -> Result<String> {
+    cert::minimize(cert, view).to_armored_string(ArmorOptions::default()).map_err(Failure::internal)
+}
+
+fn key_info(cert: &SignedPublicKey, view: &CertView) -> Result<KeyInfo> {
+    Ok(KeyInfo {
+        fingerprint: hex(&view.fingerprint),
+        user_ids: view.user_ids.clone(),
+        created: view.created,
+        algorithm: format!("{:?}", cert.primary_key.algorithm()),
+        public_key: armored_public(cert, view)?,
+    })
+}
+
+/// A shared public key, checked and reduced to what we use.
+pub fn inspect_public(armored: &str) -> Result<KeyInfo> {
+    let cert = parse_public(armored)?;
+    let view = usable_view(&cert)?;
+    key_info(&cert, &view)
+}
+
+pub struct SecretInfo {
+    pub secret_key: String,
+    pub info: KeyInfo,
+}
+
+fn secret_info(key: &SignedSecretKey) -> Result<SecretInfo> {
+    let cert = key.to_public_key();
+    let view = usable_view(&cert)?;
+    if secret_signer(key, &view).is_none() {
+        return Err(Failure::new(Code::NoSigningKey, "no secret signing key"));
+    }
+    let secret_key = key.to_armored_string(ArmorOptions::default()).map_err(Failure::internal)?;
+    Ok(SecretInfo { secret_key, info: key_info(&cert, &view)? })
+}
+
+/// A v4 Ed25519 key with a Curve25519 encryption subkey: what GnuPG 2.4 and every other OpenPGP app reads.
+pub fn generate(user_id: &str) -> Result<SecretInfo> {
+    if user_id.trim().is_empty() || user_id.len() > 256 {
+        return Err(Failure::new(Code::BadRequest, "user ID must be 1-256 bytes"));
+    }
+    let mut encryption = SubkeyParamsBuilder::default();
+    encryption
+        .version(KeyVersion::V4)
+        .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
+        .can_encrypt(EncryptionCaps::All);
+    let mut params = SecretKeyParamsBuilder::default();
+    params
+        .version(KeyVersion::V4)
+        .key_type(KeyType::Ed25519Legacy)
+        .can_certify(true)
+        .can_sign(true)
+        .primary_user_id(user_id.to_owned())
+        .preferred_symmetric_algorithms(
+            [SymmetricKeyAlgorithm::AES256, SymmetricKeyAlgorithm::AES128].into_iter().collect(),
+        )
+        .preferred_hash_algorithms([HashAlgorithm::Sha512, HashAlgorithm::Sha256].into_iter().collect())
+        .preferred_compression_algorithms([CompressionAlgorithm::Uncompressed].into_iter().collect())
+        .feature_seipd_v1(true)
+        .feature_seipd_v2(false)
+        .subkeys(vec![encryption.build().map_err(Failure::internal)?]);
+    let key = params.build().map_err(Failure::internal)?.generate(thread_rng()).map_err(Failure::internal)?;
+    secret_info(&key)
+}
+
+/// Imports a secret key, unlocking it with `passphrase` so it can be used without prompts.
+pub fn import_secret(armored: &str, passphrase: &str) -> Result<SecretInfo> {
+    let mut key = parse_secret(armored)?;
+    let password = Password::from(passphrase);
+    let wrong = |_| Failure::new(Code::WrongPassphrase, "wrong passphrase");
+    if key.primary_key.secret_params().is_encrypted() {
+        key.primary_key.remove_password(&password).map_err(wrong)?;
+    }
+    for sub in &mut key.secret_subkeys {
+        if sub.key.secret_params().is_encrypted() {
+            sub.key.remove_password(&password).map_err(wrong)?;
+        }
+    }
+    secret_info(&key)
+}
+
+/// The stored (unlocked) secret key, protected with `passphrase` for export (iterated and salted SHA-256, AES-256:
+/// GnuPG 2.4 cannot read Argon2-protected keys).
+pub fn export_secret(armored: &str, passphrase: &str) -> Result<String> {
+    if passphrase.is_empty() {
+        return Err(Failure::new(Code::BadRequest, "passphrase required"));
+    }
+    let mut key = parse_secret(armored)?;
+    let password = Password::from(passphrase);
+    key.primary_key.set_password(thread_rng(), &password).map_err(Failure::internal)?;
+    for sub in &mut key.secret_subkeys {
+        sub.key.set_password(thread_rng(), &password).map_err(Failure::internal)?;
+    }
+    key.to_armored_string(ArmorOptions::default()).map_err(Failure::internal)
+}
+
+fn secret_signer<'k>(key: &'k SignedSecretKey, view: &CertView) -> Option<&'k dyn SigningKey> {
+    let mut candidates = view.signing_keys_at(now());
+    candidates.sort_by_key(|k| std::cmp::Reverse(k.created));
+    candidates.into_iter().find_map(|k| -> Option<&'k dyn SigningKey> {
+        let plain = |encrypted: bool| !encrypted;
+        if k.fingerprint == key.primary_key.fingerprint() {
+            return plain(key.primary_key.secret_params().is_encrypted())
+                .then_some(&key.primary_key as &dyn SigningKey);
+        }
+        key.secret_subkeys
+            .iter()
+            .find(|s| s.key.fingerprint() == k.fingerprint && plain(s.key.secret_params().is_encrypted()))
+            .map(|s| &s.key as &dyn SigningKey)
+    })
+}
+
+/// Splits `text` into pieces of at most `budget` bytes, preferring line breaks, then spaces, and never inside a
+/// character or right before a joiner, variation selector or combining mark.
+pub fn split_text(text: &str, budget: usize) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let mut rest = text;
+    while rest.len() > budget {
+        let mut cut = budget;
+        while cut > 0 && !(rest.is_char_boundary(cut) && !continues_cluster(&rest[cut..])) {
+            cut -= 1;
+        }
+        if cut == 0 {
+            // A single cluster longer than the budget: keep it whole.
+            let mut chars = rest.char_indices().skip(1);
+            cut = loop {
+                match chars.next() {
+                    Some((i, _)) if !continues_cluster(&rest[i..]) => break i,
+                    Some(_) => {}
+                    None => break rest.len(),
+                }
+            };
+        }
+        let head = &rest[..cut];
+        let soft = head.rfind('\n').or_else(|| head.rfind(' ')).filter(|&i| i >= cut / 2).map(|i| i + 1);
+        let cut = soft.unwrap_or(cut);
+        pieces.push(&rest[..cut]);
+        rest = &rest[cut..];
+    }
+    if !rest.is_empty() || pieces.is_empty() {
+        pieces.push(rest);
+    }
+    pieces
+}
+
+fn continues_cluster(next: &str) -> bool {
+    next.chars().next().is_some_and(|c| {
+        matches!(c as u32,
+            0x200D | 0xFE00..=0xFE0F | 0xE0100..=0xE01EF | 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF
+            | 0x20D0..=0x20FF | 0xFE20..=0xFE2F | 0x1F3FB..=0x1F3FF | 0xE0020..=0xE007F | 0x3099..=0x309A)
+    })
+}
+
+enum Recipient<'k> {
+    Primary(&'k SignedPublicKey),
+    Subkey(&'k pgp::composed::SignedPublicSubKey),
+}
+
+fn recipient<'k>(cert: &'k SignedPublicKey, key: &KeyRef) -> Recipient<'k> {
+    match key.component {
+        Component::Primary => Recipient::Primary(cert),
+        Component::Subkey(i) => Recipient::Subkey(&cert.public_subkeys[i]),
+    }
+}
+
+/// Encrypts `text` to every recipient and to the sender (so their other devices can read it too), signed by the
+/// sender. Returns one armored message per piece, each within Telegram's message limit.
+pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Vec<String>> {
+    check_size(text, MAX_PLAINTEXT)?;
+    if text.is_empty() {
+        return Err(Failure::new(Code::BadRequest, "empty text"));
+    }
+    if recipients.is_empty() || recipients.len() > MAX_SESSION_KEY_PACKETS - 1 {
+        return Err(Failure::new(Code::BadRequest, "1-15 recipients"));
+    }
+    let key = parse_secret(signer)?;
+    let own = key.to_public_key();
+    let own_view = usable_view(&own)?;
+    let signing =
+        secret_signer(&key, &own_view).ok_or_else(|| Failure::new(Code::NoSigningKey, "no secret signing key"))?;
+
+    let certs = recipients.iter().map(|r| parse_public(r)).collect::<Result<Vec<_>>>()?;
+    let views = certs.iter().map(usable_view).collect::<Result<Vec<_>>>()?;
+    let t = now();
+    let mut targets: Vec<Recipient> = Vec::new();
+    let mut seen = Vec::new();
+    for (cert, view) in certs.iter().chain(std::iter::once(&own)).zip(views.iter().chain(std::iter::once(&own_view))) {
+        let k = view.encryption_key(t).expect("usable_view checked it");
+        if !seen.contains(&k.fingerprint) {
+            seen.push(k.fingerprint.clone());
+            targets.push(recipient(cert, k));
+        }
+    }
+
+    let mut budget = CHUNK_BYTES;
+    'retry: loop {
+        let mut out = Vec::new();
+        for piece in split_text(text, budget) {
+            let armored = encrypt_one(piece, &targets, signing)?;
+            if armored.len() > MAX_MESSAGE_CHARS {
+                if budget <= 64 {
+                    return Err(Failure::new(Code::TooLarge, "recipients' keys leave no room for text"));
+                }
+                budget = budget * 3 / 4;
+                continue 'retry;
+            }
+            out.push(armored);
+        }
+        return Ok(out);
+    }
+}
+
+fn encrypt_one(piece: &str, targets: &[Recipient], signing: &dyn SigningKey) -> Result<String> {
+    let mut rng = thread_rng();
+    let mut builder =
+        MessageBuilder::from_bytes("", piece.as_bytes().to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+    for target in targets {
+        match target {
+            Recipient::Primary(k) => builder.encrypt_to_key(&mut rng, k),
+            Recipient::Subkey(k) => builder.encrypt_to_key(&mut rng, k),
+        }
+        .map_err(Failure::internal)?;
+    }
+    builder.sign(signing, Password::empty(), HashAlgorithm::Sha256);
+    builder.to_armored_string(&mut rng, ArmorOptions::default()).map_err(Failure::internal)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignatureStatus {
+    /// Signed by one of the expected senders' keys; holds that certificate's fingerprint.
+    Verified(String),
+    Unsigned,
+    /// Signed, but not by any expected sender; holds the issuer fingerprint or key ID if the signature names one.
+    UnknownSigner(Option<String>),
+    /// Signed by an expected sender's key, but the signature does not verify.
+    Bad,
+}
+
+pub struct Decrypted {
+    pub text: String,
+    pub signature: SignatureStatus,
+}
+
+/// Decrypts one armored message with `secret`, and checks its signature against `senders`.
+/// Nothing is returned unless the whole message decrypted and its integrity protection verified.
+pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decrypted> {
+    check_size(armored, MAX_ARMORED_MESSAGE)?;
+    let key = parse_secret(secret)?;
+    let sender_certs = senders.iter().filter_map(|s| parse_public(s).ok()).collect::<Vec<_>>();
+
+    let (message, _) = Message::from_string(armored).map_err(Failure::malformed)?;
+    match &message {
+        Message::Encrypted { esk, .. } if esk.len() > MAX_SESSION_KEY_PACKETS => {
+            return Err(Failure::new(Code::TooLarge, "too many session key packets"));
+        }
+        Message::Encrypted { .. } => {}
+        _ => return Err(Failure::new(Code::NotEncrypted, "not an encrypted message")),
+    }
+
+    let password = Password::empty();
+    let ring = TheRing {
+        secret_keys: vec![&key],
+        key_passwords: vec![&password],
+        // GnuPG's OCB packet is authenticated encryption too; it is what GnuPG sends to keys advertising it.
+        decrypt_options: DecryptionOptions::new()
+            .enable_gnupg_aead()
+            .set_seipdv1_read_mode(Seipdv1ReadMode::CheckFirst { max_message_size: MAX_ARMORED_MESSAGE }),
+        ..Default::default()
+    };
+    let (mut message, _) = message.decrypt_the_ring(ring, true).map_err(|e| match e {
+        pgp::errors::Error::MissingKey => Failure::new(Code::NotForUs, "not encrypted to this key"),
+        other => Failure::new(Code::IntegrityFailure, other.to_string()),
+    })?;
+    for _ in 0..2 {
+        if message.is_compressed() {
+            message = message.decompress().map_err(Failure::malformed)?;
+        }
+    }
+    if message.is_compressed() || message.is_encrypted() {
+        return Err(Failure::new(Code::Unsupported, "nested message"));
+    }
+
+    let mut data = Vec::new();
+    (&mut message)
+        .take(MAX_OUTPUT as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| Failure::new(Code::IntegrityFailure, e.to_string()))?;
+    if data.len() > MAX_OUTPUT {
+        return Err(Failure::new(Code::TooLarge, "decrypted message too large"));
+    }
+    let signature = check_signatures(&message, &sender_certs);
+    let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
+    Ok(Decrypted { text, signature })
+}
+
+fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {
+    match message {
+        Message::Signed { reader, .. } => (0..reader.num_signatures()).filter_map(|i| reader.signature(i)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn check_signatures(message: &Message<'_>, senders: &[SignedPublicKey]) -> SignatureStatus {
+    let sigs = signatures(message);
+    if sigs.is_empty() {
+        return SignatureStatus::Unsigned;
+    }
+    let views: Vec<CertView> = senders.iter().map(cert::evaluate).collect();
+    let mut named_sender = false;
+    for (index, sig) in sigs.iter().enumerate() {
+        let made = sig.created().map(Timestamp::as_secs).unwrap_or(0);
+        for (cert, view) in senders.iter().zip(&views) {
+            for k in &view.signing {
+                if !issued_by(sig, k) {
+                    continue;
+                }
+                named_sender = true;
+                let usable = view.signing_keys_at(made).iter().any(|u| u.fingerprint == k.fingerprint);
+                let verifies = match k.component {
+                    Component::Primary => message.verify_nested_explicit(index, cert).is_ok(),
+                    Component::Subkey(i) => message.verify_nested_explicit(index, &cert.public_subkeys[i]).is_ok(),
+                };
+                if usable && verifies && matches!(sig.typ(), Some(SignatureType::Binary | SignatureType::Text)) {
+                    return SignatureStatus::Verified(hex(&view.fingerprint));
+                }
+            }
+        }
+    }
+    if named_sender {
+        return SignatureStatus::Bad;
+    }
+    let issuer = sigs.first().and_then(|s| {
+        s.issuer_fingerprint()
+            .first()
+            .map(|f| hex(f))
+            .or_else(|| s.issuer_key_id().first().map(|id| id.as_ref().iter().map(|b| format!("{b:02X}")).collect()))
+    });
+    SignatureStatus::UnknownSigner(issuer)
+}
+
+fn issued_by(sig: &Signature, key: &KeyRef) -> bool {
+    let fps = sig.issuer_fingerprint();
+    if !fps.is_empty() {
+        return fps.iter().any(|f| **f == key.fingerprint);
+    }
+    let ids = sig.issuer_key_id();
+    ids.is_empty() || ids.iter().any(|id| **id == key.key_id)
+}
+
+/// A 60-digit code both people see the same, from both fingerprints (as in Signal's safety numbers).
+pub fn safety_code(a: &str, b: &str) -> Result<String> {
+    let norm = |s: &str| -> Result<String> {
+        let h: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
+        if h.len() < 32 || h.len() > 64 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(Failure::new(Code::BadRequest, "not a fingerprint"));
+        }
+        Ok(h)
+    };
+    let (a, b) = (norm(a)?, norm(b)?);
+    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+    let mut digest = Sha512::digest(format!("lumigram-safety-code-1:{lo}:{hi}").as_bytes()).to_vec();
+    for _ in 0..5200 {
+        let mut h = Sha512::new();
+        h.update(&digest);
+        h.update(lo.as_bytes());
+        h.update(hi.as_bytes());
+        digest = h.finalize().to_vec();
+    }
+    let groups: Vec<String> = digest
+        .chunks(5)
+        .take(12)
+        .map(|c| {
+            let n = c.iter().fold(0u64, |acc, b| (acc << 8) | u64::from(*b));
+            format!("{:05}", n % 100_000)
+        })
+        .collect();
+    Ok(groups.join(" "))
+}

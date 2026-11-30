@@ -1,0 +1,40 @@
+name: LumigramPGP
+
+# The Rust core of encrypted messages: round trips with GnuPG, hostile-input tests, and the RustSec advisory
+# database (rPGP's advisories are published there), weekly so a new advisory shows up without a code change.
+on:
+  push:
+    paths:
+      - Lumigram/LumigramPGP/rust/**
+      - .github/workflows/lumigram-pgp.yml
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Lumigram/LumigramPGP/rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (the version in MODULE.bazel)
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
+          rustup override set 1.98.1
+      - name: Format and lints
+        run: |
+          cargo fmt --check
+          cargo clippy --release --all-targets --locked -- -D warnings
+      - name: Tests
+        env:
+          LUMIGRAM_PGP_REQUIRE_GPG: "1"
+        run: cargo test --release --locked
+      - name: Advisories
+        run: |
+          cargo install cargo-audit --locked --quiet
+          cargo audit
