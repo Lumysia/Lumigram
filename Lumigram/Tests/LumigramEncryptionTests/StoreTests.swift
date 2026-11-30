@@ -191,7 +191,10 @@ final class PlaintextGuardTests: XCTestCase {
     /// Captions, comments, photos and files are held back and handed over to be encrypted; nothing plain goes out.
     func testPlainTextAndMediaAreHandedOverToEncrypt() {
         var handed: [[Any]] = []
-        LumigramEncryptedChats.encrypt = { _, _, messages in handed.append(messages) }
+        LumigramEncryptedChats.encrypt = { _, _, messages, oneOff in
+            XCTAssertFalse(oneOff)
+            handed.append(messages)
+        }
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("secret caption", media: true)], account: self.account, peerId: 5, messages: ["a"]))
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item(""), self.item("comment")], account: self.account, peerId: 5, messages: ["b"]))
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("", media: true, file: "IMG.jpg", mime: "image/jpeg")], account: self.account, peerId: 5, messages: ["c"]))
@@ -203,7 +206,7 @@ final class PlaintextGuardTests: XCTestCase {
 
     /// OpenPGP goes as it is: an armored message, a bare key, our key message, an OpenPGP file without a caption.
     func testOpenPGPPassesThrough() {
-        LumigramEncryptedChats.encrypt = { _, _, _ in XCTFail("nothing to encrypt") }
+        LumigramEncryptedChats.encrypt = { _, _, _, _ in XCTFail("nothing to encrypt") }
         let key = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----"
         for text in [self.armored, key, "🔑 My key\nFingerprint: AB\n\n" + key] {
             XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item(text)], account: self.account, peerId: 5), text)
@@ -216,7 +219,7 @@ final class PlaintextGuardTests: XCTestCase {
     /// Plain text riding along with OpenPGP is still plain text.
     func testPlainTextAroundOpenPGPIsHeldBack() {
         var handed = 0
-        LumigramEncryptedChats.encrypt = { _, _, _ in handed += 1 }
+        LumigramEncryptedChats.encrypt = { _, _, _, _ in handed += 1 }
         let key = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----"
         let texts = [self.armored + "\nps: the secret", "secret\n" + self.armored, "my secret " + key, "🔑 ok\n" + key + "\nsecret after"]
         for text in texts {
@@ -228,12 +231,29 @@ final class PlaintextGuardTests: XCTestCase {
 
     /// "Send Without Encrypting": the one next message the user confirmed, and only for a short time.
     func testSendWithoutEncryptingIsOneMessage() {
-        LumigramEncryptedChats.encrypt = { _, _, _ in }
+        LumigramEncryptedChats.encrypt = { _, _, _, _ in }
         XCTAssertFalse(LumigramEncryptedChats.hasPlainOnce(account: self.account, peerId: 5))
         LumigramEncryptedChats.allowPlainOnce(account: self.account, peerId: 5)
         XCTAssertTrue(LumigramEncryptedChats.hasPlainOnce(account: self.account, peerId: 5))
         XCTAssertFalse(LumigramEncryptedChats.hasPlainOnce(account: self.account, peerId: 6))
         XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item("hello")], account: self.account, peerId: 5, messages: ["m"]))
         XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("again")], account: self.account, peerId: 5, messages: ["m"]))
+    }
+
+    /// "Send Encrypted" in a chat that doesn't encrypt: the next message is held back and handed over as a one-off,
+    /// once; the one after goes as typed.
+    func testSendEncryptedIsOneMessage() {
+        var oneOffs: [Bool] = []
+        LumigramEncryptedChats.encrypt = { _, _, _, oneOff in oneOffs.append(oneOff) }
+        LumigramEncryptedChats.allowEncryptOnce(account: self.account, peerId: 6)
+        XCTAssertTrue(LumigramEncryptedChats.hasEncryptOnce(account: self.account, peerId: 6))
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([self.item("hello", media: true)], account: self.account, peerId: 6, messages: ["m"]))
+        XCTAssertEqual(oneOffs, [true])
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item("again")], account: self.account, peerId: 6, messages: ["m"]))
+        // Already OpenPGP: nothing to do, and the choice stays for the message it was made for.
+        LumigramEncryptedChats.allowEncryptOnce(account: self.account, peerId: 6)
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([self.item(self.armored)], account: self.account, peerId: 6, messages: ["m"]))
+        XCTAssertTrue(LumigramEncryptedChats.takeEncryptOnce(account: self.account, peerId: 6))
+        XCTAssertFalse(LumigramEncryptedChats.takeEncryptOnce(account: self.account, peerId: 6))
     }
 }

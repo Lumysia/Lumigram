@@ -78,10 +78,33 @@ final class GroupRulesTests: XCTestCase {
         return entry
     }
 
-    func testEncryptsOnlyWhenEveryMemberHasAKey() {
-        XCTAssertEqual(LumigramEncryptionRules.groupState(self.group, members: [self.member("A"), self.member("B")], own: .usable), .on)
-        XCTAssertEqual(LumigramEncryptionRules.groupState(self.group, members: [self.member("A"), self.member(nil)], own: .usable), .missingKeys)
-        XCTAssertEqual(LumigramEncryptionRules.groupState(self.group, members: [self.member("A", pending: true)], own: .usable), .paused)
+    /// Members without a key are left out, never block the others; only nobody to encrypt to stops sending.
+    func testMembersWithoutKeysAreLeftOut() {
+        let group = self.group
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [self.member("A"), self.member("B")], own: .usable), .on)
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [self.member("A"), self.member(nil)], own: .usable), .on)
+        XCTAssertFalse(LumigramEncryptionRules.receivesGroupMessages(self.member(nil), group: group))
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [self.member(nil), self.member(nil)], own: .usable), .missingKeys)
+        // A key waiting for the user (an older version's pending change) leaves only that person out.
+        XCTAssertFalse(LumigramEncryptionRules.receivesGroupMessages(self.member("A", pending: true), group: group))
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [self.member("A", pending: true), self.member("B")], own: .usable), .on)
+    }
+
+    /// Strict mode: only trusted (or verified) keys get the group's messages; the others are listed, not blocking.
+    func testStrictGroupsSendOnlyToTrustedKeys() {
+        var group = LumigramPeerKey()
+        LumigramEncryptionRules.turnOnGroup(&group, ownFingerprint: "ME", strict: true)
+        XCTAssertTrue(group.strict)
+        var trusted = self.member("A")
+        LumigramEncryptionRules.trust(&trusted)
+        var verified = self.member("B")
+        verified.verified = true
+        let stranger = self.member("C")
+        XCTAssertTrue(LumigramEncryptionRules.receivesGroupMessages(trusted, group: group))
+        XCTAssertTrue(LumigramEncryptionRules.receivesGroupMessages(verified, group: group))
+        XCTAssertFalse(LumigramEncryptionRules.receivesGroupMessages(stranger, group: group))
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [stranger], own: .usable), .missingKeys)
+        XCTAssertEqual(LumigramEncryptionRules.groupState(group, members: [stranger, trusted], own: .usable), .on)
     }
 
     func testUnknownMembersBigGroupsAndMissingOwnKeyFailClosed() {
@@ -132,5 +155,55 @@ final class ArmorTests: XCTestCase {
         XCTAssertTrue(LumigramArmor.isFile(name: "Report.PDF.GPG", mimeType: "application/octet-stream"))
         XCTAssertTrue(LumigramArmor.isFile(name: nil, mimeType: "application/pgp-encrypted"))
         XCTAssertFalse(LumigramArmor.isFile(name: "photo.jpg", mimeType: "image/jpeg"))
+    }
+}
+
+/// Key changes Signal's way: the new key takes over and the chat says so; strict mode waits for Trust.
+final class KeySwitchTests: XCTestCase {
+    private func keyed(_ fingerprint: String) -> LumigramPeerKey {
+        var entry = LumigramPeerKey()
+        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: fingerprint, publicKey: fingerprint.lowercased(), messageId: 1, autoAccept: true)
+        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN")
+        return entry
+    }
+
+    func testANewKeyTakesOverAndCanBeUndone() {
+        var entry = self.keyed("A")
+        entry.verified = true
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 2, autoAccept: true), .switched)
+        XCTAssertEqual(entry.key?.fingerprint, "B")
+        XCTAssertFalse(entry.verified, "a verified key that changed isn't verified any more")
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
+        XCTAssertTrue(entry.retiredKeys.contains { $0.fingerprint == "A" }, "older messages still show as theirs")
+        LumigramEncryptionRules.keepPreviousKey(&entry)
+        XCTAssertEqual(entry.key?.fingerprint, "A")
+        XCTAssertTrue(entry.rejected.contains("B"))
+        // The rejected key never takes over again on its own.
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 3, autoAccept: true), .rejected)
+        XCTAssertEqual(entry.key?.fingerprint, "A")
+    }
+
+    func testStrictChatsWaitForTrust() {
+        var entry = LumigramPeerKey()
+        let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "a", messageId: 1, autoAccept: true)
+        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: true)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .paused, "a first key waits for Trust")
+        LumigramEncryptionRules.trust(&entry)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "b", messageId: 2, autoAccept: true), .switched)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .paused, "a changed key waits too")
+        LumigramEncryptionRules.trust(&entry)
+        XCTAssertEqual(LumigramEncryptionRules.chatState(entry, own: .usable), .on)
+        XCTAssertNil(entry.replaced, "trusted: no going back")
+    }
+
+    /// Send My Key: our key goes out without turning encryption on, and a later Turn On sends nothing again.
+    func testOfferedKeyDoesNotTurnEncryptionOn() throws {
+        var entry = LumigramPeerKey()
+        entry.offeredOwnKey = "OWN+pq"
+        let decoded = try JSONDecoder().decode(LumigramPeerKey.self, from: JSONEncoder().encode(entry))
+        XCTAssertFalse(decoded.enabled)
+        XCTAssertEqual(decoded.offeredOwnKey, "OWN+pq")
+        XCTAssertEqual(LumigramEncryptionRules.chatState(decoded, own: .usable), .off)
     }
 }

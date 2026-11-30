@@ -31,6 +31,15 @@ private final class FakeKeychain: LumigramKeyBackend {
         return true
     }
 
+    func replace(_ key: LumigramStoredKey, secretKey: String, account: Int64) -> Bool {
+        self.log.append("replace \(key.fingerprint ?? "legacy")")
+        guard let index = self.items[account]?.firstIndex(of: key) else {
+            return false
+        }
+        self.items[account]![index].secretKey = secretKey
+        return true
+    }
+
     func delete(_ key: LumigramStoredKey, account: Int64) -> Bool {
         self.log.append("delete \(key.fingerprint ?? "legacy") \(key.synchronizable)")
         self.items[account]?.removeAll { $0 == key }
@@ -42,7 +51,7 @@ final class OwnKeysTests: XCTestCase {
     private var clock = 100.0
 
     private func keys(_ keychain: FakeKeychain) -> LumigramOwnKeys {
-        return LumigramOwnKeys(backend: keychain, fingerprint: { $0.hasPrefix("secret ") ? String($0.dropFirst(7)) : nil }, now: {
+        return LumigramOwnKeys(backend: keychain, fingerprint: { $0.hasPrefix("secret ") ? String($0.dropFirst(7).prefix(while: { $0 != "+" })) : nil }, now: {
             self.clock += 1
             return self.clock
         })
@@ -60,6 +69,21 @@ final class OwnKeysTests: XCTestCase {
         XCTAssertTrue(own.save(secretKey: "secret A", fingerprint: "A", account: 1, synchronizable: true))
         XCTAssertEqual(own.load(account: 1)?.first?.fingerprint, "A")
         XCTAssertEqual(own.load(account: 2)?.count, 0)
+    }
+
+    /// A key gains a post-quantum subkey in place: same fingerprint, same order, nothing added or deleted. A
+    /// "newer copy" with another fingerprint is refused.
+    func testUpgradeReplacesInPlace() {
+        let keychain = FakeKeychain()
+        let own = self.keys(keychain)
+        XCTAssertTrue(own.save(secretKey: "secret A", fingerprint: "A", account: 1, synchronizable: true))
+        XCTAssertTrue(own.save(secretKey: "secret B", fingerprint: "B", account: 1, synchronizable: true))
+        XCTAssertTrue(own.upgrade(account: 1) { $0 + "+pq" })
+        XCTAssertEqual(own.load(account: 1)?.map(\.secretKey), ["secret B+pq", "secret A+pq"])
+        XCTAssertFalse(keychain.log.contains { $0.hasPrefix("delete") || $0.hasPrefix("add secret") })
+        XCTAssertFalse(own.upgrade(account: 1) { _ in "secret C" })
+        XCTAssertFalse(own.upgrade(account: 1) { $0 })
+        XCTAssertEqual(own.load(account: 1)?.map(\.secretKey), ["secret B+pq", "secret A+pq"])
     }
 
     func testFailedAddLosesNothing() {
