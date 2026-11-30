@@ -1,11 +1,18 @@
 name: LumigramPGP
 
-# The Rust core of encrypted messages: round trips with GnuPG, hostile-input tests, and the RustSec advisory
-# database (rPGP's advisories are published there), weekly so a new advisory shows up without a code change.
+# Encrypted messages on Linux: the Rust core (round trips with GnuPG, hostile-input tests, the RustSec advisory
+# database, where rPGP's advisories are published, weekly so a new one shows up without a code change) and the
+# Swift decisions that need none of Telegram's modules.
 on:
   push:
     paths:
       - Lumigram/LumigramPGP/rust/**
+      - Lumigram/LumigramBase/**
+      - Lumigram/LumigramCore/**
+      - Lumigram/LumigramUI/Sources/LumigramEncryptionRules.swift
+      - Lumigram/LumigramUI/Sources/LumigramEncryptionContacts.swift
+      - Lumigram/Tests/**
+      - Lumigram/Package.swift
       - .github/workflows/lumigram-pgp.yml
   schedule:
     - cron: "41 7 * * 1"
@@ -38,3 +45,15 @@ jobs:
         run: |
           cargo install cargo-audit --locked --quiet
           cargo audit
+
+  swift:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Lumigram
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift tests (the toolchain on the runner image)
+        run: |
+          swift --version
+          swift test
