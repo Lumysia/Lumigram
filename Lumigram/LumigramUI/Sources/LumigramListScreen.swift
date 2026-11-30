@@ -74,7 +74,9 @@ private struct ListEntry: ItemListNodeEntry {
             let changed = self.textChanged
             return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: .glass, title: NSAttributedString(), text: self.text, placeholder: placeholder, type: .regular(capitalization: false, autocorrection: false), returnKeyType: .search, clearType: .always, sectionId: self.section, textUpdated: { text in
                 changed?(text)
-            }, action: {})
+            }, action: {}, cleared: {
+                changed?("")
+            })
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
