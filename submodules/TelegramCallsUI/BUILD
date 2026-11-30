@@ -72,6 +72,7 @@ swift_library(
         "//submodules/MediaPlayer:UniversalMediaPlayer",
         "//submodules/DeviceAccess:DeviceAccess",
         "//submodules/TelegramAudio:TelegramAudio",
+        "//Lumigram/LumigramCore:LumigramCore",
         "//submodules/TelegramVoip:TelegramVoip",
         "//submodules/BroadcastPlayback:BroadcastPlayback",
         "//submodules/ItemListUI:ItemListUI",
