@@ -330,6 +330,9 @@ func lumigramStatusLine(account: Int64, chat: Int64, strings: LumigramStrings) -
         return ""
     }
     let text = strings.core.lock(lock)
+    if LumigramEncryptionEngine.keyChangeWaiting(account: account, chat: chat) {
+        return text + " · " + strings.pausedKeyChanged
+    }
     guard lock == .encrypted else {
         return text
     }

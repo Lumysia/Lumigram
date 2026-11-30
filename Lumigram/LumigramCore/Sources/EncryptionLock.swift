@@ -9,7 +9,7 @@ import UIKit
 /// waiting for their key.
 public func lumigramLockImage(_ value: Int32) -> UIImage? {
     let name: String
-    switch LumigramChatLock(rawValue: value) ?? .notEncrypted {
+    switch LumigramChatLock(rawValue: value & ~LumigramChatLock.keyChangedFlag) ?? .notEncrypted {
     case .encrypted:
         name = "lock"
     case .notEncrypted:
@@ -17,11 +17,17 @@ public func lumigramLockImage(_ value: Int32) -> UIImage? {
     case .waiting:
         name = "hourglass"
     }
-    return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18.0, weight: .regular))?.withRenderingMode(.alwaysTemplate)
+    let configuration = UIImage.SymbolConfiguration(pointSize: 18.0, weight: .regular)
+    // A key change the user hasn't dealt with: the same lock with a warning badge, until Verify, Trust or Keep
+    // Previous Key.
+    let changed = value & LumigramChatLock.keyChangedFlag != 0 ? UIImage(systemName: name + ".trianglebadge.exclamationmark", withConfiguration: configuration) : nil
+    return (changed ?? UIImage(systemName: name, withConfiguration: configuration))?.withRenderingMode(.alwaysTemplate)
 }
 
 /// What VoiceOver says for the lock.
 public func lumigramLockLabel(_ value: Int32, languageCode: String) -> String {
-    return LumigramEncryptionStrings(languageCode: languageCode).lock(LumigramChatLock(rawValue: value) ?? .notEncrypted)
+    let strings = LumigramEncryptionStrings(languageCode: languageCode)
+    let text = strings.lock(LumigramChatLock(rawValue: value & ~LumigramChatLock.keyChangedFlag) ?? .notEncrypted)
+    return value & LumigramChatLock.keyChangedFlag != 0 ? text + ", " + strings.keyChanged : text
 }
 #endif
