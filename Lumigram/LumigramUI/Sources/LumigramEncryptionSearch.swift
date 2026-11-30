@@ -1,6 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import AccountContext
 import TelegramStringFormatting
@@ -34,7 +33,7 @@ enum LumigramEncryptionSearch {
     }
 
     /// Notes a shown message: an encrypted one this device decrypted goes into the index (once).
-    static func note(_ message: Message, context: AccountContext) {
+    static func note(_ message: EngineRawMessage, context: AccountContext) {
         guard self.isOn, LumigramEncryption.isMessage(message.text) else {
             return
         }

@@ -1,6 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import AccountContext
 import LumigramBase
@@ -90,7 +89,7 @@ enum LumigramEncryptedSend {
     }
 
     /// Attributes that still apply to the encrypted message; formatting and link previews don't.
-    private static func kept(_ attributes: [MessageAttribute]) -> [MessageAttribute] {
+    private static func kept(_ attributes: [EngineMessage.Attribute]) -> [EngineMessage.Attribute] {
         var kept = attributes.filter { !($0 is TextEntitiesMessageAttribute) && !($0 is OutgoingContentInfoMessageAttribute) }
         kept.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
         return kept
