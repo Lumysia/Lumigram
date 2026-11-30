@@ -2130,7 +2130,7 @@ private final class NotificationServiceHandler {
                                             var content = content
                                             
                                             let storedMessage = messageId.flatMap(transaction.getMessage)
-                                            if let messageId, let message = storedMessage, let body = lumigramNotificationText(message.text, pushBody: content.body, account: accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
+                                            if let messageId, let message = storedMessage, let body = lumigramNotificationText(message.text, pushBody: content.body, account: stateManager.accountPeerId.toInt64(), chat: messageId.peerId.toInt64(), author: message.author?.id.toInt64(), authorName: message.author?.debugDisplayTitle, isGroup: messageId.peerId.isGroupOrChannel) { content.body = body } // MARK: Lumigram
                                             if let message = storedMessage, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                 if enableInlineEmoji, let author = message.author {
                                                     let authorTitle = author.debugDisplayTitle
