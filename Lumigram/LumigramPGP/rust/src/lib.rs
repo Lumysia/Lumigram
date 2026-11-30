@@ -96,6 +96,11 @@ enum Request {
         chat: Option<i64>,
         limit: usize,
     },
+    IndexMessages {
+        path: String,
+        key: String,
+        account: i64,
+    },
     /// Removes an account's records: all of them, or those of `chats`, or the messages `(chat, id)`.
     IndexRemove {
         path: String,
@@ -219,6 +224,10 @@ fn handle(request: Request) -> Result<Value, Failure> {
         Request::IndexSearch { path, mut key, query, account, chat, limit } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
             json!({ "hits": index::search(path.as_ref(), &k, &query, account, chat, limit)? })
+        }
+        Request::IndexMessages { path, mut key, account } => {
+            let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
+            json!({ "messages": index::messages(path.as_ref(), &k, account)? })
         }
         Request::IndexRemove { path, mut key, account, chats, messages } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;

@@ -185,7 +185,14 @@ public enum LumigramPGP {
             let _: Empty = try call(["op": "indexRemove", "path": path, "key": key, "account": account, "chats": chats.map { $0 as Any } ?? NSNull(), "messages": messages.map { $0.map { [$0.0, $0.1] as [Any] } as Any } ?? NSNull()])
         }
 
+        /// The messages `(chat, id)` the index holds for `account`.
+        public static func messages(path: String, key: String, account: Int64) throws -> [(Int64, Int32)] {
+            let result: Messages = try call(["op": "indexMessages", "path": path, "key": key, "account": account])
+            return result.messages.compactMap { pair in pair.count == 2 ? (pair[0], Int32(clamping: pair[1])) : nil }
+        }
+
         private struct Hits: Decodable { let hits: [Hit] }
+        private struct Messages: Decodable { let messages: [[Int64]] }
     }
 
     /// 60 digits in groups of five, the same on both sides, to compare in person or on a call.
