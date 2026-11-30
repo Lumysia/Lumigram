@@ -164,22 +164,15 @@ enum LumigramEncryptedGroups {
         return (self.members(account: account, group: group) ?? []).filter { !LumigramEncryptionRules.receivesGroupMessages(store.peer($0), group: groupEntry) }
     }
 
-    private static var lastSeen: [String: (reading: Set<Int64>, leftOut: Set<Int64>)] = [:]
-
-    /// Who started reading, or can't, since the last send to the group (nothing on the first send of a launch):
-    /// told when sending, the moment it matters.
+    /// Who started reading, or can't, since the last encrypted send to the group, kept in the group's entry so a
+    /// change while the app was closed is told too: when sending, the moment it matters.
     static func changesSinceLastSend(account: Int64, group: Int64) -> (sharedKey: [Int64], cantRead: [Int64]) {
         let members = Set(self.members(account: account, group: group) ?? [])
         let leftOut = Set(self.membersLeftOut(account: account, group: group))
-        let reading = members.subtracting(leftOut)
-        let key = self.name(account, group)
-        self.lock.lock()
-        let previous = self.lastSeen[key]
-        self.lastSeen[key] = (reading, leftOut)
-        self.lock.unlock()
-        guard let previous else {
-            return ([], [])
+        var changes: (sharedKey: [Int64], cantRead: [Int64]) = ([], [])
+        LumigramEncryptionStore.shared(account: account).update(group) { entry in
+            changes = LumigramEncryptionRules.readerChanges(&entry, reading: members.subtracting(leftOut), leftOut: leftOut)
         }
-        return (Array(reading.subtracting(previous.reading)).sorted(), Array(leftOut.subtracting(previous.leftOut)).sorted())
+        return changes
     }
 }

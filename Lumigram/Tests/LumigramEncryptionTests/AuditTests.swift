@@ -181,3 +181,21 @@ final class IdSpaceTests: XCTestCase {
         XCTAssertEqual(LumigramEncryptionRules.idSpace(chat: 42, isSupergroup: false), 0)
     }
 }
+
+/// M4: who can read a group is compared with the last send even after a restart (it lives in the group's entry).
+final class GroupReaderTests: XCTestCase {
+    func testChangesSurviveARestart() throws {
+        var group = LumigramPeerKey()
+        var changes = LumigramEncryptionRules.readerChanges(&group, reading: [1, 2], leftOut: [3])
+        XCTAssertEqual(changes.sharedKey, [1, 2], "the first send says who reads it")
+        XCTAssertEqual(changes.cantRead, [])
+        // The app is closed; the server adds member 4 with a key and member 5 without one.
+        group = try JSONDecoder().decode(LumigramPeerKey.self, from: JSONEncoder().encode(group))
+        changes = LumigramEncryptionRules.readerChanges(&group, reading: [1, 2, 4], leftOut: [3, 5])
+        XCTAssertEqual(changes.sharedKey, [4])
+        XCTAssertEqual(changes.cantRead, [5])
+        changes = LumigramEncryptionRules.readerChanges(&group, reading: [1, 2, 4], leftOut: [3, 5])
+        XCTAssertEqual(changes.sharedKey, [])
+        XCTAssertEqual(changes.cantRead, [])
+    }
+}
