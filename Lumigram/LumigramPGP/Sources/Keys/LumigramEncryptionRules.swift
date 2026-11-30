@@ -14,12 +14,16 @@ public struct LumigramPeerKey: Codable, Equatable {
         /// Which message id space that id is from (`LumigramEncryptionRules.idSpace`): ids from different spaces
         /// don't say which message came first.
         public var space: Int64?
+        /// The message's date, never later than when it arrived here: a later message wins even when the server
+        /// gave an earlier one a huge id.
+        public var date: Int32?
 
-        public init(fingerprint: String, publicKey: String, messageId: Int32?, space: Int64? = nil) {
+        public init(fingerprint: String, publicKey: String, messageId: Int32?, space: Int64? = nil, date: Int32? = nil) {
             self.fingerprint = fingerprint
             self.publicKey = publicKey
             self.messageId = messageId
             self.space = space
+            self.date = date
         }
     }
 
@@ -54,6 +58,9 @@ public struct LumigramPeerKey: Codable, Equatable {
     /// also after the app was closed in between.
     public var readers: [Int64]?
     public var leftOut: [Int64]?
+    /// The key in use took over from this one (its fingerprint) without a note, vouched for by it: a quiet trace for
+    /// Encryption Info. Cleared when the key changes any other way.
+    public var vouchedFrom: String?
 
     public init() {
     }
@@ -204,14 +211,24 @@ public enum LumigramEncryptionRules {
     /// `merge`: two copies of the same key as one (`LumigramPGP.mergePublic`); without it a stored copy is never
     /// replaced, since a copy may lack parts the stored one has (the post-quantum subkey, a revocation).
     /// `space`: the message id space the key message is from (`idSpace`); ids are compared only inside one.
-    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, space: Int64 = 0, vouchedByCurrent: Bool = false, autoAccept: Bool = false, merge: ((_ stored: String, _ incoming: String) -> String?)? = nil) -> LumigramKeyBubble {
-        let incoming = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: publicKey, messageId: messageId, space: space == 0 ? nil : space)
-        // Within one id space a lower id is an older message; across spaces nothing is known, so it counts as new.
+    /// `date`: the message's date; one later than `now()` counts as now.
+    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, space: Int64 = 0, date: Int32? = nil, vouchedByCurrent: Bool = false, autoAccept: Bool = false, merge: ((_ stored: String, _ incoming: String) -> String?)? = nil) -> LumigramKeyBubble {
+        let date = date.map { min($0, self.now()) }
+        let incoming = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: publicKey, messageId: messageId, space: space == 0 ? nil : space, date: date)
+        // Within one id space a lower id is an older message, unless it was sent later (the server chooses ids, and a
+        // forged huge one mustn't make every later key message "earlier"); across spaces nothing is known, so it
+        // counts as new.
         let isNewer = { (key: LumigramPeerKey.Key) -> Bool in
             guard let id = key.messageId, (key.space ?? 0) == space else {
                 return true
             }
-            return messageId > id
+            if messageId > id {
+                return true
+            }
+            if let date, let stored = key.date {
+                return date > stored
+            }
+            return false
         }
         guard let current = entry.key else {
             if entry.rejected.contains(fingerprint) {
@@ -227,7 +244,14 @@ public enum LumigramEncryptionRules {
             // Another copy of the same key (a new expiry date, a new subkey, or one with parts cut out): merged with
             // the stored one, so whatever either has stays, and a revocation or the newest binding wins.
             if current.publicKey != publicKey, let merged = merge?(current.publicKey, publicKey), merged != current.publicKey {
-                entry.key = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: merged, messageId: max(current.messageId ?? messageId, messageId))
+                // The merged copy keeps where the stored one came from, and the newer message of the same id space.
+                var key = current
+                key.publicKey = merged
+                if (current.space ?? 0) == space, isNewer(current) {
+                    key.messageId = messageId
+                    key.date = date ?? current.date
+                }
+                entry.key = key
             }
             return self.bubble(entry)
         }
@@ -242,6 +266,7 @@ public enum LumigramEncryptionRules {
         if vouchedByCurrent, !entry.rejected.contains(fingerprint) {
             self.retire(&entry, current)
             entry.key = incoming
+            entry.vouchedFrom = current.fingerprint
             if entry.pending?.fingerprint == fingerprint {
                 entry.pending = nil
             }
@@ -263,6 +288,7 @@ public enum LumigramEncryptionRules {
             self.retire(&entry, current)
             entry.replaced = current
             entry.key = incoming
+            entry.vouchedFrom = nil
             entry.pending = nil
             entry.verified = false
             entry.trusted = false
@@ -360,6 +386,9 @@ public enum LumigramEncryptionRules {
         return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .encrypted : .waiting
     }
 
+    /// The clock key message dates are capped with, in seconds (tests set it).
+    public static var now: () -> Int32 = { Int32(clamping: Int64(Date().timeIntervalSince1970)) }
+
     /// The message id space of a chat: each supergroup and channel counts its own ids; one-to-one chats and basic
     /// groups share the account's (space 0).
     public static func idSpace(chat: Int64, isSupergroup: Bool) -> Int64 {
@@ -395,6 +424,7 @@ public enum LumigramEncryptionRules {
         }
         entry.rejected.removeAll { $0 == pending.fingerprint }
         entry.key = pending
+        entry.vouchedFrom = nil
         entry.pending = nil
         entry.verified = false
         entry.trusted = true
@@ -424,6 +454,7 @@ public enum LumigramEncryptionRules {
         }
         entry.retiredKeys.removeAll { $0.fingerprint == previous.fingerprint }
         entry.key = previous
+        entry.vouchedFrom = nil
         entry.replaced = nil
     }
 
@@ -479,12 +510,16 @@ public struct LumigramStoredKey: Equatable {
     public var synchronizable: Bool
     /// When it was stored on the first device; the newest one is the key in use.
     public var added: Double
+    /// Made because the one before may have leaked: its key message isn't vouched for by older keys. Kept with the
+    /// key, so every device that has the key (iCloud Keychain) decides the same.
+    public var unvouched: Bool
 
-    public init(fingerprint: String, secretKey: String, synchronizable: Bool, added: Double) {
+    public init(fingerprint: String, secretKey: String, synchronizable: Bool, added: Double, unvouched: Bool = false) {
         self.fingerprint = fingerprint
         self.secretKey = secretKey
         self.synchronizable = synchronizable
         self.added = added
+        self.unvouched = unvouched
     }
 }
 
@@ -526,8 +561,8 @@ public struct LumigramOwnKeys {
     }
 
     /// Stores a key and makes it the one in use; the others stay for decrypting older messages.
-    public func save(secretKey: String, fingerprint: String, account: Int64, synchronizable: Bool) -> Bool {
-        let key = LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: self.now())
+    public func save(secretKey: String, fingerprint: String, account: Int64, synchronizable: Bool, unvouched: Bool = false) -> Bool {
+        let key = LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: self.now(), unvouched: unvouched)
         if let existing = self.backend.keys(account: account)?.first(where: { $0.fingerprint == fingerprint }) {
             return self.backend.touch(existing, account: account, added: key.added)
         }

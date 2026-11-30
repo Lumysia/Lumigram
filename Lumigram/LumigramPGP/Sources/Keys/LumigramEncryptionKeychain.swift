@@ -34,8 +34,15 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
         return query
     }
 
-    private static func encode(_ added: Double) -> Data {
-        return Data(String(added).utf8)
+    /// The item's generic attribute: when the key was added, and "unvouched" after a space for a key made because
+    /// the one before may have leaked.
+    static func encode(_ added: Double, unvouched: Bool) -> Data {
+        return Data((String(added) + (unvouched ? " unvouched" : "")).utf8)
+    }
+
+    static func decode(_ data: Data?) -> (added: Double, unvouched: Bool) {
+        let parts = (data.flatMap { String(data: $0, encoding: .utf8) } ?? "").split(separator: " ")
+        return (parts.first.flatMap { Double(String($0)) } ?? 0.0, parts.dropFirst().contains("unvouched"))
     }
 
     public func keys(account: Int64) -> [LumigramStoredKey]? {
@@ -65,21 +72,21 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
             }
             let fingerprint = String(name.dropFirst(prefix.count))
             let synchronizable = (item[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false
-            let added = (item[kSecAttrGeneric as String] as? Data).flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init) ?? 0.0
-            return LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: added)
+            let generic = Self.decode(item[kSecAttrGeneric as String] as? Data)
+            return LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: generic.added, unvouched: generic.unvouched)
         }
     }
 
     public func add(_ key: LumigramStoredKey, account: Int64) -> Bool {
         var item = self.query(key, account: account, group: self.accessGroup)
         item[kSecAttrAccessible as String] = key.synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        item[kSecAttrGeneric as String] = Self.encode(key.added)
+        item[kSecAttrGeneric as String] = Self.encode(key.added, unvouched: key.unvouched)
         item[kSecValueData as String] = Data(key.secretKey.utf8)
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     public func touch(_ key: LumigramStoredKey, account: Int64, added: Double) -> Bool {
-        let update: [String: Any] = [kSecAttrGeneric as String: Self.encode(added)]
+        let update: [String: Any] = [kSecAttrGeneric as String: Self.encode(added, unvouched: key.unvouched)]
         return SecItemUpdate(self.query(key, account: account, group: self.accessGroup) as CFDictionary, update as CFDictionary) == errSecSuccess
     }
 

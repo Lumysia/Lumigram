@@ -62,8 +62,10 @@ public enum LumigramEncryption {
         public let stableId: UInt32
         /// The message's id in the chat; ids grow with time, which orders key messages by when they were sent.
         public let id: Int32
+        /// When it was sent, as the server says; orders key messages when an id can't.
+        public let timestamp: Int32?
 
-        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32, id: Int32) {
+        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32, id: Int32, timestamp: Int32? = nil) {
             self.text = text
             self.account = account
             self.chat = chat
@@ -72,6 +74,7 @@ public enum LumigramEncryption {
             self.trustedSender = trustedSender
             self.stableId = stableId
             self.id = id
+            self.timestamp = timestamp
         }
     }
 

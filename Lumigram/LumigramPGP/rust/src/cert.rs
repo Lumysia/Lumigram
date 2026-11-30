@@ -314,10 +314,28 @@ pub fn minimize(cert: &SignedPublicKey, view: &CertView) -> SignedPublicKey {
         .map(|(i, sig)| SignedUser::new(cert.details.users[*i].id.clone(), vec![sig.clone()]))
         .collect();
     let details = SignedKeyDetails::new(Vec::new(), view.kept_direct.iter().cloned().collect(), users, Vec::new());
-    let subkeys = view
+    let mut subkeys: Vec<SignedPublicSubKey> = view
         .kept_subkeys
         .iter()
         .map(|(i, sig)| SignedPublicSubKey::new(cert.public_subkeys[*i].key.clone(), vec![sig.clone()]))
         .collect();
+    // A revoked subkey stays, with its binding and revocation: without them an older copy of the key, merged in
+    // later, would bring the subkey back as if it had never been revoked.
+    for sub in &cert.public_subkeys {
+        let verifies = |s: &Signature| s.verify_subkey_binding(&cert.primary_key, &sub.key).is_ok();
+        let revocations: Vec<Signature> = sub
+            .signatures
+            .iter()
+            .filter(|s| s.typ() == Some(SignatureType::SubkeyRevocation) && verifies(s))
+            .cloned()
+            .collect();
+        if revocations.is_empty() {
+            continue;
+        }
+        let binding =
+            newest(sub.signatures.iter().filter(|s| s.typ() == Some(SignatureType::SubkeyBinding) && verifies(s)));
+        subkeys
+            .push(SignedPublicSubKey::new(sub.key.clone(), binding.into_iter().cloned().chain(revocations).collect()));
+    }
     SignedPublicKey::new(cert.primary_key.clone(), details, subkeys)
 }

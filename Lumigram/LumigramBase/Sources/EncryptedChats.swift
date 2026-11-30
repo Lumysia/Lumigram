@@ -85,9 +85,11 @@ public enum LumigramEncryptedChats {
     private static let lock = NSLock()
 
     /// One message on its way out, as TelegramCore sees it.
-    public struct Outgoing {
+    public struct Outgoing: Equatable {
         public let text: String
         public let hasMedia: Bool
+        public let fileName: String?
+        public let mimeType: String?
         public let isOpenPGPFile: Bool
         /// Content besides text and media that the guard can't see into: a formatted ("rich") message, an inline
         /// bot's result (the server posts it), or a message sent as someone else.
@@ -96,13 +98,15 @@ public enum LumigramEncryptedChats {
         public init(text: String, hasMedia: Bool, fileName: String?, mimeType: String?, hasOtherContent: Bool = false) {
             self.text = text
             self.hasMedia = hasMedia
+            self.fileName = fileName
+            self.mimeType = mimeType
             self.isOpenPGPFile = mimeType.map { LumigramArmor.isLumigramFile(name: fileName, mimeType: $0) } ?? false
             self.hasOtherContent = hasOtherContent
         }
 
         /// Whether it may leave an encrypted chat as it is: OpenPGP text, a key, or an OpenPGP file without a caption.
         /// Anything else, including what the guard doesn't know, is held back.
-        var isEncrypted: Bool {
+        public var isEncrypted: Bool {
             if self.hasOtherContent {
                 return false
             }
@@ -121,6 +125,62 @@ public enum LumigramEncryptedChats {
 
     private static var plainOnce: [String: Date] = [:]
     private static var encryptOnce: [String: Date] = [:]
+
+    /// What LumigramUI already decided for exact messages: `pass` goes out as it is (encrypted already, an OpenPGP
+    /// file sent unchanged, or plain by the user's choice for that send), `encryptOnce` is handed over to be
+    /// encrypted as a Send Encrypted choice. Each is used once, by the message it was made for.
+    public enum Decision {
+        case pass
+        case encryptOnce
+    }
+
+    private struct Decided {
+        let item: Outgoing
+        let decision: Decision
+        let at: Date
+    }
+
+    private static var decided: [String: [Decided]] = [:]
+    /// A decided message that never reached the guard (its send failed first) is forgotten after this.
+    public static let decidedLifetime: TimeInterval = 60
+
+    /// Whether a message sent as `sendAs` is sent as someone other than the account (a channel or the group).
+    public static func sendsAsSomeoneElse(sendAs: Int64?, account: Int64) -> Bool {
+        return sendAs.map { $0 != account } ?? false
+    }
+
+    /// LumigramUI decided these messages (see `Decision`); the guard then lets them through once, or hands them over
+    /// as a Send Encrypted choice, and never back again. Messages encrypted already need nothing.
+    public static func decide(_ items: [Outgoing], _ decision: Decision, account: Int64, peerId: Int64) {
+        let now = self.now()
+        let added = items.filter { !$0.isEncrypted }.map { Decided(item: $0, decision: decision, at: now) }
+        guard !added.isEmpty else {
+            return
+        }
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        let key = "\(account):\(peerId)"
+        self.decided[key] = (self.decided[key] ?? []).filter { now.timeIntervalSince($0.at) < self.decidedLifetime } + added
+    }
+
+    /// The decision covering every one of `items` (all the same), used up; nil when any isn't covered.
+    private static func takeDecision(_ items: [Outgoing], account: Int64, peerId: Int64) -> Decision? {
+        let now = self.now()
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        let key = "\(account):\(peerId)"
+        var remaining = (self.decided[key] ?? []).filter { now.timeIntervalSince($0.at) < self.decidedLifetime }
+        var decision: Decision?
+        for item in items {
+            guard let index = remaining.firstIndex(where: { $0.item == item && (decision == nil || $0.decision == decision) }) else {
+                return nil
+            }
+            decision = remaining[index].decision
+            remaining.remove(at: index)
+        }
+        self.decided[key] = remaining.isEmpty ? nil : remaining
+        return decision
+    }
 
     /// Whether a draft for this chat stays local. TelegramCore syncs drafts without knowing the account, so a chat
     /// counts when any account encrypts with that peer.
@@ -141,8 +201,20 @@ public enum LumigramEncryptedChats {
     /// what is encrypted already, or what the user just chose to send without encrypting. The rest goes to `encrypt`
     /// with `messages` (nothing is sent where nobody registered it).
     public static func allowsOutgoing(_ items: [Outgoing], account: Int64, peerId: Int64, messages: [Any] = []) -> Bool {
-        guard !items.allSatisfy(\.isEncrypted) else {
+        let held = items.filter { !$0.isEncrypted }
+        guard !held.isEmpty else {
             return true
+        }
+        switch self.takeDecision(held, account: account, peerId: peerId) {
+        case .pass?:
+            return true
+        case .encryptOnce?:
+            if let encrypt = self.encrypt, !messages.isEmpty {
+                encrypt(account, peerId, messages, true)
+            }
+            return false
+        case nil:
+            break
         }
         let oneOff: Bool
         if self.peers(account: account).contains(peerId) {
@@ -172,18 +244,24 @@ public enum LumigramEncryptedChats {
 
     /// The clock the one-off choices are timed with (tests set it).
     public static var now: () -> Date = Date.init
-    /// Send Encrypted holds until the message reaches the guard or a while passes: a late send (photos from iCloud,
-    /// many items) is still encrypted, never sent in the clear because the choice ran out. Encrypting too much is
-    /// harmless.
+    /// A one-off choice (Send Encrypted, Send Without Encryption) belongs to the send it was made for. Text from the
+    /// message field is decided right away (`decide`); media prepared after the tap (photos from iCloud) takes the
+    /// choice when it reaches the guard, which uses it up. Another text send clears a plain choice, and a choice
+    /// whose send never came is dropped after this: Send Encrypted outlives a slow send (encrypting too much is
+    /// harmless), Send Without Encryption doesn't.
     public static let encryptOnceLifetime: TimeInterval = 10 * 60
-    /// Send Without Encryption is good for that one send only, and is cleared right after it.
-    public static let plainOnceLifetime: TimeInterval = 10
+    public static let plainOnceLifetime: TimeInterval = 60
 
     /// The confirmed plain send went out or didn't happen: the choice can't apply to a later message.
     public static func clearPlainOnce(account: Int64, peerId: Int64) {
         self.lock.lock()
         self.plainOnce["\(account):\(peerId)"] = nil
         self.lock.unlock()
+    }
+
+    /// Uses up the Send Without Encryption choice; true if there was one.
+    public static func takePlainOnceChoice(account: Int64, peerId: Int64) -> Bool {
+        return self.takePlainOnce(account: account, peerId: peerId)
     }
 
     /// The user chose Send Encrypted for the next message to this chat, which doesn't encrypt otherwise.

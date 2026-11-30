@@ -15,7 +15,11 @@ enum LumigramEncryptedSend {
         let reason: String
     }
 
+    /// The account's context, for sends that start outside a chat (a reply typed into a notification).
+    static weak var sharedContext: SharedAccountContext?
+
     static func send(sharedContext: SharedAccountContext, account: Int64, peerId: Int64, messages: [Any], oneOff: Bool) {
+        self.sharedContext = sharedContext
         let enqueued = messages.compactMap { $0 as? EnqueueMessage }
         guard !enqueued.isEmpty else {
             return
@@ -32,6 +36,48 @@ enum LumigramEncryptedSend {
 
     static func send(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], oneOff: Bool) {
         let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
+        let _ = (self.prepared(context: context, peerId: peerId, messages: messages, oneOff: oneOff, strings: strings)
+        |> deliverOnMainQueue).start(next: { replacements in
+            if !replacements.isEmpty {
+                let _ = enqueueMessages(account: context.account, peerId: peerId, messages: replacements).start()
+                if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
+                    self.tellGroupChanges(context: context, group: peerId, strings: strings)
+                }
+            }
+        }, error: { refusal in
+            lumigramAlert(context, refusal.reason)
+        })
+    }
+
+    /// A reply typed into a notification to an encrypted group: the same checks and encryption, returned for the
+    /// caller to send and wait for. Who can read isn't told (nobody sees it), so it's told at the next send instead.
+    static func notificationReply(account: Account, peerId: EnginePeer.Id, messages: [EnqueueMessage], strings: LumigramStrings) -> Signal<[EnqueueMessage], Refusal> {
+        guard let sharedContext = self.sharedContext else {
+            return .fail(Refusal(reason: strings.cantEncrypt))
+        }
+        return sharedContext.activeAccountContexts
+        |> take(1)
+        |> castError(Refusal.self)
+        |> mapToSignal { _, accounts, _ -> Signal<[EnqueueMessage], Refusal> in
+            guard let context = accounts.first(where: { $0.1.account.peerId == account.peerId })?.1 else {
+                return .fail(Refusal(reason: strings.cantEncrypt))
+            }
+            return self.prepared(context: context, peerId: peerId, messages: messages, oneOff: false, strings: strings)
+        }
+    }
+
+    /// One message as TelegramCore's guard sees it (`EnqueueMessage`'s hook builds the same).
+    static func outgoing(_ message: EnqueueMessage, account: Int64) -> LumigramEncryptedChats.Outgoing? {
+        guard case let .message(text, attributes, _, mediaReference, _, _, _, _, _, _) = message else {
+            return nil
+        }
+        let file = mediaReference?.media as? TelegramMediaFile
+        return LumigramEncryptedChats.Outgoing(text: text, hasMedia: mediaReference != nil, fileName: file?.fileName, mimeType: file?.mimeType, hasOtherContent: attributes.contains { $0 is RichTextMessageAttribute || $0 is OutgoingChatContextResultMessageAttribute || LumigramEncryptedChats.sendsAsSomeoneElse(sendAs: ($0 as? SendAsMessageAttribute)?.peerId.toInt64(), account: account) })
+    }
+
+    /// The messages to send in place of `messages`, each checked and encrypted, or why they can't be. What comes out
+    /// is decided for the guard, which then lets it through once and never hands it back.
+    private static func prepared(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], oneOff: Bool, strings: LumigramStrings) -> Signal<[EnqueueMessage], Refusal> {
         // A group's members are read again first, and nothing goes out as the group or a channel.
         let ready: Signal<Void, Refusal>
         if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
@@ -46,22 +92,17 @@ enum LumigramEncryptedSend {
         } else {
             ready = .single(Void())
         }
-        let _ = (ready
+        let account = context.account.peerId.toInt64()
+        return ready
         |> mapToSignal { _ -> Signal<[[EnqueueMessage]], Refusal> in
             return combineLatest(messages.map { self.encrypted($0, context: context, peerId: peerId, strings: strings, oneOff: oneOff) })
         }
         |> take(1)
-        |> deliverOnMainQueue).start(next: { parts in
+        |> map { parts -> [EnqueueMessage] in
             let replacements = parts.flatMap { $0 }
-            if !replacements.isEmpty {
-                let _ = enqueueMessages(account: context.account, peerId: peerId, messages: replacements).start()
-                if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
-                    self.tellGroupChanges(context: context, group: peerId, strings: strings)
-                }
-            }
-        }, error: { refusal in
-            lumigramAlert(context, refusal.reason)
-        })
+            LumigramEncryptedChats.decide(replacements.compactMap { self.outgoing($0, account: account) }, .pass, account: account, peerId: peerId.toInt64())
+            return replacements
+        }
     }
 
     /// A quiet note when who reads the group changed since the last send: someone new who can't read it (a member
@@ -101,7 +142,7 @@ enum LumigramEncryptedSend {
         }
         // A formatted message, an inline bot's result (posted by the server) or a message as someone else can't be
         // encrypted here: refused, never sent as it is.
-        if attributes.contains(where: { $0 is RichTextMessageAttribute || $0 is OutgoingChatContextResultMessageAttribute || $0 is SendAsMessageAttribute }) {
+        if attributes.contains(where: { $0 is RichTextMessageAttribute || $0 is OutgoingChatContextResultMessageAttribute || LumigramEncryptedChats.sendsAsSomeoneElse(sendAs: ($0 as? SendAsMessageAttribute)?.peerId.toInt64(), account: context.account.peerId.toInt64()) }) {
             return .fail(Refusal(reason: strings.contentRefused))
         }
         // A quote would go to the server as plain text: the reply keeps only which message it answers.

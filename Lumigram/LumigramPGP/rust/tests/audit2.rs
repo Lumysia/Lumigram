@@ -201,3 +201,66 @@ fn automatic_decryption_has_a_smaller_cap() {
         let _ = std::fs::remove_file(f);
     }
 }
+
+fn subkey_fingerprints(gpg: &Gpg, fp: &str) -> Vec<String> {
+    let out = gpg.run(&["--with-colons", "--list-keys", "--with-subkey-fingerprint", fp], b"");
+    let listing = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut subs = Vec::new();
+    let mut in_sub = false;
+    for line in listing.lines() {
+        if line.starts_with("sub:") {
+            in_sub = true;
+        } else if line.starts_with("fpr:") && in_sub {
+            subs.push(line.split(':').nth(9).unwrap().to_owned());
+            in_sub = false;
+        }
+    }
+    subs
+}
+
+/// A revoked subkey stays revoked in the copy we keep, so an older copy merged later can't bring it back, in
+/// either order.
+#[test]
+fn an_older_copy_does_not_bring_back_a_revoked_subkey() {
+    if !gpg_available() {
+        return;
+    }
+    let gpg = Gpg::new();
+    let fp = gpg.gen_key("Bob <bob@example.org>", "", "never");
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert!(gpg.run(&["--passphrase", "", "--quick-add-key", &fp, "cv25519", "encr", "never"], b"").success);
+    let subs = subkey_fingerprints(&gpg, &fp);
+    assert_eq!(subs.len(), 2, "{subs:?}");
+    let (e1, e2) = (subs[0].clone(), subs[1].clone());
+    let older = gpg.export_public(&fp);
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    let out = gpg.run(
+        &["--passphrase", "", "--command-fd", "0", "--edit-key", &fp],
+        b"key 2\nrevkey\ny\n1\nleaked\n\ny\nsave\n",
+    );
+    let current = gpg.export_public(&fp);
+    assert_eq!(gpg.packets(&current).matches("sigclass 0x28").count(), 1, "{}", out.stderr);
+    let alice = generate("Alice");
+    let target = |key: &str| {
+        let p = gpg.packets(&encrypt("hi", &[key], &alice.secret)).to_uppercase();
+        (p.contains(&e1[24..]), p.contains(&e2[24..]))
+    };
+    let stored = ok(json!({ "op": "inspectPublic", "armored": current }))["publicKey"].as_str().unwrap().to_owned();
+    assert!(gpg.packets(&stored).contains("sigclass 0x28"), "the revocation is kept");
+    assert_eq!(target(&stored), (true, false));
+    let merged = ok(json!({ "op": "mergePublic", "stored": stored, "incoming": older }))["publicKey"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(target(&merged), (true, false));
+    let step1 = ok(json!({ "op": "mergePublic", "stored": older, "incoming": current }))["publicKey"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let step2 = ok(json!({ "op": "mergePublic", "stored": step1, "incoming": older }))["publicKey"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(target(&step1), (true, false));
+    assert_eq!(target(&step2), (true, false));
+}
