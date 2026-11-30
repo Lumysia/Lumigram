@@ -1,0 +1,35 @@
+name: Lumigram link rules
+
+# Refreshes the tracking-parameter rules the app cleans links with (ClearURLs). A change lands on
+# main; the daily lumigram-sync run replays it onto the release and builds it.
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lumigram-rules
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Fetch the rules
+        run: .github/scripts/refresh-link-rules.py
+
+      - name: Commit a change
+        run: |
+          set -euo pipefail
+          git diff --quiet && exit 0
+          git config user.name Sakina
+          git config user.email soffits@users.noreply.github.com
+          git commit -am "chore: refresh link cleaning rules"
+          git push origin HEAD:main
