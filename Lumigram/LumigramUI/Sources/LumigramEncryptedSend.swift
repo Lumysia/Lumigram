@@ -91,7 +91,8 @@ enum LumigramEncryptedSend {
         if let contact = media as? TelegramMediaContact {
             return texts(self.contactText(contact, caption: text))
         }
-        if media is TelegramMediaImage || media is TelegramMediaFile {
+        // A timer or view-once can't be kept: the receiving Lumigram shows its own decrypted copy.
+        if (media is TelegramMediaImage || media is TelegramMediaFile) && !attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute }) {
             return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, media: mediaReference, caption: text, strings: strings)
             |> map { encrypted -> [EnqueueMessage] in
                 let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
