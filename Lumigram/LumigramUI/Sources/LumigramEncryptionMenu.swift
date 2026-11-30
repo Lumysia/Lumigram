@@ -146,6 +146,22 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
     case .notEncryptedFile:
         break
     }
+    // Their request to compare emoji: answering it is the user's choice.
+    let sasText: String? = {
+        if LumigramEncryption.isMessage(message.text), case let .decrypted(text, signer) = LumigramEncryptionEngine.outcome(shown), signer.isTrusted {
+            return text
+        }
+        return message.text
+    }()
+    if incoming, message.forwardInfo == nil, message.author?.id == chat, let sasText, let sas = LumigramSAS.Message.parse(sasText), sas.kind == .start, LumigramSAS.isOffered(account: account, chat: chat.toInt64()) {
+        return [
+            menuItem(strings.compareEmoji, icon: "Chat/Context Menu/Lock") {
+                if let session = LumigramSAS.accept(context: context, chat: chat.toInt64(), start: sas) {
+                    lumigramPush(context, LumigramSasScreen(context: context, session: session))
+                }
+            },
+        ]
+    }
     if LumigramEncryption.isMessage(message.text) || LumigramEncryption.isClearsigned(message.text) {
         let outcome: LumigramEncryptionEngine.Outcome? = LumigramEncryption.isClearsigned(message.text) ? LumigramEncryptionEngine.clearsignedOutcome(shown) : LumigramEncryptionEngine.outcome(shown)
         // "They verified your key": one tap verifies theirs (they showed us their code).

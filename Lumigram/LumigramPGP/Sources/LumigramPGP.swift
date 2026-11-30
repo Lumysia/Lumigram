@@ -226,6 +226,69 @@ public enum LumigramPGP {
         private struct Messages: Decodable { let messages: [[Int64]] }
     }
 
+    /// Emoji verification (short authentication strings); see `rust/src/sas.rs` for the exchange.
+    public enum Sas {
+        public struct Transaction {
+            public let id: String
+            public let initiatorFingerprint: String
+            public let initiatorKey: String
+            public let responderFingerprint: String
+            public let responderKey: String
+
+            public init(id: String, initiatorFingerprint: String, initiatorKey: String, responderFingerprint: String, responderKey: String) {
+                self.id = id
+                self.initiatorFingerprint = initiatorFingerprint
+                self.initiatorKey = initiatorKey
+                self.responderFingerprint = responderFingerprint
+                self.responderKey = responderKey
+            }
+
+            var json: [String: Any] {
+                return ["id": self.id, "initiatorFingerprint": self.initiatorFingerprint, "initiatorKey": self.initiatorKey, "responderFingerprint": self.responderFingerprint, "responderKey": self.responderKey]
+            }
+        }
+
+        public struct KeyPair: Decodable {
+            public let secret: String
+            public let publicKey: String
+        }
+
+        public static func keyPair() throws -> KeyPair {
+            return try call(["op": "sasKeypair"])
+        }
+
+        public static func commitment(publicKey: String, start: String) throws -> String {
+            let result: Commitment = try call(["op": "sasCommitment", "publicKey": publicKey, "start": start])
+            return result.commitment
+        }
+
+        public static func checkCommitment(publicKey: String, start: String, commitment: String) throws -> Bool {
+            let result: Matches = try call(["op": "sasCheckCommitment", "publicKey": publicKey, "start": start, "commitment": commitment])
+            return result.matches
+        }
+
+        /// Seven indices into the 64-emoji table.
+        public static func emoji(secret: String, theirKey: String, transaction: Transaction) throws -> [Int] {
+            let result: Emoji = try call(["op": "sasEmoji", "secret": secret, "theirKey": theirKey, "transaction": transaction.json])
+            return result.emoji
+        }
+
+        public static func mac(secret: String, theirKey: String, transaction: Transaction, sender: String, receiver: String) throws -> String {
+            let result: Mac = try call(["op": "sasMac", "secret": secret, "theirKey": theirKey, "transaction": transaction.json, "sender": sender, "receiver": receiver])
+            return result.mac
+        }
+
+        public static func verifyMac(secret: String, theirKey: String, transaction: Transaction, sender: String, receiver: String, mac: String) throws -> Bool {
+            let result: Matches = try call(["op": "sasVerifyMac", "secret": secret, "theirKey": theirKey, "transaction": transaction.json, "sender": sender, "receiver": receiver, "mac": mac])
+            return result.matches
+        }
+
+        private struct Commitment: Decodable { let commitment: String }
+        private struct Matches: Decodable { let matches: Bool }
+        private struct Emoji: Decodable { let emoji: [Int] }
+        private struct Mac: Decodable { let mac: String }
+    }
+
     /// 60 digits in groups of five, the same on both sides, to compare in person or on a call.
     public static func safetyCode(_ a: String, _ b: String) throws -> String {
         let result: SafetyCodeResult = try call(["op": "safetyCode", "a": a, "b": b])

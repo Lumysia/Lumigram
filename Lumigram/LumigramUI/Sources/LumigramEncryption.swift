@@ -153,6 +153,7 @@ enum LumigramEncryptionEngine {
             }
             for (_, context, _) in accounts {
                 self.upgradeOwnKeys(account: context.account.peerId.toInt64())
+                self.watchVerification(context: context)
                 // Loading publishes the account's encrypted chats for TelegramCore's guard.
                 let store = LumigramEncryptionStore.shared(account: context.account.peerId.toInt64())
                 for (peer, entry) in store.all where entry.isGroup && entry.enabled {
@@ -199,6 +200,38 @@ enum LumigramEncryptionEngine {
     }
 
     private static var upgraded = Set<Int64>()
+    private static var verificationWatchers: [Int64: Disposable] = [:]
+
+    /// Emoji verification answers arrive while its screen covers the chat: new messages are read as they come.
+    static func watchVerification(context: AccountContext) {
+        let account = context.account.peerId.toInt64()
+        LumigramSAS.register(context)
+        guard self.verificationWatchers[account] == nil else {
+            return
+        }
+        self.verificationWatchers[account] = (context.account.stateManager.notificationMessages
+        |> deliverOnMainQueue).start(next: { batches in
+            for (messages, _, _, _) in batches {
+                for message in messages where message.flags.contains(.Incoming) {
+                    let chat = message.id.peerId.toInt64()
+                    guard LumigramSAS.session(account: account, chat: chat) != nil, message.author?.id.toInt64() == chat else {
+                        continue
+                    }
+                    var text = message.text
+                    if LumigramEncryption.isMessage(text) {
+                        let shown = LumigramEncryption.Message(text: text, account: account, chat: chat, author: chat, incoming: true, trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
+                        guard case let .decrypted(decrypted, signer) = self.outcome(shown), signer.isTrusted else {
+                            continue
+                        }
+                        text = decrypted
+                    }
+                    if message.forwardInfo == nil, let sas = LumigramSAS.Message.parse(text) {
+                        LumigramSAS.received(sas, context: context, chat: chat, id: message.id.id)
+                    }
+                }
+            }
+        })
+    }
 
     /// Once per launch: own keys without a post-quantum subkey get one (the same on every device holding the key, so
     /// iCloud Keychain copies agree). The key message goes out again before the next message in each chat.
@@ -377,6 +410,13 @@ enum LumigramEncryptionEngine {
         if LumigramEncryption.isMessage(message.text) {
             switch self.outcome(message) {
             case let .decrypted(text, signer):
+                if let sas = LumigramSAS.Message.parse(text) {
+                    if signer.isTrusted {
+                        LumigramSAS.shown(sas, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, id: message.id)
+                    }
+                    let strings = LumigramStrings(languageCode: Locale.preferredLanguages.first ?? "en")
+                    return LumigramEncryption.Shown(text: LumigramSAS.shownText(sas, incoming: message.incoming, strings: strings), mark: signer.isTrusted ? LumigramEncryption.lockMark : LumigramEncryption.warningMark)
+                }
                 if signer.isTrusted, let notice = self.verifiedNoticeText(text, message: message) {
                     return LumigramEncryption.Shown(text: notice, mark: LumigramEncryption.lockMark)
                 }
@@ -391,6 +431,11 @@ enum LumigramEncryptionEngine {
         }
         if LumigramEncryption.isClearsigned(message.text) {
             return self.showClearsigned(message)
+        }
+        if let sas = LumigramSAS.Message.parse(message.text) {
+            LumigramSAS.shown(sas, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, id: message.id)
+            let strings = LumigramStrings(languageCode: Locale.preferredLanguages.first ?? "en")
+            return LumigramEncryption.Shown(text: LumigramSAS.shownText(sas, incoming: message.incoming, strings: strings), mark: nil)
         }
         return self.showKeyMessage(message)
     }
