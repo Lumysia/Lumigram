@@ -91,6 +91,43 @@ If Xcode waits on "build-request.json not updated yet", cancel the build and sta
 
 If the generated project fails with "Telegram_xcodeproj: no such package" after a restart, generate the project again.
 
+## Encrypted messages
+
+Encrypted one-to-one chats are the one feature that hooks many places in Telegram's code (the exception is recorded
+in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
+
+- `Lumigram/LumigramPGP/rust`: the OpenPGP core on [rPGP](https://github.com/rpgp/rpgp). `lib.rs` exposes two C
+  functions that take and return JSON (`include/LumigramPGPCore.h`); `cert.rs` decides which signatures, subkeys and
+  expiry dates of a key count, because rPGP leaves that policy to its caller; `ops.rs` has the operations and their
+  input limits. Keys are v4 Ed25519/Cv25519 and messages SEIPDv1 with AES-256, which GnuPG 2.4 reads; v6 keys and
+  messages are read too. `Sources/LumigramPGP.swift` is the Swift side.
+- `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
+  decrypting closures at launch (`lumigramStartEncryption`).
+- `LumigramUI/Sources/LumigramEncryption*.swift`: keys (the secret key is one Keychain item per account; contacts'
+  keys are a JSON file per account in the app group), decrypting with an in-memory cache, key messages and trust on
+  first use, the outgoing transform, the screens and the message menu.
+- `LumigramBase/Sources/LocalDrafts.swift`: the chats whose drafts TelegramCore keeps off the cloud.
+
+Every incoming encrypted message is parsed automatically, so a malformed one must never crash the app. The Rust
+crate builds with `panic=unwind` and catches panics at the C boundary. Telegram's own Rust libraries use
+`panic=abort`, and every Rust static library carries std and a panic runtime under the same symbol names, so linked
+side by side ours could end up with their abort runtime. Fat LTO leaves one object with everything but the C
+functions internal; release builds already use it for all Rust (`Make.py`), and `lto.bzl` makes our library use it in
+every configuration. `isolate.sh` handles the two std symbols rustc still leaves global with `panic=unwind`: the
+personality routine becomes a weak definition shared with Telegram's Rust (an image may have only three personality
+routines), and the other is renamed (it uses `llvm-nm` and `llvm-objcopy` from Rust's `llvm-tools`, fetched in `crates.MODULE.bazel`). The
+build fails if anything else stays global or the panic runtime would come from outside.
+
+Tests run on Linux with GnuPG installed: `cd Lumigram/LumigramPGP/rust && LUMIGRAM_PGP_REQUIRE_GPG=1 cargo test
+--release`. They round-trip with GnuPG in both directions (signed and unsigned, a passphrase-protected GnuPG key
+imported, an exported key opened by GnuPG), and feed the core tampered, unprotected, oversized, compressed and
+randomly mutated input. `.github/workflows/lumigram-pgp.yml` runs them with `cargo audit` on changes and weekly;
+`rust/.cargo/audit.toml` lists the known advisories in rPGP's dependencies with the reason each doesn't apply.
+
+Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp`, run the tests, and commit
+`Cargo.lock`. When MODULE.bazel moves to a new Rust version, change the `llvm-tools` version and checksums in
+`crates.MODULE.bazel` to match.
+
 ## License
 
 Telegram for iOS is licensed under the GNU General Public License v2.0 or later, and so is Lumigram. See [LICENSE](../LICENSE). Bundled third-party libraries keep their own licenses.
