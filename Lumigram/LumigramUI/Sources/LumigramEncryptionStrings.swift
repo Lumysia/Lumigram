@@ -230,6 +230,9 @@ extension LumigramStrings {
     func encryptedTo(_ names: String) -> String { self.text("Encrypted to \(names).", zh: "加密给：\(names)。") }
     func notEncryptedTo(_ names: String) -> String { self.text("Not to \(names).", zh: "没有加密给：\(names)。") }
     var you: String { self.text("you", zh: "你") }
+    var youVerifiedThem: String { self.text("✅ You verified their key.", zh: "✅ 你验证了对方的密钥。") }
+    var theyVerifiedYou: String { self.text("✅ They verified your key.", zh: "✅ 对方验证了你的密钥。") }
+    var theyVerifiedYouAsk: String { self.text("✅ They verified your key. Verify theirs too?", zh: "✅ 对方验证了你的密钥。也验证对方的吗？") }
     var verifyInPerson: String { self.text("Verify in Person", zh: "当面验证") }
     var scan: String { self.text("Scan", zh: "扫描") }
     var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }

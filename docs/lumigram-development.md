@@ -101,6 +101,14 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   expiry dates of a key count, because rPGP leaves that policy to its caller; `ops.rs` has the operations and their
   input limits. Keys are v4 Ed25519/Cv25519 and messages SEIPDv1 with AES-256, which GnuPG 2.4 reads; v6 keys and
   messages are read too. `Sources/LumigramPGP.swift` is the Swift side.
+- Post-quantum encryption (RFC 9980, rPGP's `pqc` feature): every own key also gets an ML-KEM-768+X25519 encryption
+  subkey (algorithm 35, allowed on v4 keys), so the fingerprint stays. `ops::with_pq_subkey` derives it from the
+  primary secret key with HKDF-SHA256 (salt: the fingerprint; info: `Lumigram RFC9980 ML-KEM-768+X25519 subkey v1`)
+  and dates it and its binding at the key's creation, so every device holding a key derives the same subkey and
+  iCloud Keychain copies never disagree. Keys are upgraded in place at launch (`LumigramOwnKeys.upgrade`), and the
+  key message goes out again before the next message in each chat (`sentOwnKey` holds the fingerprint plus `+pq`).
+  A message uses post-quantum keys only when every recipient has one, and then only those (one classic session key
+  packet would make it classic); otherwise the classic subkeys, which GnuPG 2.4 reads. Signatures stay Ed25519.
 - `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
   decrypting closures at launch (`lumigramStartEncryption`). `EncryptionMarkGlyph.swift` draws the lock or warning
   before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
@@ -123,6 +131,11 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   anything that isn't already OpenPGP to `LumigramEncryptedChats.encrypt` instead of sending it. The two standalone
   send functions (share sheet, Siri) refuse it.
 
+Text is never split: `ops::encrypt` returns one armored message or `tooLarge`, and then the text goes through the
+file path below as kind `text`, shown as a text bubble (up to 64 KB, else as a file). The input panel hands such a
+text, and anything for a group, to TelegramCore as one plain piece, which the guard holds back and passes to
+`LumigramEncryptedSend` (fail closed: with no one registered it is refused).
+
 Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, so other clients show a file GnuPG
 opens. The literal data is the original file; its name, kind and size ride in signed notations
 (`filename@`, `media@` and `caption@lumigram.lumysia.net`), and the caption is encrypted with it. With Strip File Metadata on,
@@ -132,15 +145,21 @@ written to a `.partial` file that becomes the result only after the integrity an
 file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
 message with that media in place of the document; it is removed with the chat's encryption, the key or the account.
 
-A group of up to eleven people (you and ten others) encrypts to every member's key and refuses to send while someone has none; members
-come from Telegram's member list and are watched for changes. A key message signed by the sender's previous key
-replaces it without a warning, which is how a second device's new key or a rotated key arrives. Text that is already
+A group of up to 200 people encrypts to every member who shared a key and leaves out the others (strict mode: only
+keys the user trusted). The member list is read again right before each send (one server page, which is why 200),
+posting as the group or a channel is refused, and a toast says when who can read it changed; decrypting returns
+the signature's Intended Recipient Fingerprints, so Encryption Info names whom each message went to. A contact's new
+key takes over at once and their key message says so (`receiveKey(autoAccept:)`, `keepPreviousKey`); strict mode
+(`LumigramPeerKey.strict`, per chat) leaves an untrusted key out until Trust or verification. Trust and verification
+live on the person's entry, which groups share with the one-to-one chat. Send My Key records `offeredOwnKey` without
+turning the chat on. A key message signed by the sender's previous key replaces it without a note, which is how a
+second device's new key or a rotated key (Rotate My Key) arrives. Text that is already
 OpenPGP (an armored message, a cleartext signature, a `.pgp`/`.gpg`/`.asc` file) is sent as it is; a pasted public
 key is only offered, never taken as a contact's key.
 
 The search index (`index.rs`) is a file of AES-256-GCM sealed records under a key kept in the Keychain on this
 device only. It holds only messages this device decrypted and is deleted when search is turned off, the chat stops
-encrypting or the key is removed.
+encrypting or the key is removed. Entries of deleted messages are dropped at the next launch, like decrypted media.
 
 Every incoming encrypted message is parsed automatically, so a malformed one must never crash the app. The Rust
 crate builds with `panic=unwind` and catches panics at the C boundary. Telegram's own Rust libraries use
@@ -153,7 +172,9 @@ routines), and the other is renamed (it uses `llvm-nm` and `llvm-objcopy` from R
 build fails if anything else stays global or the panic runtime would come from outside.
 
 Tests run on Linux with GnuPG installed: `cd Lumigram/LumigramPGP/rust && LUMIGRAM_PGP_REQUIRE_GPG=1 cargo test
---release`. They round-trip messages and files with GnuPG in both directions (signed and unsigned, a
+--release`. They check that post-quantum and classic keys never mix and that GnuPG 2.4 falls back to the classic
+subkey, encrypt to a 200-person group, test the text size boundary (Chinese, emoji, post-quantum recipients) and
+damaged ML-KEM session keys, and round-trip messages and files with GnuPG in both directions (signed and unsigned, a
 passphrase-protected GnuPG key imported, an exported key opened by GnuPG), decrypt a 768 MB file in bounded memory,
 and feed the core tampered, unprotected, oversized and randomly mutated
 input, decompression bombs and packet floods, weak-hash signatures and keys, and messages re-encrypted to someone

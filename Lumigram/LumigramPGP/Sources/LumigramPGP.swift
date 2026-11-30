@@ -151,6 +151,12 @@ public enum LumigramPGP {
         return DecryptedFile(fileName: result.fileName, size: result.size, signature: result.signature.signature, notations: result.notations, quantumSafe: result.quantumSafe, recipients: result.recipients)
     }
 
+    /// `text` signed in the clear with `secretKey`, readable by anyone.
+    public static func clearsign(_ text: String, secretKey: String) throws -> String {
+        let result: Armored = try call(["op": "clearsign", "text": text, "secretKey": secretKey])
+        return result.armored
+    }
+
     /// Checks a cleartext-signed message against `senders`; the text is the signed text with plain line breaks.
     public static func verifyClearsigned(_ text: String, senders: [String]) throws -> Decrypted {
         let result: DecryptResult = try call(["op": "verifyClearsigned", "text": text, "senders": senders])
