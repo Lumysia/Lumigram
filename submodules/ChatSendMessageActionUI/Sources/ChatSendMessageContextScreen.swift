@@ -19,6 +19,7 @@ import TelegramAnimatedStickerNode
 import AnimatedStickerNode
 import ChatInputTextNode
 import UndoUI
+import LumigramCore
 
 func convertFrame(_ frame: CGRect, from fromView: UIView, to toView: UIView) -> CGRect {
     let sourceWindowFrame = fromView.convert(frame, to: nil)
@@ -573,6 +574,7 @@ final class ChatSendMessageContextScreenComponent: Component {
                             self.environment?.controller()?.dismiss()
                         }
                     )))
+                    if let title = lumigramSendWithoutEncryptingTitle(account: component.context.account.peerId.toInt64(), chat: component.peerId?.toInt64(), languageCode: environment.strings.baseLanguageCode) { items.append(.action(ContextMenuActionItem(id: AnyHashable("lumigramUnencrypted"), text: title, icon: { theme in generateTintedImage(image: UIImage(systemName: "lock.open"), color: theme.contextMenu.primaryColor) }, action: { [weak self] _, _ in guard let self, let component = self.component else { return }; self.environment?.controller()?.dismiss(); lumigramSendWithoutEncrypting(account: component.context.account.peerId.toInt64(), chat: component.peerId?.toInt64(), send: { component.sendMessage(.generic, nil) }) }))) } // MARK: Lumigram
                     
                     if sendMessage.canSendWhenOnline && canSchedule {
                         items.append(.action(ContextMenuActionItem(

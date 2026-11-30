@@ -12,6 +12,7 @@ import TextFormat
 import Markdown
 import Display
 import TelegramStringFormatting
+import LumigramUI
 
 struct ChatHistoryEntriesForViewState {
     private var messageStableIdToLocalId: [UInt32: Int64] = [:]
@@ -170,7 +171,7 @@ func chatHistoryEntriesForView(
     
     var count = 0
     loop: for entry in view.entries {
-        var message = entry.message.withAppliedEphemeralReplacementMessage()
+        var message = lumigramShownMessage(entry.message.withAppliedEphemeralReplacementMessage(), context: context) // MARK: Lumigram
         var isRead = entry.isRead
         
         var pinToTop = false
