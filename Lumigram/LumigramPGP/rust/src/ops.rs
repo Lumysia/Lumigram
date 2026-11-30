@@ -4,17 +4,18 @@ use std::io::Read;
 
 use pgp::{
     composed::{
-        ArmorOptions, DecryptionOptions, Deserializable, EncryptionCaps, KeyType, Message, MessageBuilder,
-        SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder, SubpacketConfig, TheRing,
+        ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, EncryptionCaps, EncryptionSeipdV1,
+        KeyType, Message, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey,
+        SubkeyParamsBuilder, SubpacketConfig, TheRing,
     },
     crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     packet::{Signature, SignatureType, Subpacket, SubpacketData},
     types::{
         CompressionAlgorithm, Fingerprint, KeyDetails, KeyVersion, Password, S2kParams, Seipdv1ReadMode, SigningKey,
-        StringToKey, Timestamp,
+        StringToKey, Tag, Timestamp,
     },
 };
-use rand::{Rng, thread_rng};
+use rand::{Rng, rngs::ThreadRng, thread_rng};
 use sha2::{Digest, Sha512};
 
 use crate::cert::{self, CertView, Component, KeyRef};
@@ -145,6 +146,103 @@ pub fn inspect_public(armored: &str) -> Result<KeyInfo> {
     let cert = parse_public(armored)?;
     let view = usable_view(&cert)?;
     key_info(&cert, &view)
+}
+
+/// Which of `certifiers` (public keys) certified a user ID of `armored`: an account's earlier key vouching for its
+/// new one, so a chat partner who trusted the earlier key takes the new one without a warning.
+pub fn certified_by(armored: &str, certifiers: &[String]) -> Result<Vec<String>> {
+    let cert = parse_public(armored)?;
+    let view = usable_view(&cert)?;
+    let mut found = Vec::new();
+    for certifier in certifiers.iter().filter_map(|c| parse_public(c).ok()) {
+        let certifier_view = cert::evaluate(&certifier);
+        if certifier_view.revoked || certifier_view.fingerprint == view.fingerprint {
+            continue;
+        }
+        let vouches = cert.details.users.iter().any(|user| {
+            view.user_ids.iter().any(|u| u.as_bytes() == user.id.id())
+                && user.signatures.iter().any(|sig| {
+                    let made = sig.created().map(Timestamp::as_secs).unwrap_or(0);
+                    sig.typ() == Some(SignatureType::CertGeneric)
+                        && strong_hash(sig.hash_alg())
+                        && certifier_view.is_valid_at(made)
+                        && sig
+                            .verify_third_party_certification(
+                                &cert.primary_key,
+                                &certifier.primary_key,
+                                Tag::UserId,
+                                &user.id,
+                            )
+                            .is_ok()
+                })
+        });
+        if vouches {
+            found.push(hex(&certifier_view.fingerprint));
+        }
+    }
+    Ok(found)
+}
+
+/// The public key to share for `secret`, certified by each of `certifiers` (the account's earlier secret keys) on its
+/// primary user ID: standard OpenPGP certifications, which GnuPG imports too.
+pub fn share_key(secret: &str, certifiers: &[&str]) -> Result<String> {
+    let key = parse_secret(secret)?;
+    let cert = key.to_public_key();
+    let view = usable_view(&cert)?;
+    let mut shared = cert::minimize(&cert, &view);
+    let mut rng = thread_rng();
+    for certifier in certifiers {
+        let Ok(old) = parse_secret(certifier) else { continue };
+        if old.primary_key.secret_params().is_encrypted() || old.primary_key.fingerprint() == view.fingerprint {
+            continue;
+        }
+        let old_view = cert::evaluate(&old.to_public_key());
+        if !old_view.is_valid_at(now()) {
+            continue;
+        }
+        let Some(user) = shared.details.users.first_mut() else { break };
+        let signed = user
+            .id
+            .sign_third_party(
+                &mut rng,
+                &old.primary_key,
+                &Password::empty(),
+                &shared.primary_key,
+                SignatureType::CertGeneric,
+            )
+            .map_err(Failure::internal)?;
+        user.signatures.extend(signed.signatures);
+    }
+    shared.to_armored_string(ArmorOptions::default()).map_err(Failure::internal)
+}
+
+pub struct Clearsigned {
+    /// The signed text with plain line breaks, dash-escaping removed.
+    pub text: String,
+    pub signature: SignatureStatus,
+}
+
+/// Checks a cleartext-signed message (`-----BEGIN PGP SIGNED MESSAGE-----`) against `senders`.
+pub fn verify_clearsigned(armored: &str, senders: &[String]) -> Result<Clearsigned> {
+    check_size(armored, MAX_ARMORED_MESSAGE)?;
+    let (message, _) = CleartextSignedMessage::from_string(armored).map_err(Failure::malformed)?;
+    if message.signatures().is_empty() || message.signatures().len() > crate::files::MAX_SIGNATURES {
+        return Err(Failure::new(Code::Malformed, "no or too many signatures"));
+    }
+    let certs = senders.iter().filter_map(|s| parse_public(s).ok()).collect::<Vec<_>>();
+    let signed = message.signed_text();
+    let sigs: Vec<&Signature> = message.signatures().iter().collect();
+    let verify = |index: usize, cert: &SignedPublicKey, k: &KeyRef| match k.component {
+        Component::Primary => sigs[index].verify(&cert.primary_key, signed.as_bytes()).is_ok(),
+        Component::Subkey(i) => sigs[index].verify(&cert.public_subkeys[i].key, signed.as_bytes()).is_ok(),
+    };
+    let (status, _) = judge_signatures(&sigs, &certs, &[], verify);
+    // A cleartext signature is public; naming recipients doesn't bind it to anyone.
+    let status = match status {
+        SignatureStatus::Readdressed(fingerprint) => SignatureStatus::Verified { fingerprint, addressed: false },
+        other => other,
+    };
+    Ok(Clearsigned { text: signed.replace("\r\n", "\n"), signature: status })
 }
 
 pub struct SecretInfo {
@@ -313,15 +411,82 @@ fn continues_cluster(next: &str) -> bool {
     })
 }
 
-enum Recipient<'k> {
+pub enum Recipient<'k> {
     Primary(&'k SignedPublicKey),
     Subkey(&'k pgp::composed::SignedPublicSubKey),
+}
+
+impl Recipient<'_> {
+    pub fn add_to<R: Read>(
+        &self,
+        builder: &mut MessageBuilder<'_, R, EncryptionSeipdV1>,
+        rng: &mut ThreadRng,
+    ) -> Result<()> {
+        match self {
+            Recipient::Primary(k) => builder.encrypt_to_key(&mut *rng, *k),
+            Recipient::Subkey(k) => builder.encrypt_to_key(&mut *rng, *k),
+        }
+        .map(|_| ())
+        .map_err(Failure::internal)
+    }
 }
 
 fn recipient<'k>(cert: &'k SignedPublicKey, key: &KeyRef) -> Recipient<'k> {
     match key.component {
         Component::Primary => Recipient::Primary(cert),
         Component::Subkey(i) => Recipient::Subkey(&cert.public_subkeys[i]),
+    }
+}
+
+/// Everything a message to `recipients` from `signer` needs: their certificates checked, the sender's signing key,
+/// and the fingerprints the signature names as recipients.
+pub struct EncryptionSetup {
+    key: SignedSecretKey,
+    own: SignedPublicKey,
+    own_view: CertView,
+    certs: Vec<SignedPublicKey>,
+    encryption_keys: Vec<(usize, KeyRef)>,
+    pub intended: Vec<Fingerprint>,
+}
+
+impl EncryptionSetup {
+    /// Recipients' certificates must be usable now; the sender is always a recipient too (their other devices).
+    pub fn new(recipients: &[String], signer: &str) -> Result<EncryptionSetup> {
+        if recipients.is_empty() || recipients.len() > MAX_SESSION_KEY_PACKETS - 1 {
+            return Err(Failure::new(Code::BadRequest, "1-15 recipients"));
+        }
+        let key = parse_secret(signer)?;
+        let own = key.to_public_key();
+        let own_view = usable_view(&own)?;
+        let certs = recipients.iter().map(|r| parse_public(r)).collect::<Result<Vec<_>>>()?;
+        let views = certs.iter().map(usable_view).collect::<Result<Vec<_>>>()?;
+        let t = now();
+        let mut intended: Vec<Fingerprint> = Vec::new();
+        let mut encryption_keys: Vec<(usize, KeyRef)> = Vec::new();
+        for (index, view) in views.iter().chain(std::iter::once(&own_view)).enumerate() {
+            if !intended.contains(&view.fingerprint) {
+                intended.push(view.fingerprint.clone());
+            }
+            let k = view.encryption_key(t).expect("usable_view checked it");
+            if !encryption_keys.iter().any(|(_, e)| e.fingerprint == k.fingerprint) {
+                encryption_keys.push((index, k.clone()));
+            }
+        }
+        if secret_signer(&key, &own_view).is_none() {
+            return Err(Failure::new(Code::NoSigningKey, "no secret signing key"));
+        }
+        Ok(EncryptionSetup { key, own, own_view, certs, encryption_keys, intended })
+    }
+
+    pub fn signing(&self) -> &dyn SigningKey {
+        secret_signer(&self.key, &self.own_view).expect("checked when set up")
+    }
+
+    pub fn targets(&self) -> Vec<Recipient<'_>> {
+        self.encryption_keys
+            .iter()
+            .map(|(index, k)| recipient(self.certs.get(*index).unwrap_or(&self.own), k))
+            .collect()
     }
 }
 
@@ -332,40 +497,13 @@ pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Vec<St
     if text.is_empty() {
         return Err(Failure::new(Code::BadRequest, "empty text"));
     }
-    if recipients.is_empty() || recipients.len() > MAX_SESSION_KEY_PACKETS - 1 {
-        return Err(Failure::new(Code::BadRequest, "1-15 recipients"));
-    }
-    let key = parse_secret(signer)?;
-    let own = key.to_public_key();
-    let own_view = usable_view(&own)?;
-    let signing =
-        secret_signer(&key, &own_view).ok_or_else(|| Failure::new(Code::NoSigningKey, "no secret signing key"))?;
-
-    let certs = recipients.iter().map(|r| parse_public(r)).collect::<Result<Vec<_>>>()?;
-    let views = certs.iter().map(usable_view).collect::<Result<Vec<_>>>()?;
-    let t = now();
-    let mut targets: Vec<Recipient> = Vec::new();
-    let mut seen = Vec::new();
-    let mut intended: Vec<Fingerprint> = Vec::new();
-    for cert in certs.iter().chain(std::iter::once(&own)) {
-        let fp = cert.primary_key.fingerprint();
-        if !intended.contains(&fp) {
-            intended.push(fp);
-        }
-    }
-    for (cert, view) in certs.iter().chain(std::iter::once(&own)).zip(views.iter().chain(std::iter::once(&own_view))) {
-        let k = view.encryption_key(t).expect("usable_view checked it");
-        if !seen.contains(&k.fingerprint) {
-            seen.push(k.fingerprint.clone());
-            targets.push(recipient(cert, k));
-        }
-    }
-
+    let setup = EncryptionSetup::new(recipients, signer)?;
+    let targets = setup.targets();
     let mut budget = CHUNK_BYTES;
     'retry: loop {
         let mut out = Vec::new();
         for piece in split_text(text, budget) {
-            let armored = encrypt_one(piece, &targets, &intended, signing)?;
+            let armored = encrypt_one(piece, &targets, &setup.intended, setup.signing())?;
             if armored.len() > MAX_MESSAGE_CHARS {
                 if budget <= 64 {
                     return Err(Failure::new(Code::TooLarge, "recipients' keys leave no room for text"));
@@ -380,8 +518,12 @@ pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Vec<St
 }
 
 /// The signature names every recipient (RFC 9580 Intended Recipient Fingerprint), so it can't be re-encrypted to
-/// someone else and still pass as written to them.
-fn signature_subpackets(signing: &dyn SigningKey, intended: &[Fingerprint]) -> Result<SubpacketConfig> {
+/// someone else and still pass as written to them. `extra` adds hashed subpackets (notations).
+pub fn signature_subpackets(
+    signing: &dyn SigningKey,
+    intended: &[Fingerprint],
+    extra: Vec<Subpacket>,
+) -> Result<SubpacketConfig> {
     let mut hashed = vec![
         Subpacket::regular(SubpacketData::IssuerFingerprint(signing.fingerprint())),
         Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())),
@@ -393,10 +535,9 @@ fn signature_subpackets(signing: &dyn SigningKey, intended: &[Fingerprint]) -> R
         unhashed.push(Subpacket::regular(SubpacketData::IssuerKeyId(signing.legacy_key_id())));
     }
     let collect = |v: Vec<pgp::errors::Result<Subpacket>>| v.into_iter().collect::<pgp::errors::Result<Vec<_>>>();
-    Ok(SubpacketConfig::UserDefined {
-        hashed: collect(hashed).map_err(Failure::internal)?,
-        unhashed: collect(unhashed).map_err(Failure::internal)?,
-    })
+    let mut hashed = collect(hashed).map_err(Failure::internal)?;
+    hashed.extend(extra);
+    Ok(SubpacketConfig::UserDefined { hashed, unhashed: collect(unhashed).map_err(Failure::internal)? })
 }
 
 fn encrypt_one(
@@ -410,8 +551,8 @@ fn encrypt_one(
         MessageBuilder::from_bytes("", piece.as_bytes().to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     for target in targets {
         match target {
-            Recipient::Primary(k) => builder.encrypt_to_key(&mut rng, k),
-            Recipient::Subkey(k) => builder.encrypt_to_key(&mut rng, k),
+            Recipient::Primary(k) => builder.encrypt_to_key(&mut rng, *k),
+            Recipient::Subkey(k) => builder.encrypt_to_key(&mut rng, *k),
         }
         .map_err(Failure::internal)?;
     }
@@ -419,7 +560,7 @@ fn encrypt_one(
         signing,
         Password::empty(),
         HashAlgorithm::Sha256,
-        signature_subpackets(signing, intended)?,
+        signature_subpackets(signing, intended, Vec::new())?,
     );
     builder.to_armored_string(&mut rng, ArmorOptions::default()).map_err(Failure::internal)
 }
@@ -511,12 +652,12 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decryp
     if data.len() > MAX_OUTPUT {
         return Err(Failure::new(Code::TooLarge, "decrypted message too large"));
     }
-    let signature = check_signatures(&message, &sender_certs, &key.primary_key.fingerprint());
+    let signature = check_signatures(&message, &sender_certs, &[key.primary_key.fingerprint()]);
     let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
     Ok(Decrypted { text, signature })
 }
 
-fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {
+pub fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {
     match message {
         Message::Signed { reader, .. } => (0..reader.num_signatures()).filter_map(|i| reader.signature(i)).collect(),
         _ => Vec::new(),
@@ -553,11 +694,34 @@ fn intended_recipients(sig: &Signature) -> Vec<&Fingerprint> {
         .unwrap_or_default()
 }
 
-fn check_signatures(message: &Message<'_>, senders: &[SignedPublicKey], us: &Fingerprint) -> SignatureStatus {
+pub fn check_signatures(message: &Message<'_>, senders: &[SignedPublicKey], ours: &[Fingerprint]) -> SignatureStatus {
+    check_signatures_at(message, senders, ours).0
+}
+
+/// The status, and which signature it comes from when one verified.
+pub fn check_signatures_at(
+    message: &Message<'_>,
+    senders: &[SignedPublicKey],
+    ours: &[Fingerprint],
+) -> (SignatureStatus, Option<usize>) {
     let sigs = signatures(message);
     if sigs.is_empty() {
-        return SignatureStatus::Unsigned;
+        return (SignatureStatus::Unsigned, None);
     }
+    let verify = |index: usize, cert: &SignedPublicKey, k: &KeyRef| match k.component {
+        Component::Primary => message.verify_nested_explicit(index, cert).is_ok(),
+        Component::Subkey(i) => message.verify_nested_explicit(index, &cert.public_subkeys[i]).is_ok(),
+    };
+    judge_signatures(&sigs, senders, ours, verify)
+}
+
+/// The verdict over `sigs` (in a message or a cleartext signature), `verify` checking one with a sender's key.
+pub fn judge_signatures(
+    sigs: &[&Signature],
+    senders: &[SignedPublicKey],
+    ours: &[Fingerprint],
+    verify: impl Fn(usize, &SignedPublicKey, &KeyRef) -> bool,
+) -> (SignatureStatus, Option<usize>) {
     let views: Vec<CertView> = senders.iter().map(cert::evaluate).collect();
     let mut named_sender = false;
     for (index, sig) in sigs.iter().enumerate() {
@@ -569,26 +733,23 @@ fn check_signatures(message: &Message<'_>, senders: &[SignedPublicKey], us: &Fin
                 }
                 named_sender = true;
                 let usable = view.signing_keys_at(made).iter().any(|u| u.fingerprint == k.fingerprint);
-                let verifies = match k.component {
-                    Component::Primary => message.verify_nested_explicit(index, cert).is_ok(),
-                    Component::Subkey(i) => message.verify_nested_explicit(index, &cert.public_subkeys[i]).is_ok(),
-                };
                 let document = matches!(sig.typ(), Some(SignatureType::Binary | SignatureType::Text));
-                if usable && verifies && document && strong_hash(sig.hash_alg()) {
+                if usable && document && strong_hash(sig.hash_alg()) && verify(index, cert, k) {
                     let recipients = intended_recipients(sig);
-                    if !recipients.is_empty() && !recipients.contains(&us) {
-                        return SignatureStatus::Readdressed(hex(&view.fingerprint));
+                    if !recipients.is_empty() && !recipients.iter().any(|r| ours.contains(r)) {
+                        return (SignatureStatus::Readdressed(hex(&view.fingerprint)), Some(index));
                     }
-                    return SignatureStatus::Verified {
+                    let status = SignatureStatus::Verified {
                         fingerprint: hex(&view.fingerprint),
                         addressed: !recipients.is_empty(),
                     };
+                    return (status, Some(index));
                 }
             }
         }
     }
     if named_sender {
-        return SignatureStatus::Bad;
+        return (SignatureStatus::Bad, None);
     }
     let issuer = sigs.first().and_then(|s| {
         s.issuer_fingerprint()
@@ -596,7 +757,7 @@ fn check_signatures(message: &Message<'_>, senders: &[SignedPublicKey], us: &Fin
             .map(|f| hex(f))
             .or_else(|| s.issuer_key_id().first().map(|id| id.as_ref().iter().map(|b| format!("{b:02X}")).collect()))
     });
-    SignatureStatus::UnknownSigner(issuer)
+    (SignatureStatus::UnknownSigner(issuer), None)
 }
 
 fn issued_by(sig: &Signature, key: &KeyRef) -> bool {
