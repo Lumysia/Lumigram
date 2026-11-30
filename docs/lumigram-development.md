@@ -103,10 +103,14 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   messages are read too. `Sources/LumigramPGP.swift` is the Swift side.
 - `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
   decrypting closures at launch (`lumigramStartEncryption`).
-- `LumigramUI/Sources/LumigramEncryption*.swift`: keys (the secret key is one Keychain item per account; contacts'
-  keys are a JSON file per account in the app group), decrypting with an in-memory cache, key messages and trust on
-  first use, the outgoing transform, the screens and the message menu.
-- `LumigramBase/Sources/LocalDrafts.swift`: the chats whose drafts TelegramCore keeps off the cloud.
+- `LumigramUI/Sources/LumigramEncryption*.swift`: `Rules` holds the decisions in plain values (when a chat
+  encrypts, how key messages are trusted and ordered, how own keys are stored and picked); `Contacts` is the JSON file
+  of contacts' keys per account in the app group; `Keychain` stores own secret keys, one item per key named
+  `<account>:<fingerprint>`, never deleting one before its replacement is stored; the rest decrypts with an
+  in-memory cache, transforms what is sent, and has the screens and the message menu.
+- `LumigramBase/Sources/EncryptedChats.swift`: the chats where text may leave only encrypted, published by LumigramUI.
+  TelegramCore reads it to keep drafts off the cloud and, in `enqueueMessages(transaction:…)` and the two standalone
+  send functions, to refuse plain text (captions, share-sheet comments, Siri) and to hold media until the user agrees.
 
 Every incoming encrypted message is parsed automatically, so a malformed one must never crash the app. The Rust
 crate builds with `panic=unwind` and catches panics at the C boundary. Telegram's own Rust libraries use
@@ -120,9 +124,14 @@ build fails if anything else stays global or the panic runtime would come from o
 
 Tests run on Linux with GnuPG installed: `cd Lumigram/LumigramPGP/rust && LUMIGRAM_PGP_REQUIRE_GPG=1 cargo test
 --release`. They round-trip with GnuPG in both directions (signed and unsigned, a passphrase-protected GnuPG key
-imported, an exported key opened by GnuPG), and feed the core tampered, unprotected, oversized, compressed and
-randomly mutated input. `.github/workflows/lumigram-pgp.yml` runs them with `cargo audit` on changes and weekly;
+imported, an exported key opened by GnuPG), and feed the core tampered, unprotected, oversized and randomly mutated
+input, decompression bombs and packet floods, weak-hash signatures and keys, and messages re-encrypted to someone
+they weren't written for. `.github/workflows/lumigram-pgp.yml` runs them with `cargo audit` on changes and weekly;
 `rust/.cargo/audit.toml` lists the known advisories in rPGP's dependencies with the reason each doesn't apply.
+
+The Swift decisions run on Linux too: `cd Lumigram && swift test` (Swift 6.2; `Package.swift` builds LumigramBase,
+LumigramCore and the two plain-Swift files of LumigramUI, with `Tests/Shims` standing in for ImageIO). The same
+workflow runs them.
 
 Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp`, run the tests, and commit
 `Cargo.lock`. When MODULE.bazel moves to a new Rust version, change the `llvm-tools` version and checksums in
