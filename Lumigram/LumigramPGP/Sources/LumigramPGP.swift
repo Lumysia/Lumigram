@@ -60,6 +60,8 @@ public enum LumigramPGP {
         public let signature: Signature
         /// Encrypted only to post-quantum keys.
         public let quantumSafe: Bool
+        /// Whom the sender encrypted it to (fingerprints the verified signature names), empty if unverified.
+        public let recipients: [String]
     }
 
     public struct Upgraded: Decodable {
@@ -112,7 +114,7 @@ public enum LumigramPGP {
     /// Decrypts one armored message; `senders` are the public keys allowed to have signed it.
     public static func decrypt(message: String, secretKey: String, senders: [String]) throws -> Decrypted {
         let result: DecryptResult = try call(["op": "decrypt", "message": message, "secretKey": secretKey, "senders": senders])
-        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: result.quantumSafe ?? false)
+        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: result.quantumSafe ?? false, recipients: result.recipients ?? [])
     }
 
     /// A name and value carried in a file's signature (OpenPGP notation), inside the encryption.
@@ -133,6 +135,7 @@ public enum LumigramPGP {
         public let signature: Signature
         public let notations: [Notation]
         public let quantumSafe: Bool
+        public let recipients: [String]
     }
 
     /// Encrypts the file at `input` into `output` (an OpenPGP file GnuPG opens), signed and carrying `notations`.
@@ -145,13 +148,13 @@ public enum LumigramPGP {
     /// whole file decrypted and its integrity check passed.
     public static func decryptFile(input: String, output: String, secretKeys: [String], senders: [String]) throws -> DecryptedFile {
         let result: DecryptFileResult = try call(["op": "decryptFile", "input": input, "output": output, "secretKeys": secretKeys, "senders": senders])
-        return DecryptedFile(fileName: result.fileName, size: result.size, signature: result.signature.signature, notations: result.notations, quantumSafe: result.quantumSafe)
+        return DecryptedFile(fileName: result.fileName, size: result.size, signature: result.signature.signature, notations: result.notations, quantumSafe: result.quantumSafe, recipients: result.recipients)
     }
 
     /// Checks a cleartext-signed message against `senders`; the text is the signed text with plain line breaks.
     public static func verifyClearsigned(_ text: String, senders: [String]) throws -> Decrypted {
         let result: DecryptResult = try call(["op": "verifyClearsigned", "text": text, "senders": senders])
-        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: false)
+        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: false, recipients: [])
     }
 
     /// The public key to share for `secretKey`, certified by `certifiers` (the account's earlier secret keys), so
@@ -254,6 +257,7 @@ public enum LumigramPGP {
         let text: String
         let signature: SignatureResult
         let quantumSafe: Bool?
+        let recipients: [String]?
     }
 
     private struct DecryptFileResult: Decodable {
@@ -262,6 +266,7 @@ public enum LumigramPGP {
         let signature: SignatureResult
         let notations: [Notation]
         let quantumSafe: Bool
+        let recipients: [String]
     }
 
     private struct Response<T: Decodable>: Decodable {

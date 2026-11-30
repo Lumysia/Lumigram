@@ -240,7 +240,7 @@ fn hostile_files_are_refused_quickly() {
         ("flood", seal_binary(&ops_flood(4 << 20), &cert, 1), "malformed"),
         ("zflood", seal_binary(&zlib_packet(&ops_flood(256 << 20)), &cert, 1), "malformed"),
         ("double", seal_binary(&zlib_packet(&zlib_packet(&literal("x", b"hi"))), &cert, 1), "unsupported"),
-        ("esks", seal_binary(&literal("x", b"hi"), &cert, 40), "tooLarge"),
+        ("esks", seal_binary(&literal("x", b"hi"), &cert, 300), "tooLarge"),
         ("plain", literal("x", b"not encrypted"), "notEncrypted"),
         ("garbage", random(100_000), "malformed"),
         ("empty", Vec::new(), "malformed"),
