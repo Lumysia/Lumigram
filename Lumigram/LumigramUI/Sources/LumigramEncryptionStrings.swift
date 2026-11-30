@@ -193,7 +193,7 @@ extension LumigramStrings {
     // Phase 2: media, groups, pass-through, notifications, search
     var encryptedForSomeoneElse: String { self.text("🔒 Encrypted for someone else", zh: "🔒 加密给别人的消息") }
     var memberKey: String { self.text("🔑 Encryption key · added", zh: "🔑 加密密钥 · 已添加") }
-    var membersWithoutKeysAlert: String { self.text("Not sent: someone in this group has no key yet.", zh: "没有发送：群里有人还没有密钥。") }
+    var membersWithoutKeysAlert: String { self.text("Not sent: no one here has shared a key yet.", zh: "没有发送：这里还没有人共享密钥。") }
     var groupUnavailableAlert: String { self.text("Not sent: this group's members aren't known yet, or it has too many.", zh: "没有发送：还不知道群成员，或群人数太多。") }
     var liveLocationRefused: String { self.text("Live locations can't be encrypted.", zh: "实时位置无法加密。") }
     var cantEncryptThis: String { self.text("This can't be encrypted. Long-press Send to send it without encrypting.", zh: "这个无法加密。长按发送键可以不加密发送。") }
@@ -216,7 +216,36 @@ extension LumigramStrings {
     var searchPlaceholder: String { self.text("Search", zh: "搜索") }
     var searchIsOff: String { self.text("Turn on search in Lumigram settings first.", zh: "请先在 Lumigram 设置里打开搜索。") }
     var searchNoResults: String { self.text("No results", zh: "没有结果") }
-    var membersWithoutKeysHeader: String { self.text("No Key Yet", zh: "还没有密钥") }
-    var membersWithoutKeysFooter: String { self.text("They need Lumigram with encryption turned on here.", zh: "他们需要在这里用 Lumigram 打开加密。") }
+    var strictDefault: String { self.text("Strict Mode for New Chats", zh: "新聊天默认严格模式") }
+    var strictMode: String { self.text("Strict Mode", zh: "严格模式") }
+    var strictFooter: String { self.text("Only keys you trust get your messages.", zh: "只有你信任的密钥能收到你的消息。") }
+    var trust: String { self.text("Trust", zh: "信任") }
+    var notTrustedHeader: String { self.text("Not Trusted Yet", zh: "尚未信任") }
+    var keepPreviousKey: String { self.text("Keep Previous Key", zh: "保留之前的密钥") }
+    var verify: String { self.text("Verify", zh: "验证") }
+    var keySwitchedBubble: String { self.text("🔑 Their key changed", zh: "🔑 对方的密钥变了") }
+    var cantReadHeader: String { self.text("Can't Read", zh: "读不到") }
+    func cantReadToast(_ names: String) -> String { self.text("\(names) can't read this.", zh: "\(names) 读不到这条。") }
+    func sharedKeyToast(_ names: String) -> String { self.text("\(names) shared a key.", zh: "\(names) 共享了密钥。") }
+    func encryptedTo(_ names: String) -> String { self.text("Encrypted to \(names).", zh: "加密给：\(names)。") }
+    func notEncryptedTo(_ names: String) -> String { self.text("Not to \(names).", zh: "没有加密给：\(names)。") }
+    var you: String { self.text("you", zh: "你") }
+    var verifyInPerson: String { self.text("Verify in Person", zh: "当面验证") }
+    var scan: String { self.text("Scan", zh: "扫描") }
+    var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }
+    var codesDiffer: String { self.text("The codes don't match.", zh: "代码不一致。") }
+    var rotateKey: String { self.text("Rotate My Key", zh: "更换我的密钥") }
+    var rotateKeyConfirm: String { self.text("Make a new key? Older messages stay readable.", zh: "创建新密钥？旧消息仍然能读。") }
+    var quantumSafe: String { self.text("Quantum-safe encryption.", zh: "抗量子加密。") }
+    var sendEncrypted: String { self.text("Send Encrypted", zh: "加密发送") }
+    var sendMyKey: String { self.text("Send My Key", zh: "发送我的密钥") }
+    var sendMyKeyBack: String { self.text("Send My Key Back", zh: "回发我的密钥") }
+    func sendMyKeyConfirm(_ name: String) -> String {
+        self.text("Send your key “\(name)” here, without turning on encryption?", zh: "只把你的密钥“\(name)”发到这里，不打开加密？")
+    }
+    func sendMyKeyCreatesKey(_ name: String) -> String {
+        self.text("Create your key “\(name)” and send it here, without turning on encryption?", zh: "创建你的密钥“\(name)”并发到这里，不打开加密？")
+    }
+    var sentAsGroupRefused: String { self.text("Not sent: encrypted messages can't be sent as the group or a channel.", zh: "没有发送：不能以群或频道的身份发送加密消息。") }
     var groupTooLarge: String { self.text("Groups up to \(LumigramEncryptionRules.maxGroupMembers + 1) members can be encrypted.", zh: "最多 \(LumigramEncryptionRules.maxGroupMembers + 1) 人的群可以加密。") }
 }

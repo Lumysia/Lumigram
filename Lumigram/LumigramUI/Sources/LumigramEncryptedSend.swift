@@ -16,7 +16,7 @@ enum LumigramEncryptedSend {
         let reason: String
     }
 
-    static func send(sharedContext: SharedAccountContext, account: Int64, peerId: Int64, messages: [Any]) {
+    static func send(sharedContext: SharedAccountContext, account: Int64, peerId: Int64, messages: [Any], oneOff: Bool) {
         let enqueued = messages.compactMap { $0 as? EnqueueMessage }
         guard !enqueued.isEmpty else {
             return
@@ -27,22 +27,65 @@ enum LumigramEncryptedSend {
             guard let context = accounts.first(where: { $0.1.account.peerId.toInt64() == account })?.1 else {
                 return
             }
-            self.send(context: context, peerId: EnginePeer.Id(peerId), messages: enqueued)
+            self.send(context: context, peerId: EnginePeer.Id(peerId), messages: enqueued, oneOff: oneOff)
         })
     }
 
-    static func send(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage]) {
+    static func send(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], oneOff: Bool) {
         let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
-        let parts = messages.map { self.encrypted($0, context: context, peerId: peerId, strings: strings) }
-        let _ = (combineLatest(parts)
+        // A group's members are read again first, and nothing goes out as the group or a channel.
+        let ready: Signal<Void, Refusal>
+        if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
+            ready = LumigramEncryptedGroups.postsAsSomeoneElse(context: context, group: peerId)
+            |> castError(Refusal.self)
+            |> mapToSignal { someoneElse -> Signal<Void, Refusal> in
+                if someoneElse {
+                    return .fail(Refusal(reason: strings.sentAsGroupRefused))
+                }
+                return LumigramEncryptedGroups.refresh(context: context, group: peerId) |> castError(Refusal.self)
+            }
+        } else {
+            ready = .single(Void())
+        }
+        let _ = (ready
+        |> mapToSignal { _ -> Signal<[[EnqueueMessage]], Refusal> in
+            return combineLatest(messages.map { self.encrypted($0, context: context, peerId: peerId, strings: strings, oneOff: oneOff) })
+        }
         |> take(1)
         |> deliverOnMainQueue).start(next: { parts in
             let replacements = parts.flatMap { $0 }
             if !replacements.isEmpty {
                 let _ = enqueueMessages(account: context.account, peerId: peerId, messages: replacements).start()
+                if LumigramEncryptedGroups.isGroup(peerId.toInt64()) {
+                    self.tellGroupChanges(context: context, group: peerId, strings: strings)
+                }
             }
         }, error: { refusal in
             lumigramAlert(context, refusal.reason)
+        })
+    }
+
+    /// A quiet note when who reads the group changed since the last send: someone new who can't read it (a member
+    /// the server added stays visible), or someone who shared a key.
+    private static func tellGroupChanges(context: AccountContext, group: EnginePeer.Id, strings: LumigramStrings) {
+        let changes = LumigramEncryptedGroups.changesSinceLastSend(account: context.account.peerId.toInt64(), group: group.toInt64())
+        let ids = Set(changes.sharedKey + changes.cantRead).map { EnginePeer.Id($0) }
+        guard !ids.isEmpty else {
+            return
+        }
+        let _ = (context.engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
+        |> deliverOnMainQueue).start(next: { peers in
+            let names = { (members: [Int64]) -> String in
+                return members.compactMap { peers[EnginePeer.Id($0)].flatMap { $0?.compactDisplayTitle } }.joined(separator: ", ")
+            }
+            var lines: [String] = []
+            if !changes.cantRead.isEmpty {
+                lines.append(strings.cantReadToast(names(changes.cantRead)))
+            }
+            if !changes.sharedKey.isEmpty {
+                lines.append(strings.sharedKeyToast(names(changes.sharedKey)))
+            }
+            lumigramToast(context, lines.joined(separator: "\n"))
         })
     }
 
@@ -53,7 +96,7 @@ enum LumigramEncryptedSend {
         return kept
     }
 
-    private static func encrypted(_ message: EnqueueMessage, context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings) -> Signal<[EnqueueMessage], Refusal> {
+    private static func encrypted(_ message: EnqueueMessage, context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings, oneOff: Bool) -> Signal<[EnqueueMessage], Refusal> {
         guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _) = message else {
             return .single([message])
         }
@@ -65,11 +108,17 @@ enum LumigramEncryptedSend {
             if text.isEmpty {
                 return .single([])
             }
-            switch LumigramEncryptionEngine.outgoing(text, account: account, chat: peerId.toInt64(), strings: strings) {
+            switch LumigramEncryptionEngine.outgoing(text, account: account, chat: peerId.toInt64(), strings: strings, oneOff: oneOff) {
             case .plain:
                 return .single([make(text, nil)])
             case let .encrypted(texts):
                 return .single(texts.map { make($0, nil) })
+            case .file:
+                return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, text: text, strings: strings, oneOff: oneOff)
+                |> map { encrypted -> [EnqueueMessage] in
+                    let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
+                    return keyMessages + [make("", .standalone(media: encrypted.file))]
+                }
             case let .refused(reason):
                 return .fail(Refusal(reason: reason))
             }
@@ -93,7 +142,7 @@ enum LumigramEncryptedSend {
         }
         // A timer or view-once can't be kept: the receiving Lumigram shows its own decrypted copy.
         if (media is TelegramMediaImage || media is TelegramMediaFile) && !attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute }) {
-            return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, media: mediaReference, caption: text, strings: strings)
+            return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, media: mediaReference, caption: text, strings: strings, oneOff: oneOff)
             |> map { encrypted -> [EnqueueMessage] in
                 let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
                 return keyMessages + [make("", .standalone(media: encrypted.file))]

@@ -65,6 +65,25 @@ enum LumigramEncryptionSearch {
         }
     }
 
+    /// Notes a long text this device decrypted from a file.
+    static func add(account: Int64, chat: Int64, id: Int32, timestamp: Int32, text: String) {
+        guard self.isOn else {
+            return
+        }
+        self.queue.async {
+            self.lock.lock()
+            self.pending.append(LumigramPGP.Index.Record(account: account, chat: chat, id: id, timestamp: timestamp, text: text))
+            let schedule = !self.flushScheduled
+            self.flushScheduled = true
+            self.lock.unlock()
+            if schedule {
+                self.queue.after(2.0) {
+                    self.flush()
+                }
+            }
+        }
+    }
+
     private static func flush() {
         self.lock.lock()
         let records = self.pending
