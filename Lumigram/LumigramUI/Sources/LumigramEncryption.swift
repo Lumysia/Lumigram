@@ -97,6 +97,10 @@ enum LumigramEncryptionEngine {
                     TextAlertAction(type: .destructiveAction, title: strings.send, action: {
                         LumigramEncryptedChats.allowPlainOnce(account: account, peerId: chat)
                         send()
+                        // Whatever happened to that send, the choice doesn't carry over to the next message.
+                        Queue.mainQueue().after(2.0) {
+                            LumigramEncryptedChats.clearPlainOnce(account: account, peerId: chat)
+                        }
                     }),
                 ]), on: .root)
             }

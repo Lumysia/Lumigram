@@ -121,3 +121,36 @@ final class ChatNameTests: XCTestCase {
         XCTAssertEqual(LumigramEncryptionRules.chatName(account: 10, chat: -5, isGroup: true), LumigramEncryptionRules.chatName(account: 11, chat: -5, isGroup: true))
     }
 }
+
+/// M6: Send Encrypted never runs out into a plain send; Send Without Encryption doesn't carry over.
+final class OneOffTokenTests: XCTestCase {
+    private let account: Int64 = 7_100_002
+
+    override func tearDown() {
+        LumigramEncryptedChats.now = Date.init
+        LumigramEncryptedChats.set([], account: self.account)
+    }
+
+    func testSendEncryptedOutlivesASlowSend() {
+        var now = Date(timeIntervalSince1970: 1000)
+        LumigramEncryptedChats.now = { now }
+        var held = 0
+        LumigramEncryptedChats.encrypt = { _, _, _, oneOff in held += oneOff ? 1 : 0 }
+        defer { LumigramEncryptedChats.encrypt = nil }
+        LumigramEncryptedChats.allowEncryptOnce(account: self.account, peerId: 9)
+        now = now.addingTimeInterval(90) // photos from iCloud
+        let photo = LumigramEncryptedChats.Outgoing(text: "", hasMedia: true, fileName: "IMG.jpg", mimeType: "image/jpeg")
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([photo], account: self.account, peerId: 9, messages: ["photo"]))
+        XCTAssertEqual(held, 1, "encrypted, not sent in the clear")
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([photo], account: self.account, peerId: 9, messages: ["photo"]), "used once")
+    }
+
+    func testSendWithoutEncryptionIsClearedAfterItsSend() {
+        LumigramEncryptedChats.set([9], account: self.account)
+        LumigramEncryptedChats.allowPlainOnce(account: self.account, peerId: 9)
+        XCTAssertTrue(LumigramEncryptedChats.hasPlainOnce(account: self.account, peerId: 9))
+        LumigramEncryptedChats.clearPlainOnce(account: self.account, peerId: 9)
+        let text = LumigramEncryptedChats.Outgoing(text: "hi", hasMedia: false, fileName: nil, mimeType: nil)
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([text], account: self.account, peerId: 9))
+    }
+}
