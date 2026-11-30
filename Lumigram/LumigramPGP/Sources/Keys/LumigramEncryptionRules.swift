@@ -311,6 +311,23 @@ public enum LumigramEncryptionRules {
         return look(before) != look(after)
     }
 
+    /// Whether an encrypted file near the screen is decrypted without a tap: only in a chat that encrypts (or for our
+    /// own file), once it is on this device, or when it fits the most generous of Telegram's automatic download limits
+    /// on for this chat and network (`autoDownloadLimits`: photos, videos, files; what the file holds is hidden, and
+    /// its size is seen anyway) and `limit`. Anything else waits for a tap.
+    public static func decryptsWithoutTap(chatEncrypts: Bool, ours: Bool, downloaded: Bool, autoDownloadLimits: [Int64], size: Int64?, limit: Int64) -> Bool {
+        guard chatEncrypts || ours else {
+            return false
+        }
+        if downloaded {
+            return true
+        }
+        guard let size, size >= 0, let generous = autoDownloadLimits.max() else {
+            return false
+        }
+        return size <= min(generous, limit)
+    }
+
     /// Turning on sends nothing: our current key went to this chat already, and in a one-to-one chat their key is
     /// known (the chat was on before, or they sent theirs after ours).
     public static func turnsOnWithoutSending(_ entry: LumigramPeerKey, ownVersion: String) -> Bool {
