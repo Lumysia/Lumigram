@@ -181,7 +181,9 @@ public enum LumigramEncryptionRules {
     /// order they happen to be shown in: the chat opens at its newest messages.
     /// `autoAccept`: a new key takes over at once (Signal's way) and the bubble says it changed; otherwise it waits
     /// for the user (Warn on Every Key Change). A key the user rejected never takes over on its own.
-    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, vouchedByCurrent: Bool = false, autoAccept: Bool = false) -> LumigramKeyBubble {
+    /// `merge`: two copies of the same key as one (`LumigramPGP.mergePublic`); without it a stored copy is never
+    /// replaced, since a copy may lack parts the stored one has (the post-quantum subkey, a revocation).
+    public static func receiveKey(_ entry: inout LumigramPeerKey, fingerprint: String, publicKey: String, messageId: Int32, vouchedByCurrent: Bool = false, autoAccept: Bool = false, merge: ((_ stored: String, _ incoming: String) -> String?)? = nil) -> LumigramKeyBubble {
         let incoming = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: publicKey, messageId: messageId)
         let isNewer = { (key: LumigramPeerKey.Key) -> Bool in key.messageId.map { messageId > $0 } ?? true }
         guard let current = entry.key else {
@@ -195,10 +197,10 @@ public enum LumigramEncryptionRules {
             return self.bubble(entry)
         }
         if current.fingerprint == fingerprint {
-            // A newer copy of the same key (a new expiry date, a new subkey): the primary key signs it, so it is
-            // as trustworthy as the copy it replaces.
-            if isNewer(current) {
-                entry.key = incoming
+            // Another copy of the same key (a new expiry date, a new subkey, or one with parts cut out): merged with
+            // the stored one, so whatever either has stays, and a revocation or the newest binding wins.
+            if current.publicKey != publicKey, let merged = merge?(current.publicKey, publicKey), merged != current.publicKey {
+                entry.key = LumigramPeerKey.Key(fingerprint: fingerprint, publicKey: merged, messageId: max(current.messageId ?? messageId, messageId))
             }
             return self.bubble(entry)
         }
@@ -312,6 +314,12 @@ public enum LumigramEncryptionRules {
             return .encrypted
         }
         return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .encrypted : .waiting
+    }
+
+    /// The name of a chat in signatures (`chat@lumigram.lumysia.net`), the same on every member's phone: the group's
+    /// id, or both people's ids for a one-to-one chat. A message signed for one chat and shown in another is re-sent.
+    public static func chatName(account: Int64, chat: Int64, isGroup: Bool) -> String {
+        return isGroup ? "group:\(chat)" : "users:\(min(account, chat)):\(max(account, chat))"
     }
 
     /// Turn Off: only what the user sends stops being encrypted. Their key, its trust and the keys exchanged stay,

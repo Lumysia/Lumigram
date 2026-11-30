@@ -13,8 +13,8 @@ use pgp::{
         sym::SymmetricKeyAlgorithm,
     },
     packet::{
-        KeyFlags, PubKeyInner, PublicSubkey, SecretSubkey, Signature, SignatureConfig, SignatureType, Subpacket,
-        SubpacketData,
+        KeyFlags, Notation, PubKeyInner, PublicSubkey, SecretSubkey, Signature, SignatureConfig, SignatureType,
+        Subpacket, SubpacketData,
     },
     types::{
         CompressionAlgorithm, Fingerprint, KeyDetails, KeyVersion, Password, PlainSecretParams, PublicParams,
@@ -156,8 +156,53 @@ pub fn inspect_public(armored: &str) -> Result<KeyInfo> {
     key_info(&cert, &view)
 }
 
-/// Which of `certifiers` (public keys) certified a user ID of `armored`: an account's earlier key vouching for its
-/// new one, so a chat partner who trusted the earlier key takes the new one without a warning.
+/// Two copies of the same key (same primary fingerprint) as one: every subkey, user ID and signature either has, so
+/// a copy missing a part (the post-quantum subkey, a revocation, a newer binding) can't take it away. While the key is
+/// usable the result is minimized like a shared key (live subkeys with their newest binding); once it is revoked or
+/// expired the whole union is kept, so it stays unusable.
+pub fn merge_public(stored: &str, incoming: &str) -> Result<String> {
+    fn add_all(into: &mut Vec<Signature>, from: Vec<Signature>) {
+        for sig in from {
+            if !into.contains(&sig) {
+                into.push(sig);
+            }
+        }
+    }
+    let mut merged = parse_public(stored)?;
+    let other = parse_public(incoming)?;
+    if merged.primary_key.fingerprint() != other.primary_key.fingerprint() {
+        return Err(Failure::new(Code::BadRequest, "not the same key"));
+    }
+    add_all(&mut merged.details.revocation_signatures, other.details.revocation_signatures);
+    add_all(&mut merged.details.direct_signatures, other.details.direct_signatures);
+    for user in other.details.users {
+        match merged.details.users.iter_mut().find(|u| u.id == user.id) {
+            Some(existing) => add_all(&mut existing.signatures, user.signatures),
+            None => merged.details.users.push(user),
+        }
+    }
+    for subkey in other.public_subkeys {
+        match merged.public_subkeys.iter_mut().find(|s| s.key.fingerprint() == subkey.key.fingerprint()) {
+            Some(existing) => add_all(&mut existing.signatures, subkey.signatures),
+            None => merged.public_subkeys.push(subkey),
+        }
+    }
+    let result = match usable_view(&merged) {
+        Ok(view) => cert::minimize(&merged, &view),
+        Err(_) => merged,
+    };
+    let armored = result.to_armored_string(ArmorOptions::default()).map_err(Failure::internal)?;
+    check_size(&armored, MAX_KEY)?;
+    Ok(armored)
+}
+
+/// The notation a Lumigram vouch carries, valued with the new key's fingerprint: what makes a certification by the
+/// earlier key a statement that it moved, not an ordinary signature on someone else's key (`gpg --sign-key`).
+pub const ROTATION_NOTATION: &str = "rotation@lumigram.lumysia.net";
+
+/// Which of `certifiers` (public keys) vouched for `armored` as their successor: an account's earlier key saying it
+/// moved to this one (a certification carrying `ROTATION_NOTATION` with this key's fingerprint), so a chat partner who
+/// trusted the earlier key takes the new one without a warning. Other certifications don't count.
 pub fn certified_by(armored: &str, certifiers: &[String]) -> Result<Vec<String>> {
     let cert = parse_public(armored)?;
     let view = usable_view(&cert)?;
@@ -167,11 +212,15 @@ pub fn certified_by(armored: &str, certifiers: &[String]) -> Result<Vec<String>>
         if certifier_view.revoked || certifier_view.fingerprint == view.fingerprint {
             continue;
         }
+        let successor = hex(&view.fingerprint);
         let vouches = cert.details.users.iter().any(|user| {
             view.user_ids.iter().any(|u| u.as_bytes() == user.id.id())
                 && user.signatures.iter().any(|sig| {
                     let made = sig.created().map(Timestamp::as_secs).unwrap_or(0);
                     sig.typ() == Some(SignatureType::CertGeneric)
+                        && sig.notations().iter().any(|n| {
+                            n.name.as_ref() == ROTATION_NOTATION.as_bytes() && n.value.as_ref() == successor.as_bytes()
+                        })
                         && strong_hash(sig.hash_alg())
                         && certifier_view.is_valid_at(made)
                         && sig
@@ -192,7 +241,7 @@ pub fn certified_by(armored: &str, certifiers: &[String]) -> Result<Vec<String>>
 }
 
 /// The public key to share for `secret`, certified by each of `certifiers` (the account's earlier secret keys) on its
-/// primary user ID: standard OpenPGP certifications, which GnuPG imports too.
+/// primary user ID with `ROTATION_NOTATION`: standard OpenPGP certifications, which GnuPG imports too.
 pub fn share_key(secret: &str, certifiers: &[&str]) -> Result<String> {
     let key = parse_secret(secret)?;
     let cert = key.to_public_key();
@@ -209,17 +258,32 @@ pub fn share_key(secret: &str, certifiers: &[&str]) -> Result<String> {
             continue;
         }
         let Some(user) = shared.details.users.first_mut() else { break };
-        let signed = user
-            .id
-            .sign_third_party(
-                &mut rng,
+        let mut config = SignatureConfig::from_key(&mut rng, &old.primary_key, SignatureType::CertGeneric)
+            .map_err(Failure::internal)?;
+        let collect = |v: Vec<pgp::errors::Result<Subpacket>>| v.into_iter().collect::<pgp::errors::Result<Vec<_>>>();
+        config.hashed_subpackets = collect(vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(old.primary_key.fingerprint())),
+            Subpacket::regular(SubpacketData::Notation(Notation {
+                readable: true,
+                name: ROTATION_NOTATION.as_bytes().to_vec().into(),
+                value: hex(&view.fingerprint).into_bytes().into(),
+            })),
+        ])
+        .map_err(Failure::internal)?;
+        config.unhashed_subpackets =
+            collect(vec![Subpacket::regular(SubpacketData::IssuerKeyId(old.primary_key.legacy_key_id()))])
+                .map_err(Failure::internal)?;
+        let signed = config
+            .sign_certification_third_party(
                 &old.primary_key,
                 &Password::empty(),
                 &shared.primary_key,
-                SignatureType::CertGeneric,
+                Tag::UserId,
+                &user.id,
             )
             .map_err(Failure::internal)?;
-        user.signatures.extend(signed.signatures);
+        user.signatures.push(signed);
     }
     shared.to_armored_string(ArmorOptions::default()).map_err(Failure::internal)
 }
@@ -559,13 +623,44 @@ pub struct Encrypted {
 
 /// Encrypts `text` to every recipient and to the sender (so their other devices can read it too), signed by the
 /// sender, as one armored message. `TooLarge` if it doesn't fit one Telegram message: the app sends it as a file.
-pub fn encrypt(text: &str, recipients: &[String], signer: &str) -> Result<Encrypted> {
+/// The notation naming the chat a message was written for (Lumigram's own id for it), in every signature Lumigram
+/// makes there: a valid signature from one chat shown in another counts as re-sent, not as written there.
+pub const CHAT_NOTATION: &str = "chat@lumigram.lumysia.net";
+
+/// The chat notation subpacket for `chat`, if any.
+pub fn chat_subpackets(chat: Option<&str>) -> Result<Vec<Subpacket>> {
+    chat.map(|chat| {
+        Subpacket::regular(SubpacketData::Notation(Notation {
+            readable: true,
+            name: CHAT_NOTATION.as_bytes().to_vec().into(),
+            value: chat.as_bytes().to_vec().into(),
+        }))
+        .map_err(Failure::internal)
+    })
+    .into_iter()
+    .collect()
+}
+
+/// The status once the chat is known: a signature naming another chat was written there and re-sent here.
+/// Signatures without the notation (GnuPG, other apps) stay as they are.
+pub fn bind_chat(status: SignatureStatus, sig: Option<&Signature>, chat: Option<&str>) -> SignatureStatus {
+    let (Some(chat), Some(sig), SignatureStatus::Verified { fingerprint, .. }) = (chat, sig, &status) else {
+        return status;
+    };
+    let named = sig.notations().into_iter().find(|n| n.name.as_ref() == CHAT_NOTATION.as_bytes());
+    match named {
+        Some(n) if n.value.as_ref() != chat.as_bytes() => SignatureStatus::Readdressed(fingerprint.clone()),
+        _ => status,
+    }
+}
+
+pub fn encrypt(text: &str, recipients: &[String], signer: &str, chat: Option<&str>) -> Result<Encrypted> {
     check_size(text, MAX_PLAINTEXT)?;
     if text.is_empty() {
         return Err(Failure::new(Code::BadRequest, "empty text"));
     }
     let setup = EncryptionSetup::new(recipients, signer)?;
-    let message = encrypt_one(text, &setup.targets(), &setup.intended, setup.signing())?;
+    let message = encrypt_one(text, &setup.targets(), &setup.intended, setup.signing(), chat_subpackets(chat)?)?;
     if message.len() > MAX_MESSAGE_CHARS {
         return Err(Failure::new(Code::TooLarge, "doesn't fit one message"));
     }
@@ -600,6 +695,7 @@ fn encrypt_one(
     targets: &[Recipient],
     intended: &[Fingerprint],
     signing: &dyn SigningKey,
+    extra: Vec<Subpacket>,
 ) -> Result<String> {
     let mut rng = thread_rng();
     let mut builder =
@@ -615,7 +711,7 @@ fn encrypt_one(
         signing,
         Password::empty(),
         HashAlgorithm::Sha256,
-        signature_subpackets(signing, intended, Vec::new())?,
+        signature_subpackets(signing, intended, extra)?,
     );
     builder.to_armored_string(&mut rng, ArmorOptions::default()).map_err(Failure::internal)
 }
@@ -664,7 +760,7 @@ pub fn quantum_safe(esk: &[pgp::composed::Esk]) -> bool {
 
 /// Decrypts one armored message with `secret`, and checks its signature against `senders`.
 /// Nothing is returned unless the whole message decrypted and its integrity protection verified.
-pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decrypted> {
+pub fn decrypt(armored: &str, secret: &str, senders: &[String], chat: Option<&str>) -> Result<Decrypted> {
     check_size(armored, MAX_ARMORED_MESSAGE)?;
     let key = parse_secret(secret)?;
     let sender_certs = senders.iter().filter_map(|s| parse_public(s).ok()).collect::<Vec<_>>();
@@ -728,6 +824,7 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String]) -> Result<Decryp
         return Err(Failure::new(Code::TooLarge, "decrypted message too large"));
     }
     let (signature, verified) = check_signatures_at(&message, &sender_certs, &[key.primary_key.fingerprint()]);
+    let signature = bind_chat(signature, verified.and_then(|i| signatures(&message).get(i).copied()), chat);
     let recipients = signed_recipients(&message, verified);
     let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
     Ok(Decrypted { text, signature, quantum_safe: pq, recipients })

@@ -54,7 +54,7 @@ public func lumigramNotificationText(_ text: String, fileName: String?, locKey: 
     if isMessage {
         let keys = (LumigramKeychainBackend(accessGroup: LumigramDefaults.appGroup).keys(account: account) ?? []).sorted { $0.added > $1.added }
         for key in keys {
-            guard let decrypted = try? LumigramPGP.decrypt(message: text, secretKey: key.secretKey, senders: senders) else {
+            guard let decrypted = try? LumigramPGP.decrypt(message: text, secretKey: key.secretKey, senders: senders, chat: LumigramEncryptionRules.chatName(account: account, chat: chat, isGroup: isGroup)) else {
                 continue
             }
             shown = isTrusted(decrypted.signature) ? decrypted.text : nil
@@ -122,7 +122,7 @@ public func lumigramNotificationFileText(_ data: Data, fileName: String?, accoun
     }
     guard (try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])) != nil,
           (try? data.write(to: URL(fileURLWithPath: directory + "/in.pgp"), options: [.completeFileProtection])) != nil,
-          let result = try? LumigramPGP.decryptFile(input: directory + "/in.pgp", output: directory + "/out", secretKeys: keys, senders: trusted.map(\.publicKey)),
+          let result = try? LumigramPGP.decryptFile(input: directory + "/in.pgp", output: directory + "/out", secretKeys: keys, senders: trusted.map(\.publicKey), chat: LumigramEncryptionRules.chatName(account: account, chat: chat, isGroup: item.isGroup)),
           case let .verified(fingerprint, _) = result.signature, LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: strict) == .theirs else {
         return nil
     }
