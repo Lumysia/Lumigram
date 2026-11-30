@@ -350,9 +350,15 @@ enum LumigramEncryptedMedia {
             fetch.dispose()
             switch self.decrypt(path: data.path, message: shown, ids: self.ids(file.fileId), mediaBox: mediaBox) {
             case let .success(record):
-                self.setState(key, .ready(record))
                 self.remember(account: account, chat: shown.chat, id: self.ids(file.fileId).data, message: message.id.id)
-                self.redisplay(context: context, id: message.id)
+                // The media box moves the file in on its own queue; show it once it is there.
+                let _ = (mediaBox.resourceData(LocalFileMediaResource(fileId: self.ids(file.fileId).data), option: .complete(waitUntilFetchStatus: false))
+                |> filter { $0.complete }
+                |> take(1)
+                |> deliverOn(self.queue)).start(next: { _ in
+                    self.setState(key, .ready(record))
+                    self.redisplay(context: context, id: message.id)
+                })
             case let .failure(code):
                 self.setState(key, .failed(code))
             }
