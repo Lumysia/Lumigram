@@ -10,6 +10,7 @@ mod error;
 pub mod files;
 pub mod index;
 pub mod ops;
+pub mod sas;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -103,6 +104,36 @@ enum Request {
         chat: Option<i64>,
         limit: usize,
     },
+    SasKeypair,
+    SasCommitment {
+        public_key: String,
+        start: String,
+    },
+    SasCheckCommitment {
+        public_key: String,
+        start: String,
+        commitment: String,
+    },
+    SasEmoji {
+        secret: String,
+        their_key: String,
+        transaction: SasTransaction,
+    },
+    SasMac {
+        secret: String,
+        their_key: String,
+        transaction: SasTransaction,
+        sender: String,
+        receiver: String,
+    },
+    SasVerifyMac {
+        secret: String,
+        their_key: String,
+        transaction: SasTransaction,
+        sender: String,
+        receiver: String,
+        mac: String,
+    },
     IndexMessages {
         path: String,
         key: String,
@@ -166,6 +197,28 @@ fn signature_json(status: ops::SignatureStatus) -> Value {
         ops::SignatureStatus::Unsigned => json!({ "status": "unsigned" }),
         ops::SignatureStatus::UnknownSigner(issuer) => json!({ "status": "unknownSigner", "issuer": issuer }),
         ops::SignatureStatus::Bad => json!({ "status": "bad" }),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SasTransaction {
+    id: String,
+    initiator_fingerprint: String,
+    initiator_key: String,
+    responder_fingerprint: String,
+    responder_key: String,
+}
+
+impl SasTransaction {
+    fn view(&self) -> sas::Transaction<'_> {
+        sas::Transaction {
+            id: &self.id,
+            initiator_fingerprint: &self.initiator_fingerprint,
+            initiator_key: &self.initiator_key,
+            responder_fingerprint: &self.responder_fingerprint,
+            responder_key: &self.responder_key,
+        }
     }
 }
 
@@ -250,6 +303,29 @@ fn handle(request: Request) -> Result<Value, Failure> {
         Request::IndexSearch { path, mut key, query, account, chat, limit } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
             json!({ "hits": index::search(path.as_ref(), &k, &query, account, chat, limit)? })
+        }
+        Request::SasKeypair => {
+            let (secret, public) = sas::keypair();
+            json!({ "secret": secret, "publicKey": public })
+        }
+        Request::SasCommitment { public_key, start } => json!({ "commitment": sas::commitment(&public_key, &start)? }),
+        Request::SasCheckCommitment { public_key, start, commitment } => {
+            json!({ "matches": sas::check_commitment(&public_key, &start, &commitment)? })
+        }
+        Request::SasEmoji { mut secret, their_key, transaction } => {
+            let emoji = wiping(&mut [&mut secret], |s| sas::emoji(s[0], &their_key, &transaction.view()))?;
+            json!({ "emoji": emoji })
+        }
+        Request::SasMac { mut secret, their_key, transaction, sender, receiver } => {
+            let mac =
+                wiping(&mut [&mut secret], |s| sas::mac(s[0], &their_key, &transaction.view(), &sender, &receiver))?;
+            json!({ "mac": mac })
+        }
+        Request::SasVerifyMac { mut secret, their_key, transaction, sender, receiver, mac } => {
+            let ok = wiping(&mut [&mut secret], |s| {
+                sas::verify_mac(s[0], &their_key, &transaction.view(), &sender, &receiver, &mac)
+            })?;
+            json!({ "matches": ok })
         }
         Request::IndexMessages { path, mut key, account } => {
             let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
