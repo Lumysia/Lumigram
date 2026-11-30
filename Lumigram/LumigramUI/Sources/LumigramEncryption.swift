@@ -121,6 +121,18 @@ enum LumigramEncryptionEngine {
         LumigramEncryption.lock = { account, chat in
             return self.lockState(account: account, chat: chat)
         }
+        LumigramEncryption.keyChanged = { account, chat in
+            return self.keyChangeWaiting(account: account, chat: chat)
+        }
+        self.keyChangedToast = { account in
+            let _ = (sharedContext.activeAccountContexts
+            |> take(1)
+            |> deliverOnMainQueue).start(next: { _, accounts, _ in
+                if let context = accounts.first(where: { $0.1.account.peerId.toInt64() == account })?.1 {
+                    lumigramToast(context, LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).keyChangedToast)
+                }
+            })
+        }
         LumigramEncryption.lockTapped = { account, chat in
             let _ = (sharedContext.activeAccountContexts
             |> take(1)
@@ -365,6 +377,18 @@ enum LumigramEncryptionEngine {
 
     static func forgetDecrypted() {
         self.shown.removeAllObjects()
+    }
+
+    private static var keyChangedToast: ((Int64) -> Void)?
+
+    /// Whether a key in this chat changed and took over without the user dealing with it yet: theirs in a
+    /// one-to-one chat, any member's in a group.
+    static func keyChangeWaiting(account: Int64, chat: Int64) -> Bool {
+        let store = LumigramEncryptionStore.shared(account: account)
+        if LumigramEncryptedGroups.isGroup(chat) {
+            return (LumigramEncryptedGroups.members(account: account, group: chat) ?? []).contains { store.peer($0).replaced != nil }
+        }
+        return store.peer(chat).replaced != nil
     }
 
     /// A chat's lock (Encrypted, Not encrypted, Waiting for their key), nil where chats can't be encrypted.
@@ -690,6 +714,11 @@ enum LumigramEncryptionEngine {
         case .changed?:
             return LumigramEncryption.Shown(text: strings.keyChangedBubble, mark: nil)
         case .switched?:
+            // Said once on this device, whatever happens to the key message later; the lock keeps a warning until
+            // the user verifies, trusts or goes back.
+            Queue.mainQueue().async {
+                self.keyChangedToast?(message.account)
+            }
             return LumigramEncryption.Shown(text: strings.keySwitchedBubble, mark: nil)
         case .earlier?:
             return LumigramEncryption.Shown(text: strings.oldKey, mark: nil)

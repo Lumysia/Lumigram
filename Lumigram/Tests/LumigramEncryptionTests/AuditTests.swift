@@ -82,3 +82,33 @@ final class VerifyNoteTests: XCTestCase {
         XCTAssertFalse(secrets.proves(good, account: 1, chat: 2, own: "OWN", theirs: "THEIRS", check: self.check), "used once")
     }
 }
+
+/// H5: a key change that took over stays visible on the lock until the user deals with it.
+final class KeyChangeMarkTests: XCTestCase {
+    override func tearDown() {
+        LumigramEncryption.lock = nil
+        LumigramEncryption.keyChanged = nil
+    }
+
+    func testLockCarriesTheChange() {
+        LumigramEncryption.lock = { _, _ in .encrypted }
+        var changed = true
+        LumigramEncryption.keyChanged = { _, _ in changed }
+        let value = lumigramInputLock(account: 1, chat: 5, isChannel: false, refresh: {})
+        XCTAssertEqual(value, LumigramChatLock.encrypted.rawValue | LumigramChatLock.keyChangedFlag)
+        changed = false
+        XCTAssertEqual(lumigramInputLock(account: 1, chat: 5, isChannel: false, refresh: {}), LumigramChatLock.encrypted.rawValue)
+    }
+
+    func testChangeIsKeptUntilDealtWith() {
+        var entry = LumigramPeerKey()
+        LumigramEncryptionRules.turnOn(&entry, ownFingerprint: "OWN", strict: false)
+        _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: "A", publicKey: "pub-A", messageId: 1, autoAccept: true)
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "pub-B", messageId: 2, autoAccept: true), .switched)
+        XCTAssertNotNil(entry.replaced, "kept on the device even if the key message is deleted")
+        XCTAssertEqual(LumigramEncryptionRules.receiveKey(&entry, fingerprint: "B", publicKey: "pub-B", messageId: 2, autoAccept: true), .current(verified: false))
+        XCTAssertNotNil(entry.replaced)
+        LumigramEncryptionRules.trust(&entry)
+        XCTAssertNil(entry.replaced)
+    }
+}
