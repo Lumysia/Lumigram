@@ -980,7 +980,8 @@ func lumigramToggleEncryption(context: AccountContext, peerId: EnginePeer.Id, co
     }
     switch LumigramEncryptionEngine.turnOnAction(account: account, chat: chat) {
     case .sendKey?:
-        if invites {
+        let sendsNothing = LumigramEncryptionEngine.ownKey(account: account).map { LumigramEncryptionRules.turnsOnWithoutSending(entry, ownVersion: LumigramEncryptionEngine.keyVersion($0)) } ?? false
+        if invites && !sendsNothing {
             ask(strings.inviteConfirm, false)
         } else {
             LumigramEncryptionEngine.sendKey(context: context, peerId: peerId)
