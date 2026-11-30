@@ -466,10 +466,12 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
                 .value(strings.yourFingerprint, lumigramGroupedFingerprint(own.info.fingerprint)),
                 .button(strings.verifyInPerson, destructive: false, {
                     handle.push(LumigramVerifyScreen(context: context, code: code, verified: {
+                        // One scan is enough: we mark them verified, and tell them, so they can verify us with a tap.
                         store.update(peer) {
                             $0.verified = true
                             $0.replaced = nil
                         }
+                        LumigramEncryptionEngine.sendVerifiedNotice(context: context, peerId: peerId)
                         handle.reload()
                     }))
                 }),

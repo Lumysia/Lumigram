@@ -123,3 +123,25 @@ fn search_index_through_the_ffi() {
     );
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn clearsigned_notice_round_trip() {
+    let alice = generate("Alice");
+    let bob = generate("Bob");
+    let text = "✅ Lumigram: verified\nAAAA\nBBBB";
+    let armored = ok(json!({ "op": "clearsign", "text": text, "secretKey": alice.secret }))["armored"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(armored.starts_with("-----BEGIN PGP SIGNED MESSAGE-----"));
+    let v = ok(json!({ "op": "verifyClearsigned", "text": armored, "senders": [alice.public] }));
+    assert_eq!(v["text"], text);
+    assert_eq!(v["signature"]["status"], "verified");
+    assert_eq!(v["signature"]["fingerprint"], alice.fingerprint.as_str());
+    // Someone else's key doesn't vouch for it, and a changed text doesn't verify.
+    let v = ok(json!({ "op": "verifyClearsigned", "text": armored, "senders": [bob.public] }));
+    assert_ne!(v["signature"]["status"], "verified");
+    let tampered = armored.replace("AAAA", "CCCC");
+    let v = call(json!({ "op": "verifyClearsigned", "text": tampered, "senders": [alice.public] }));
+    assert_ne!(v["ok"]["signature"]["status"], "verified", "{v}");
+}
