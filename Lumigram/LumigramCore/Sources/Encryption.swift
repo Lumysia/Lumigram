@@ -1,21 +1,22 @@
 import Foundation
+import LumigramBase
 
 /// What Telegram's modules need to know about encrypted messages, in plain types. The work happens in LumigramUI,
 /// which registers the closures below at launch; until then (and in extensions) every helper falls back to text
 /// checks only.
 public enum LumigramEncryption {
-    public static let messageHeader = "-----BEGIN PGP MESSAGE-----"
-    public static let keyHeader = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
-    public static let keyFooter = "-----END PGP PUBLIC KEY BLOCK-----"
+    public static let messageHeader = LumigramArmor.messageHeader
+    public static let keyHeader = LumigramArmor.keyHeader
+    public static let keyFooter = LumigramArmor.keyFooter
 
     /// An OpenPGP message: what an encrypted message looks like to Telegram and to other apps.
     public static func isMessage(_ text: String) -> Bool {
-        return text.utf8.count < 70_000 && text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(self.messageHeader)
+        return LumigramArmor.isMessage(text)
     }
 
     /// A message carrying a public key block (a key message, or a key pasted by hand).
     public static func isKeyMessage(_ text: String) -> Bool {
-        return text.utf8.count < 70_000 && text.contains(self.keyHeader) && text.contains(self.keyFooter)
+        return LumigramArmor.isKeyMessage(text)
     }
 
     public struct Shown {
@@ -39,8 +40,10 @@ public enum LumigramEncryption {
         /// message can bring the author's key.
         public let trustedSender: Bool
         public let stableId: UInt32
+        /// The message's id in the chat; ids grow with time, which orders key messages by when they were sent.
+        public let id: Int32
 
-        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32) {
+        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32, id: Int32) {
             self.text = text
             self.account = account
             self.chat = chat
@@ -48,6 +51,7 @@ public enum LumigramEncryption {
             self.incoming = incoming
             self.trustedSender = trustedSender
             self.stableId = stableId
+            self.id = id
         }
     }
 
@@ -56,12 +60,17 @@ public enum LumigramEncryption {
         case on
         /// The partner's key changed; nothing is sent encrypted until the user accepts the new key.
         case paused
+        /// The chat is encrypted but can't be right now (the own key is missing or expired, or the keys couldn't be
+        /// read); nothing is sent until that is fixed.
+        case unavailable
     }
 
     /// Set by LumigramUI: what to show for an encrypted message or key message, nil to show the text as it is.
     public static var show: ((Message) -> Shown?)?
     /// Set by LumigramUI: the encryption state of a chat, by account and chat peer id.
     public static var chatState: ((_ account: Int64, _ chat: Int64) -> ChatState)?
+    /// Set by LumigramUI: copies selected decrypted text to this device only, for a short time.
+    public static var copyLocally: ((String) -> Void)?
 }
 
 /// The text a message bubble shows in place of an encrypted message or key message.
@@ -93,6 +102,8 @@ public func lumigramComposerPlaceholder(_ placeholder: String, account: Int64?, 
         return strings.encryptedMessage
     case .paused:
         return strings.encryptionPaused
+    case .unavailable:
+        return strings.encryptionUnavailable
     }
 }
 
@@ -129,4 +140,5 @@ public struct LumigramEncryptionStrings {
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
     public var encryptionPaused: String { self.isChinese ? "加密已暂停：对方的密钥变了" : "Encryption paused: their key changed" }
+    public var encryptionUnavailable: String { self.isChinese ? "无法加密：请查看你的密钥" : "Can't encrypt: check your key" }
 }

@@ -45,6 +45,10 @@ private func askPassphrase(_ context: AccountContext, strings: LumigramStrings, 
             lumigramAlert(context, strings.passphrasesDiffer)
             return
         }
+        if confirm && value.count < 12 {
+            lumigramAlert(context, strings.passphraseTooShort)
+            return
+        }
         if !value.isEmpty {
             completion(value)
         }
@@ -109,7 +113,7 @@ private func importOwnKey(_ context: AccountContext, strings: LumigramStrings, a
                     switch result {
                     case let .success(key):
                         if LumigramEncryptionEngine.setOwnKey(key, account: account) {
-                            lumigramAlert(context, strings.keyImported)
+                            lumigramAlert(context, strings.keyImported(key.key.sharedUserId ?? ""))
                         } else {
                             lumigramAlert(context, strings.importFailed("keychain"))
                         }
@@ -163,30 +167,73 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
     let (controller, _) = lumigramListScreen(context: context, title: { $0.yourKey }) { strings, handle in
         var sections: [LumigramListSection] = []
         if let own = LumigramEncryptionEngine.ownKey(account: account) {
-            sections.append(LumigramListSection(header: strings.yourKey, rows: [
+            var rows: [LumigramListSection.Row] = [
                 .value(strings.fingerprint, lumigramGroupedFingerprint(own.info.fingerprint)),
-                .value(strings.keyName, own.info.userIds.first ?? ""),
+                .value(strings.keyName, own.info.sharedUserId ?? own.info.userIds.first ?? ""),
+            ]
+            switch own.condition {
+            case .usable, .missing:
+                break
+            case .expired:
+                rows.append(.value(strings.keyStatus, strings.keyExpired))
+            case .unusable:
+                rows.append(.value(strings.keyStatus, strings.keyUnusable))
+            }
+            rows += [
                 .button(strings.sharePublicKey, destructive: false, {
                     share(context, items: [own.info.publicKey])
                 }),
                 .button(strings.exportPrivateKey, destructive: false, {
                     exportPrivateKey(context, strings: strings)
                 }),
-            ], footer: nil))
+            ]
+            var footer: String?
+            if own.condition != .usable {
+                footer = strings.keyExpiredFooter
+            } else if !own.older.isEmpty {
+                footer = strings.olderKeys(own.older.count)
+            }
+            sections.append(LumigramListSection(header: strings.yourKey, rows: rows, footer: footer))
+            if own.condition != .usable {
+                sections.append(LumigramListSection(header: nil, rows: [
+                    .button(strings.createKey, destructive: false, {
+                        LumigramEncryptionEngine.createOwnKey(context: context) {
+                            handle.reload()
+                        }
+                    }),
+                ], footer: nil))
+            }
         } else {
             sections.append(LumigramListSection(header: strings.yourKey, rows: [
                 .button(strings.createKey, destructive: false, {
-                    LumigramEncryptionEngine.ensureOwnKey(context: context) {
+                    LumigramEncryptionEngine.createOwnKey(context: context) {
                         handle.reload()
                     }
                 }),
             ], footer: nil))
         }
+        let applySync = { (value: Bool) in
+            LumigramSettings.shared[.encryptionKeySync] = value
+            if !LumigramEncryptionEngine.applySyncSetting(account: account) {
+                LumigramSettings.shared[.encryptionKeySync] = !value
+                let _ = LumigramEncryptionEngine.applySyncSetting(account: account)
+                lumigramAlert(context, strings.syncFailed)
+            }
+            handle.reload()
+        }
         sections.append(LumigramListSection(header: nil, rows: [
             .toggle(strings.syncWithICloud, LumigramSettings.shared[.encryptionKeySync], { value in
-                LumigramSettings.shared[.encryptionKeySync] = value
-                LumigramOwnKey.applySyncSetting(account: account)
-                handle.reload()
+                if value || LumigramEncryptionEngine.ownKey(account: account) == nil {
+                    applySync(value)
+                } else {
+                    confirm(context, text: strings.syncOffConfirm, destructive: strings.turnOff, other: (strings.exportFirst, {
+                        exportPrivateKey(context, strings: strings)
+                        handle.reload()
+                    }), action: {
+                        applySync(false)
+                    })
+                    handle.reload()
+                }
             }),
         ], footer: strings.syncFooter))
         sections.append(LumigramListSection(header: strings.useOwnKeyHeader, rows: [
@@ -207,7 +254,7 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                     confirm(context, text: strings.removeKeyConfirm, destructive: strings.remove, other: (strings.exportFirst, {
                         exportPrivateKey(context, strings: strings)
                     }), action: {
-                        let _ = LumigramEncryptionEngine.setOwnKey(nil, account: account)
+                        LumigramEncryptionEngine.removeOwnKeys(account: account)
                         handle.reload()
                     })
                 }),
@@ -220,15 +267,24 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
 
 // MARK: A chat's encryption
 
-private func peerStatus(_ entry: LumigramPeerKey, strings: LumigramStrings) -> String {
-    if entry.pending != nil {
-        return strings.encryptionPausedShort
-    } else if entry.key != nil && !entry.sendUnencrypted {
+private func peerStatus(_ entry: LumigramPeerKey, own: LumigramOwnKeyCondition, strings: LumigramStrings) -> String {
+    switch LumigramEncryptionRules.chatState(entry, own: own) {
+    case .on:
         return entry.verified ? strings.encryptionOnVerified : strings.encryptionOn
-    } else if entry.key == nil && entry.enabled {
-        return strings.encryptionWaiting
+    case .paused:
+        return strings.encryptionPausedShort
+    case .unavailable:
+        return entry.lost ? strings.encryptionLost : strings.encryptionNoOwnKey
+    case .off:
+        if entry.sendUnencrypted {
+            return strings.encryptionOff
+        } else if entry.enabled {
+            return strings.encryptionWaiting
+        } else if entry.key != nil {
+            return strings.encryptionOffered
+        }
+        return strings.encryptionOff
     }
-    return strings.encryptionOff
 }
 
 func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id) -> ViewController {
@@ -239,32 +295,41 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
         let entry = store.peer(peer)
         let own = LumigramEncryptionEngine.ownKey(account: account)
         var sections: [LumigramListSection] = []
-        var statusRows: [LumigramListSection.Row] = [.value(strings.encryptionStatus, peerStatus(entry, strings: strings))]
-        if own != nil, entry.sentOwnKey == nil {
+        var statusRows: [LumigramListSection.Row] = [.value(strings.encryptionStatus, peerStatus(entry, own: own?.condition ?? .missing, strings: strings))]
+        if own?.condition == .usable, !entry.enabled || entry.lost {
             statusRows.append(.button(strings.turnOn, destructive: false, {
-                LumigramEncryptionEngine.sendKey(context: context, peerId: peerId)
-                handle.reload()
+                lumigramConfirmTurnOn(context: context, peerId: peerId) {
+                    handle.reload()
+                }
             }))
             sections.append(LumigramListSection(header: nil, rows: statusRows, footer: strings.turnOnFooter))
         } else {
             sections.append(LumigramListSection(header: nil, rows: statusRows, footer: nil))
         }
         if let pending = entry.pending {
-            sections.append(LumigramListSection(header: strings.keyChangedHeader, rows: [
-                .value(strings.newFingerprint, lumigramGroupedFingerprint(pending.fingerprint)),
-                .button(strings.useNewKey, destructive: false, {
-                    store.update(peer) { entry in
-                        if let old = entry.key?.fingerprint {
-                            entry.retired.append(old)
-                        }
-                        entry.key = entry.pending
-                        entry.pending = nil
-                        entry.verified = false
-                    }
+            let use = { (title: String) -> LumigramListSection.Row in
+                return .button(title, destructive: false, {
+                    store.update(peer) { LumigramEncryptionRules.useNewKey(&$0) }
                     LumigramEncryptionEngine.forgetDecrypted()
                     handle.reload()
-                }),
-            ], footer: entry.verified ? strings.keyChangedVerifiedFooter : strings.keyChangedFooter))
+                })
+            }
+            if entry.key != nil {
+                sections.append(LumigramListSection(header: strings.keyChangedHeader, rows: [
+                    .value(strings.newFingerprint, lumigramGroupedFingerprint(pending.fingerprint)),
+                    use(strings.useNewKey),
+                    .button(strings.keepCurrentKey, destructive: false, {
+                        store.update(peer) { LumigramEncryptionRules.keepCurrentKey(&$0) }
+                        LumigramEncryptionEngine.forgetDecrypted()
+                        handle.reload()
+                    }),
+                ], footer: entry.verified ? strings.keyChangedVerifiedFooter : strings.keyChangedFooter))
+            } else {
+                sections.append(LumigramListSection(header: strings.keyRejectedHeader, rows: [
+                    .value(strings.newFingerprint, lumigramGroupedFingerprint(pending.fingerprint)),
+                    use(strings.useThisKey),
+                ], footer: strings.keyRejectedFooter))
+            }
         }
         if let key = entry.key, let own {
             let code = (try? LumigramPGP.safetyCode(key.fingerprint, own.info.fingerprint)) ?? ""
@@ -287,21 +352,21 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
             ], footer: strings.sendUnencryptedFooter))
         }
         var otherRows: [LumigramListSection.Row] = []
-        if own != nil, entry.sentOwnKey != nil {
+        if own?.condition == .usable, entry.enabled, entry.sentOwnKey != nil {
             otherRows.append(.button(strings.sendKeyAgain, destructive: false, {
                 LumigramEncryptionEngine.sendKey(context: context, peerId: peerId)
                 handle.reload()
             }))
         }
-        if entry.key != nil || entry.enabled {
+        if entry.key != nil || entry.pending != nil || entry.enabled || entry.lost {
             otherRows.append(.button(strings.forgetTheirKey, destructive: true, {
-                store.update(peer) { $0 = LumigramPeerKey() }
+                store.update(peer) { LumigramEncryptionRules.forget(&$0) }
                 LumigramEncryptionEngine.forgetDecrypted()
                 handle.reload()
             }))
         }
         if !otherRows.isEmpty {
-            sections.append(LumigramListSection(header: nil, rows: otherRows, footer: nil))
+            sections.append(LumigramListSection(header: nil, rows: otherRows, footer: strings.forgetFooter))
         }
         return sections
     }
@@ -344,9 +409,10 @@ func lumigramEncryptionInfoRow(context: AccountContext, peerId: EnginePeer.Id, s
     guard LumigramSettings.shared[.encryptedMessages], peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.account.peerId else {
         return nil
     }
-    let entry = LumigramEncryptionStore.shared(account: context.account.peerId.toInt64()).peer(peerId.toInt64())
-    var text = peerStatus(entry, strings: strings)
-    if entry.key == nil && !entry.enabled {
+    let account = context.account.peerId.toInt64()
+    let entry = LumigramEncryptionStore.shared(account: account).peer(peerId.toInt64())
+    var text = peerStatus(entry, own: LumigramEncryptionEngine.ownKey(account: account)?.condition ?? .missing, strings: strings)
+    if !entry.enabled && !entry.sendUnencrypted {
         text += " · " + strings.turnOn
     }
     return LumigramInfoRow(label: strings.encryption, text: text, copyable: false, action: {

@@ -8,7 +8,7 @@ public enum LumigramPGP {
         public enum Code: String, Decodable {
             case badRequest, tooLarge, malformed, notEncrypted, notForUs, integrityFailure, notText
             case wrongPassphrase, notASecretKey, multipleKeys, noEncryptionKey, noSigningKey, expired, revoked
-            case unsupported, `internal`
+            case weakHash, weakPassphrase, unsupported, `internal`
         }
 
         public let code: Code
@@ -17,7 +17,10 @@ public enum LumigramPGP {
 
     public struct KeyInfo: Codable, Equatable {
         public let fingerprint: String
+        /// Every valid user ID, the primary one first.
         public let userIds: [String]
+        /// The one user ID `publicKey` carries, what chat partners see.
+        public let sharedUserId: String?
         public let created: UInt32
         public let algorithm: String
         /// The key reduced to what encrypted messages use, ready to share.
@@ -30,9 +33,19 @@ public enum LumigramPGP {
         public let key: KeyInfo
     }
 
+    /// The stored own key as it is now, even after it expired (it still decrypts); `problem` says why it can't
+    /// sign or be encrypted to.
+    public struct OwnKeyStatus: Decodable {
+        public let key: KeyInfo
+        public let problem: Failure.Code?
+    }
+
     public enum Signature: Equatable {
-        /// Signed by the certificate with this fingerprint, one of the expected senders.
-        case verified(fingerprint: String)
+        /// Signed by the certificate with this fingerprint, one of the expected senders. `addressed`: the signature
+        /// names us among its recipients (messages from apps that don't name recipients can't say).
+        case verified(fingerprint: String, addressed: Bool)
+        /// A valid signature by an expected sender, made for someone else and re-encrypted to us.
+        case readdressed(fingerprint: String)
         case unsigned
         /// Signed by a key that isn't an expected sender's; the issuer if the signature names one.
         case unknownSigner(issuer: String?)
@@ -59,6 +72,10 @@ public enum LumigramPGP {
         return result.armored
     }
 
+    public static func ownKeyStatus(secretKey: String) throws -> OwnKeyStatus {
+        return try call(["op": "ownKeyStatus", "secretKey": secretKey])
+    }
+
     /// Checks a shared public key: parses, self-signatures verify, not expired or revoked, can encrypt and sign.
     public static func inspectPublic(_ armored: String) throws -> KeyInfo {
         return try call(["op": "inspectPublic", "armored": armored])
@@ -77,7 +94,9 @@ public enum LumigramPGP {
         let signature: Signature
         switch result.signature.status {
         case "verified":
-            signature = .verified(fingerprint: result.signature.fingerprint ?? "")
+            signature = .verified(fingerprint: result.signature.fingerprint ?? "", addressed: result.signature.addressed ?? false)
+        case "readdressed":
+            signature = .readdressed(fingerprint: result.signature.fingerprint ?? "")
         case "unsigned":
             signature = .unsigned
         case "unknownSigner":
@@ -101,6 +120,7 @@ public enum LumigramPGP {
         struct SignatureResult: Decodable {
             let status: String
             let fingerprint: String?
+            let addressed: Bool?
             let issuer: String?
         }
         let text: String
@@ -113,10 +133,12 @@ public enum LumigramPGP {
     }
 
     private static func call<T: Decodable>(_ request: [String: Any]) throws -> T {
-        let body = try JSONSerialization.data(withJSONObject: request)
+        var body = try JSONSerialization.data(withJSONObject: request)
         let buffer = body.withUnsafeBytes { raw -> LumigramPGPBuffer in
             return lumigram_pgp_call(raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
         }
+        // The request may hold a secret key or a passphrase.
+        body.resetBytes(in: 0 ..< body.count)
         defer { lumigram_pgp_free(buffer) }
         guard let pointer = buffer.ptr, buffer.len > 0 else {
             throw Failure(code: .internal, detail: "empty response")
