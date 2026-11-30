@@ -8,6 +8,7 @@ import TelegramUIPreferences
 import TelegramPresentationData
 import AvatarNode
 import AccountContext
+import LumigramCore
 
 private let savedMessagesAvatar: UIImage = {
     return generateImage(CGSize(width: 60.0, height: 60.0), rotatedContext: { size, context in
@@ -55,6 +56,7 @@ public enum SendMessageIntentSubject: CaseIterable {
 }
 
 public func donateSendMessageIntent(account: Account, sharedContext: SharedAccountContext, intentContext: SendMessageIntentContext, peerIds: [EnginePeer.Id]) {
+    guard !LumigramSettings.shared[.keepChatsOutOfSiri] else { return } // MARK: Lumigram
     if #available(iOSApplicationExtension 13.2, iOS 13.2, *) {
         let _ = (sharedContext.accountManager.transaction { transaction -> Bool in
             if case .none = transaction.getAccessChallengeData() {

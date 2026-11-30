@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Intents
 import Display
 import SwiftSignalKit
 import TelegramPresentationData
@@ -44,6 +45,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         ], footer: strings.notificationsFooter),
         Section(header: strings.privacyHeader, rows: [
             .toggle(strings.hideInAppSwitcher, .hideInAppSwitcher),
+            .toggle(strings.keepChatsOutOfSiri, .keepChatsOutOfSiri),
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
         ], footer: strings.privacyFooter),
@@ -137,6 +139,9 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
     let changed = ValuePipe<Void>()
     let arguments = Arguments(set: { key, value in
         LumigramSettings.shared[key] = value
+        if key == LumigramSettings.Keys.keepChatsOutOfSiri && value {
+            INInteraction.deleteAll()
+        }
         changed.putNext(Void())
     }, choose: { key, value in
         LumigramSettings.shared[key] = value
