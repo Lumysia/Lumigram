@@ -223,6 +223,15 @@ public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> Str
 }
 
 /// The message field's placeholder in an encrypted chat.
+/// Whether text typed in a chat may only leave it encrypted (features that would send the draft elsewhere, such as
+/// AI Compose, are off there).
+public func lumigramChatEncrypts(account: Int64?, chat: Int64?) -> Bool {
+    guard let account, let chat, let state = LumigramEncryption.chatState?(account, chat) else {
+        return false
+    }
+    return state != .off
+}
+
 /// Whether the notification service donates a message to Siri: not with Keep Chats Out of Siri on, which also keeps
 /// decrypted notification text out of it.
 public func lumigramDonatesToSiri() -> Bool {

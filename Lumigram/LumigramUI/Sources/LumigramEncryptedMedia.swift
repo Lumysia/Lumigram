@@ -720,7 +720,16 @@ public func lumigramIsDecryptedMedia(_ message: EngineRawMessage) -> Bool {
 private let lumigramPruneLock = NSLock()
 private var lumigramPruned = Set<Int64>()
 
-/// Once per account and launch: what was kept for messages deleted since goes, from the media copies and the index.
+/// Prunes again the next time a chat is shown: on return to the app, so a deleted (or self-destructed) message's
+/// decrypted copy and index entry don't wait for the next launch.
+func lumigramPruneAgain() {
+    lumigramPruneLock.lock()
+    lumigramPruned.removeAll()
+    lumigramPruneLock.unlock()
+}
+
+/// Once per account and launch (and return to the app): what was kept for messages deleted since goes, from the
+/// media copies and the index.
 private func lumigramPruneOnce(context: AccountContext) {
     let account = context.account.peerId.toInt64()
     lumigramPruneLock.lock()

@@ -403,7 +403,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     private let hapticFeedback = HapticFeedback()
     
-    public var isAIEnabled: Bool = false { didSet { if !LumigramSettings.shared[.aiButton] { self.isAIEnabled = false } } } // MARK: Lumigram
+    public var isAIEnabled: Bool = false { didSet { if !LumigramSettings.shared[.aiButton] || lumigramChatEncrypts(account: self.context?.account.peerId.toInt64(), chat: self.presentationInterfaceState?.chatLocation.peerId?.toInt64()) { self.isAIEnabled = false } } } // MARK: Lumigram: AI Compose would send the draft to Telegram
 
     /// A control floating over the panel (the dictation's Enhance control), in the panel: the chat lines its own
     /// floating buttons up with it.
