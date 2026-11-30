@@ -51,12 +51,13 @@ public struct LumigramStrings {
         )
     }
     public var privacyHeader: String { self.text("Privacy", zh: "隐私") }
+    public var hideInAppSwitcher: String { self.text("Hide Chats in App Switcher", zh: "在应用切换器中隐藏聊天") }
     public var linkPreviews: String { self.text("Link Previews", zh: "链接预览") }
     public var confirmCalls: String { self.text("Ask Before Calling", zh: "拨打前确认") }
     public var privacyFooter: String {
         self.text(
-            "With link previews off, links you send don't get a preview card, so no preview is fetched for them.",
-            zh: "关闭链接预览后，你发送的链接不会生成预览卡片，也不会为它们抓取预览。"
+            "A blurred cover replaces your chats in the app switcher, with or without a passcode. With link previews off, links you send don't get a preview card, so no preview is fetched for them.",
+            zh: "应用切换器里会用模糊的遮罩代替聊天内容，不论是否设置了密码锁。关闭链接预览后，你发送的链接不会生成预览卡片，也不会为它们抓取预览。"
         )
     }
     public var confirmCall: String { self.text("Start a voice call?", zh: "要发起语音通话吗？") }

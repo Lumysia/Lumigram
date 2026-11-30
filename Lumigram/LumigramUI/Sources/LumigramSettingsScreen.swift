@@ -43,6 +43,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.silentMentionNotifications, .silentMentionNotifications),
         ], footer: strings.notificationsFooter),
         Section(header: strings.privacyHeader, rows: [
+            .toggle(strings.hideInAppSwitcher, .hideInAppSwitcher),
             .toggle(strings.linkPreviews, .linkPreviews),
             .toggle(strings.confirmCalls, .confirmCalls),
         ], footer: strings.privacyFooter),
