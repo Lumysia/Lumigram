@@ -135,7 +135,9 @@ public enum LumigramDeviceSecret {
             return nil
         }
         let hex = bytes.map { String(format: "%02x", $0) }.joined()
-        bytes.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+        for index in bytes.indices {
+            bytes[index] = 0
+        }
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
