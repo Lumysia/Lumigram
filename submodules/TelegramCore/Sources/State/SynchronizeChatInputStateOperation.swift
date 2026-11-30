@@ -3,7 +3,7 @@ import Postbox
 internal import LumigramBase
 
 func addSynchronizeChatInputStateOperation(transaction: Transaction, peerId: PeerId, threadId: Int64?) {
-    guard !LumigramLocalDrafts.contains(peerId.toInt64()) else { return } // MARK: Lumigram
+    guard !LumigramEncryptedChats.contains(peerId.toInt64()) else { return } // MARK: Lumigram
     var removeLocalIndices: [Int32] = []
     let tag: PeerOperationLogTag = OperationLogTags.SynchronizeChatInputStates
     
