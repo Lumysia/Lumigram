@@ -58,7 +58,7 @@ What it can't do:
 | Hide Reactions | Off |
 | Swipe Up to Next Channel | On |
 | Hide Bottom Bar in Channels | Off |
-| Video Messages Start with Rear Camera | Off |
+| Rear Camera for Video Messages | Off |
 
 Under Chat List, Hide Stories (off) removes the stories bar from the chat list and the swipe to the story camera. It applies after the app restarts.
 
