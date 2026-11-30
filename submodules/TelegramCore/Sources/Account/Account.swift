@@ -1723,6 +1723,7 @@ public class Account {
     
     private func postSmallLogIfNeeded() {
         #if !os(macOS)
+        guard AppLogEventCollection.allowsLegacyEvents else { return } // MARK: Lumigram
         let timestamp = CFAbsoluteTimeGetCurrent()
         if self.lastSmallLogPostTimestamp == nil || self.lastSmallLogPostTimestamp! < timestamp - 30.0 {
             self.lastSmallLogPostTimestamp = timestamp
