@@ -8,12 +8,12 @@ import LumigramCore
 /// unreadable (before the first unlock) nothing is written and those chats count as unavailable; if it is damaged,
 /// it is moved aside and those chats are marked `lost` until the user sets them up again. Which chats were
 /// encrypted comes from the set published for TelegramCore, which lives in UserDefaults, not in this file.
-final class LumigramEncryptionStore {
+public final class LumigramEncryptionStore {
     private static let lock = NSLock()
     private static var stores: [Int64: LumigramEncryptionStore] = [:]
 
     /// The app's stores, one per account.
-    static func shared(account: Int64) -> LumigramEncryptionStore {
+    public static func shared(account: Int64) -> LumigramEncryptionStore {
         self.lock.lock()
         defer { self.lock.unlock() }
         if let store = self.stores[account] {
@@ -33,24 +33,33 @@ final class LumigramEncryptionStore {
         #endif
     }
 
-    static let retiredSwitch = LumigramRetiredSwitch(defaults: LumigramDefaults.store)
+    public static let retiredSwitch = LumigramRetiredSwitch(defaults: LumigramDefaults.store)
+
+    /// The account's entries as stored, read without changing anything: for the notification service, which runs
+    /// beside the app. Nil when there are none or the file can't be read now.
+    public static func storedEntries(account: Int64) -> [Int64: LumigramPeerKey]? {
+        guard let url = self.url(account: account), let data = try? Data(contentsOf: url), let decoded = try? JSONDecoder().decode([String: LumigramPeerKey].self, from: data) else {
+            return nil
+        }
+        return Dictionary(uniqueKeysWithValues: decoded.compactMap { key, value in Int64(key).map { ($0, value) } })
+    }
 
     /// The account logged out: who it had encrypted chats with doesn't stay on the device.
-    static func removeAccount(_ account: Int64) {
+    public static func removeAccount(_ account: Int64) {
         self.lock.lock()
         let store = self.stores.removeValue(forKey: account) ?? LumigramEncryptionStore(account: account, url: self.url(account: account), retiredSwitch: self.retiredSwitch)
         self.lock.unlock()
         store.removeAll()
     }
 
-    let account: Int64
+    public let account: Int64
     private let url: URL?
     private let retiredSwitch: LumigramRetiredSwitch
     private let lock = NSLock()
     private var peers: [Int64: LumigramPeerKey] = [:]
     private var loaded = false
 
-    init(account: Int64, url: URL?, retiredSwitch: LumigramRetiredSwitch) {
+    public init(account: Int64, url: URL?, retiredSwitch: LumigramRetiredSwitch) {
         self.account = account
         self.url = url
         self.retiredSwitch = retiredSwitch
@@ -97,7 +106,7 @@ final class LumigramEncryptionStore {
     }
 
     /// The chat's entry, and whether it can't be known right now.
-    func peer(_ peerId: Int64) -> LumigramPeerKey {
+    public func peer(_ peerId: Int64) -> LumigramPeerKey {
         self.lock.lock()
         defer { self.lock.unlock() }
         self.loadIfNeeded()
@@ -109,7 +118,7 @@ final class LumigramEncryptionStore {
         return self.peers[peerId] ?? LumigramPeerKey()
     }
 
-    var all: [Int64: LumigramPeerKey] {
+    public var all: [Int64: LumigramPeerKey] {
         self.lock.lock()
         defer { self.lock.unlock() }
         self.loadIfNeeded()
@@ -119,7 +128,7 @@ final class LumigramEncryptionStore {
     /// Changes one peer's entry and saves; returns the entry after the change. Nothing changes while the file
     /// can't be read.
     @discardableResult
-    func update(_ peerId: Int64, _ f: (inout LumigramPeerKey) -> Void) -> LumigramPeerKey {
+    public func update(_ peerId: Int64, _ f: (inout LumigramPeerKey) -> Void) -> LumigramPeerKey {
         self.lock.lock()
         defer { self.lock.unlock() }
         self.loadIfNeeded()
@@ -147,7 +156,7 @@ final class LumigramEncryptionStore {
     }
 
     /// Forgets everything, including copies set aside as unreadable.
-    func removeAll() {
+    public func removeAll() {
         self.lock.lock()
         defer { self.lock.unlock() }
         self.peers = [:]
@@ -185,9 +194,13 @@ final class LumigramEncryptionStore {
 /// 480011 and 480181 had a switch for the whole feature, and while it was off, chats that had been encrypted sent
 /// plain text. Where it was off, each account's encrypted chats are set to Send Unencrypted the first time its file
 /// loads, so they encrypt again only when the user says so; the old value goes once every signed-in account moved.
-struct LumigramRetiredSwitch {
-    let defaults: UserDefaults
+public struct LumigramRetiredSwitch {
+    public let defaults: UserDefaults
     private let key = LumigramDefaults.key("encryptedMessages")
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
     private let movedKey = LumigramDefaults.key("encryptedMessagesMoved")
 
     private var movedAccounts: Set<Int64> {
@@ -195,11 +208,11 @@ struct LumigramRetiredSwitch {
     }
 
     /// Whether the switch was off and this account's chats haven't been moved yet.
-    func wasOff(account: Int64) -> Bool {
+    public func wasOff(account: Int64) -> Bool {
         return self.defaults.object(forKey: self.key) as? Bool == false && !self.movedAccounts.contains(account)
     }
 
-    func moved(account: Int64) {
+    public func moved(account: Int64) {
         guard self.defaults.object(forKey: self.key) as? Bool == false, !self.movedAccounts.contains(account) else {
             return
         }
@@ -207,7 +220,7 @@ struct LumigramRetiredSwitch {
     }
 
     /// Drops the old value once every signed-in account's chats were moved (at once when it was on).
-    func finish(accounts: Set<Int64>) {
+    public func finish(accounts: Set<Int64>) {
         if self.defaults.object(forKey: self.key) as? Bool == false && !accounts.isSubset(of: self.movedAccounts) {
             return
         }

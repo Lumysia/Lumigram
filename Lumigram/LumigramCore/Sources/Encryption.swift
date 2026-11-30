@@ -68,6 +68,8 @@ public enum LumigramEncryption {
         /// The chat is encrypted but can't be right now (the own key is missing or expired, or the keys couldn't be
         /// read); nothing is sent until that is fixed.
         case unavailable
+        /// An encrypted group where someone has no key yet; nothing is sent until they share one.
+        case missingKeys
     }
 
     /// Set by LumigramUI: what to show for an encrypted message or key message, nil to show the text as it is.
@@ -109,6 +111,8 @@ public func lumigramComposerPlaceholder(_ placeholder: String, account: Int64?, 
         return strings.encryptionPaused
     case .unavailable:
         return strings.encryptionUnavailable
+    case .missingKeys:
+        return strings.membersWithoutKeys
     }
 }
 
@@ -145,5 +149,6 @@ public struct LumigramEncryptionStrings {
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
     public var encryptionPaused: String { self.isChinese ? "加密已暂停：对方的密钥变了" : "Encryption paused: their key changed" }
+    public var membersWithoutKeys: String { self.isChinese ? "无法加密：有成员还没有密钥" : "Can't encrypt: someone has no key" }
     public var encryptionUnavailable: String { self.isChinese ? "无法加密：请查看你的密钥" : "Can't encrypt: check your key" }
 }
