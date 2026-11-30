@@ -125,25 +125,29 @@ fn exported_private_key_opens_in_gnupg() {
         return;
     }
     let alice = generate("Alice");
-    let exported = ok(json!({"op":"exportSecret","secretKey":alice.secret,"passphrase":"new pass"}));
+    // Too short to protect a file that sits in Files or mail.
+    let short = json!({"op":"exportSecret","secretKey":alice.secret,"passphrase":"new pass 1"});
+    assert_eq!(error_code(short), "weakPassphrase");
+    let exported = ok(json!({"op":"exportSecret","secretKey":alice.secret,"passphrase":"new pass phrase"}));
     let exported = exported["armored"].as_str().unwrap();
     assert!(exported.contains("BEGIN PGP PRIVATE KEY BLOCK"));
     // Protected: importing it back needs the passphrase.
     assert_eq!(error_code(json!({"op":"importSecret","armored":exported,"passphrase":""})), "wrongPassphrase");
 
     let gpg = Gpg::new();
-    gpg.import(exported, "new pass");
+    gpg.import(exported, "new pass phrase");
     let listing = gpg.run(&["--list-packets"], exported.as_bytes());
     let packets = String::from_utf8_lossy(&listing.stdout).into_owned();
     assert!(packets.contains("iter+salt S2K") && packets.contains("hash: 8"), "{packets}"); // 8 = SHA-256
+    assert!(packets.contains("protect count: 65011712"), "{packets}"); // count byte 255, the maximum
     let msg = encrypt(TEXT, &[&alice.public], &alice.secret);
     assert!(!gpg.decrypt(&msg[0], "not it").success);
-    let out = gpg.decrypt(&msg[0], "new pass");
+    let out = gpg.decrypt(&msg[0], "new pass phrase");
     assert!(out.success, "{}", out.stderr);
     assert_eq!(String::from_utf8(out.stdout.clone()).unwrap(), TEXT);
 
     // And the export imports back unchanged.
-    let back = ok(json!({"op":"importSecret","armored":exported,"passphrase":"new pass"}));
+    let back = ok(json!({"op":"importSecret","armored":exported,"passphrase":"new pass phrase"}));
     assert_eq!(back["key"]["fingerprint"], alice.fingerprint);
 }
 
@@ -177,4 +181,77 @@ fn gnupg_public_key_is_minimized_and_usable() {
     other.import(info["publicKey"].as_str().unwrap(), "");
     let out = other.run(&["--armor", "--encrypt", "--recipient", &fp], b"x");
     assert!(out.success, "{}", out.stderr);
+}
+
+#[test]
+fn sha1_self_signatures_are_refused() {
+    if !gpg_available() {
+        return;
+    }
+    let gpg = Gpg::new();
+    let sha1 = ["--passphrase", "", "--cert-digest-algo", "SHA1"];
+    for (uid, algo, sub) in
+        [("Old <old@example.org>", "rsa2048", "rsa2048"), ("Older <o@example.org>", "ed25519", "cv25519")]
+    {
+        let out = gpg.run(&[&sha1[..], &["--quick-gen-key", uid, algo, "default", "never"]].concat(), b"");
+        assert!(out.success, "{}", out.stderr);
+        let listing = String::from_utf8(gpg.run(&["--with-colons", "--list-keys", uid], b"").stdout).unwrap();
+        let fp = listing.lines().find(|l| l.starts_with("fpr:")).unwrap().split(':').nth(9).unwrap().to_owned();
+        let out = gpg.run(&[&sha1[..], &["--quick-add-key", &fp, sub, "encr", "never"]].concat(), b"");
+        assert!(out.success, "{}", out.stderr);
+        let public = gpg.export_public(&fp);
+        assert!(gpg.packets(&public).contains("digest algo 2"), "{algo}: not a SHA-1 key");
+        assert_eq!(error_code(json!({"op":"inspectPublic","armored":public})), "weakHash", "{algo}");
+    }
+}
+
+/// A key message carries one user ID, not every name and address on the key.
+#[test]
+fn shared_key_carries_only_the_primary_user_id() {
+    if !gpg_available() {
+        return;
+    }
+    let gpg = Gpg::new();
+    let fp = gpg.gen_key("Bob <bob@example.org>", "", "never");
+    let out = gpg.run(&["--passphrase", "", "--quick-add-uid", &fp, "Robert Work <robert@work.example>"], b"");
+    assert!(out.success, "{}", out.stderr);
+    let out = gpg.run(&["--passphrase", "", "--quick-set-primary-uid", &fp, "Bob <bob@example.org>"], b"");
+    assert!(out.success, "{}", out.stderr);
+    let info = ok(json!({"op":"inspectPublic","armored":gpg.export_public(&fp)}));
+    assert_eq!(info["userIds"].as_array().unwrap().len(), 2, "{info}");
+    assert_eq!(info["sharedUserId"], "Bob <bob@example.org>");
+    let shared = info["publicKey"].as_str().unwrap();
+    let again = ok(json!({"op":"inspectPublic","armored":shared}));
+    assert_eq!(again["userIds"], json!(["Bob <bob@example.org>"]));
+    assert!(!gpg.packets(shared).contains("robert@work"));
+    // GnuPG still imports it and encrypts to it.
+    let other = Gpg::new();
+    other.import(shared, "");
+    assert!(other.run(&["--armor", "--encrypt", "--recipient", &fp], b"x").success);
+}
+
+/// When the own key expires, sending stops (nothing goes out in plaintext either; the app refuses), but what was
+/// sent to it still opens.
+#[test]
+fn expired_own_key_still_decrypts() {
+    if !gpg_available() {
+        return;
+    }
+    let gpg = Gpg::new();
+    let fp = gpg.gen_key("Short <s@example.org>", "", "seconds=4");
+    let secret = ok(json!({"op":"importSecret","armored":gpg.export_secret(&fp, ""),"passphrase":""}))["secretKey"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let public = gpg.export_public(&fp);
+    let alice = generate("Alice");
+    let msg = encrypt("before it expired", &[&public], &alice.secret);
+    std::thread::sleep(std::time::Duration::from_secs(5));
+
+    let status = ok(json!({"op":"ownKeyStatus","secretKey":secret}));
+    assert_eq!(status["problem"], "expired", "{status}");
+    assert_eq!(status["key"]["fingerprint"], fp);
+    assert_eq!(decrypt(&msg[0], &secret, &[&alice.public])["ok"]["text"], "before it expired");
+    let refused = json!({"op":"encrypt","text":"x","recipients":[alice.public],"secretKey":secret});
+    assert_eq!(error_code(refused), "expired");
 }

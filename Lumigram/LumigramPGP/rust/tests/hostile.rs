@@ -80,12 +80,12 @@ fn compression_bomb_is_capped() {
     let alice = generate("Alice");
     let cert = public_key(&alice.public);
     let mut rng = thread_rng();
-    let zeros = vec![0u8; 20 * 1024 * 1024];
+    let zeros = vec![0u8; 2 * 1024 * 1024];
     let mut builder = MessageBuilder::from_bytes("", zeros).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     builder.compression(CompressionAlgorithm::ZLIB);
     builder.encrypt_to_key(&mut rng, enc_subkey(&cert)).unwrap();
     let armored = builder.to_armored_string(&mut rng, ArmorOptions::default()).unwrap();
-    assert!(armored.len() < 64 * 1024, "bomb should fit the input cap: {}", armored.len());
+    assert!(armored.len() < 8 * 1024, "bomb should fit the input cap: {}", armored.len());
     assert_eq!(decrypt(&armored, &alice.secret, &[])["error"]["code"], "tooLarge");
 }
 

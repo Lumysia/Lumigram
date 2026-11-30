@@ -3,7 +3,8 @@
 //! rPGP parses and verifies single signatures but leaves the policy to the caller: which self-signature counts,
 //! whether a key is expired or revoked, which subkey encrypts. A signature that fails to verify is ignored rather
 //! than rejecting the whole certificate, because certificates from other tools often carry third-party or stale
-//! signatures.
+//! signatures. So is a self-signature over a weak hash (MD5, SHA-1, RIPEMD-160), except a revocation: being told a
+//! key is revoked is never a risk.
 
 use pgp::{
     composed::{SignedKeyDetails, SignedPublicKey, SignedPublicSubKey},
@@ -42,6 +43,11 @@ pub struct CertView {
     pub created: u32,
     pub expires: Option<u32>,
     pub revoked: bool,
+    /// A valid binding (direct-key or user ID self-signature) gives the primary key its properties.
+    pub bound: bool,
+    /// Some self-signature was valid but ignored for its weak hash, which may be why parts are missing.
+    pub weak_signatures: bool,
+    /// Valid user IDs, the primary one first.
     pub user_ids: Vec<String>,
     pub encryption: Vec<KeyRef>,
     pub signing: Vec<KeyRef>,
@@ -74,6 +80,10 @@ impl CertView {
 
     pub fn signing_key(&self, time: u32) -> Option<&KeyRef> {
         self.signing_keys_at(time).into_iter().max_by_key(|k| k.created)
+    }
+
+    pub fn primary_user_id(&self) -> Option<&str> {
+        self.user_ids.first().map(String::as_str)
     }
 }
 
@@ -120,12 +130,24 @@ fn flags(sig: &Signature, algorithm: PublicKeyAlgorithm) -> Flags {
     }
 }
 
-fn valid_user_sigs<'s>(cert: &SignedPublicKey, user: &'s SignedUser) -> Vec<&'s Signature> {
+/// A self-signature that counts: revocations whatever their hash, everything else only over a strong one.
+/// `weak` notes one that verified but was ignored for its hash.
+/// (EdDSA keys already fail to verify over a short hash; that counts as weak too.)
+fn counts(sig: &Signature, verified: bool, revocation: bool, weak: &mut bool) -> bool {
+    let strong = crate::ops::strong_hash(sig.hash_alg());
+    if !strong && !revocation {
+        *weak = true;
+    }
+    verified && (strong || revocation)
+}
+
+fn valid_user_sigs<'s>(cert: &SignedPublicKey, user: &'s SignedUser, weak: &mut bool) -> Vec<&'s Signature> {
     user.signatures
         .iter()
         .filter(|s| {
-            (is_certification(s.typ()) || s.typ() == Some(SignatureType::CertRevocation))
-                && s.verify_certification(&cert.primary_key, Tag::UserId, &user.id).is_ok()
+            let revocation = s.typ() == Some(SignatureType::CertRevocation);
+            (is_certification(s.typ()) || revocation)
+                && counts(s, s.verify_certification(&cert.primary_key, Tag::UserId, &user.id).is_ok(), revocation, weak)
         })
         .collect()
 }
@@ -140,32 +162,42 @@ pub fn evaluate(cert: &SignedPublicKey) -> CertView {
         .iter()
         .any(|s| s.typ() == Some(SignatureType::KeyRevocation) && s.verify_key(primary).is_ok());
 
-    let kept_direct = newest(
-        cert.details
-            .direct_signatures
-            .iter()
-            .filter(|s| s.typ() == Some(SignatureType::Key) && s.verify_key(primary).is_ok()),
-    )
-    .cloned();
+    let mut weak = false;
+    let kept_direct =
+        newest(cert.details.direct_signatures.iter().filter(|s| {
+            s.typ() == Some(SignatureType::Key) && counts(s, s.verify_key(primary).is_ok(), false, &mut weak)
+        }))
+        .cloned();
 
-    let mut kept_users = Vec::new();
-    let mut user_ids = Vec::new();
-    let mut primary_user_sig: Option<Signature> = None;
+    let mut kept_users: Vec<(usize, Signature)> = Vec::new();
+    let mut primary_user: Option<usize> = None;
     for (index, user) in cert.details.users.iter().enumerate() {
-        let sigs = valid_user_sigs(cert, user);
+        let sigs = valid_user_sigs(cert, user, &mut weak);
         let Some(latest) = newest(sigs.into_iter()) else { continue };
         if !is_certification(latest.typ()) {
             continue; // the newest valid statement about this user ID revokes it
         }
         let is_primary = latest.is_primary();
-        user_ids.push(String::from_utf8_lossy(user.id.id()).into_owned());
-        match &primary_user_sig {
-            Some(current) if current.is_primary() && !is_primary => {}
-            Some(current) if current.is_primary() == is_primary && created(current) >= created(latest) => {}
-            _ => primary_user_sig = Some(latest.clone()),
+        let better = match primary_user.map(|i| &kept_users[i].1) {
+            Some(current) if current.is_primary() && !is_primary => false,
+            Some(current) if current.is_primary() == is_primary && created(current) >= created(latest) => false,
+            _ => true,
+        };
+        if better {
+            primary_user = Some(kept_users.len());
         }
         kept_users.push((index, latest.clone()));
     }
+    // Only the primary user ID is kept and shared: a key message shouldn't hand out every name and address on a
+    // key imported from elsewhere. It can't go without one: GnuPG refuses keys without a user ID, and without a
+    // direct-key signature the primary key's properties come from it.
+    let primary_user_sig = primary_user.map(|i| kept_users[i].1.clone());
+    let user_ids: Vec<String> = primary_user
+        .into_iter()
+        .chain((0..kept_users.len()).filter(|i| Some(*i) != primary_user))
+        .map(|i| String::from_utf8_lossy(cert.details.users[kept_users[i].0].id.id()).into_owned())
+        .collect();
+    let kept_users: Vec<(usize, Signature)> = primary_user.map(|i| kept_users[i].clone()).into_iter().collect();
 
     // RFC 9580 5.2.3.10: the primary key's properties come from the direct-key signature, else the primary user ID.
     let binding = kept_direct.clone().or(primary_user_sig);
@@ -193,11 +225,11 @@ pub fn evaluate(cert: &SignedPublicKey) -> CertView {
     let mut kept_subkeys = Vec::new();
     if has_binding {
         for (index, sub) in cert.public_subkeys.iter().enumerate() {
-            if let Some((key_ref, sig, f)) = evaluate_subkey(cert, index, sub) {
+            if let Some((key_ref, sig, f)) = evaluate_subkey(cert, index, sub, &mut weak) {
                 if f.encrypt && sub.key.algorithm().can_encrypt() {
                     encryption.push(key_ref.clone());
                 }
-                if f.sign && sub.key.algorithm().can_sign() && has_back_signature(cert, sub, &sig) {
+                if f.sign && sub.key.algorithm().can_sign() && has_back_signature(cert, sub, &sig, &mut weak) {
                     signing.push(key_ref);
                 }
                 kept_subkeys.push((index, sig));
@@ -209,7 +241,9 @@ pub fn evaluate(cert: &SignedPublicKey) -> CertView {
         fingerprint: primary.fingerprint(),
         created: primary_created,
         expires,
-        revoked: revoked || !has_binding,
+        revoked,
+        bound: has_binding,
+        weak_signatures: weak,
         user_ids,
         encryption,
         signing,
@@ -223,16 +257,17 @@ fn evaluate_subkey(
     cert: &SignedPublicKey,
     index: usize,
     sub: &SignedPublicSubKey,
+    weak: &mut bool,
 ) -> Option<(KeyRef, Signature, Flags)> {
-    let valid = |typ: SignatureType| {
-        sub.signatures
-            .iter()
-            .filter(move |s| s.typ() == Some(typ) && s.verify_subkey_binding(&cert.primary_key, &sub.key).is_ok())
-    };
-    if valid(SignatureType::SubkeyRevocation).next().is_some() {
+    let verifies = |s: &Signature| s.verify_subkey_binding(&cert.primary_key, &sub.key).is_ok();
+    if sub.signatures.iter().any(|s| s.typ() == Some(SignatureType::SubkeyRevocation) && verifies(s)) {
         return None;
     }
-    let binding = newest(valid(SignatureType::SubkeyBinding))?;
+    let binding = newest(
+        sub.signatures
+            .iter()
+            .filter(|s| s.typ() == Some(SignatureType::SubkeyBinding) && counts(s, verifies(s), false, weak)),
+    )?;
     let created = sub.key.created_at().as_secs();
     let key_ref = KeyRef {
         component: Component::Subkey(index),
@@ -246,14 +281,14 @@ fn evaluate_subkey(
 }
 
 /// A signing subkey must prove it agrees to the binding (RFC 9580 5.2.1, "primary key binding").
-fn has_back_signature(cert: &SignedPublicKey, sub: &SignedPublicSubKey, binding: &Signature) -> bool {
+fn has_back_signature(cert: &SignedPublicKey, sub: &SignedPublicSubKey, binding: &Signature, weak: &mut bool) -> bool {
     binding.embedded_signature().is_some_and(|back| {
         back.typ() == Some(SignatureType::KeyBinding)
-            && back.verify_primary_key_binding(&sub.key, &cert.primary_key).is_ok()
+            && counts(back, back.verify_primary_key_binding(&sub.key, &cert.primary_key).is_ok(), false, weak)
     })
 }
 
-/// The certificate with only what [`evaluate`] uses: valid user IDs, live subkeys, one self-signature each.
+/// The certificate with only what [`evaluate`] uses: the primary user ID, live subkeys, one self-signature each.
 /// This is what we share, so a key message stays small however many signatures the key collected elsewhere.
 pub fn minimize(cert: &SignedPublicKey, view: &CertView) -> SignedPublicKey {
     let users = view
