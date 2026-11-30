@@ -26,7 +26,7 @@ fn enc_subkey(key: &SignedPublicKey) -> &pgp::composed::SignedPublicSubKey {
 #[test]
 fn tampered_ciphertext_shows_nothing() {
     let alice = generate("Alice");
-    let msg = &encrypt("attack at dawn", &[&alice.public], &alice.secret)[0];
+    let msg = &encrypt("attack at dawn", &[&alice.public], &alice.secret);
     let packets = dearmor(msg);
     let mut flipped = 0;
     // Flip one bit at every position of the encrypted packet; none may yield text.
@@ -125,41 +125,52 @@ fn not_encrypted_and_not_for_us() {
     assert_eq!(decrypt(&plain, &alice.secret, &[])["error"]["code"], "notEncrypted");
     // To Bob only (Alice's own copy aside): Carol can't read it.
     let carol = generate("Carol");
-    let msg = &encrypt("for bob", &[&bob.public], &alice.secret)[0];
+    let msg = &encrypt("for bob", &[&bob.public], &alice.secret);
     assert_eq!(decrypt(msg, &carol.secret, &[])["error"]["code"], "notForUs");
 }
 
+/// A message never splits: what doesn't fit one Telegram message is refused as too large (the app sends it as one
+/// file instead). Checked at the boundary for Chinese, emoji, and post-quantum and classic recipients.
 #[test]
-fn long_text_splits_within_telegram_limit() {
+fn text_fits_one_message_or_is_refused() {
     let alice = generate("Alice");
     let bob = generate("Bob");
-    let text: String = "加密消息测试，👩‍👩‍👧‍👦 family; 🇨🇦 flag. ".repeat(400);
-    let messages = encrypt(&text, &[&bob.public], &alice.secret);
-    assert!(messages.len() > 1);
-    let mut joined = String::new();
-    for m in &messages {
-        assert!(m.len() <= 4096, "{}", m.len());
-        let v = decrypt(m, &bob.secret, &[&alice.public]);
-        assert_eq!(v["ok"]["signature"]["status"], "verified");
-        joined.push_str(v["ok"]["text"].as_str().unwrap());
-    }
-    assert_eq!(joined, text);
-}
-
-#[test]
-fn split_text_keeps_clusters_together() {
-    use lumigram_pgp::ops::split_text;
-    let family = "👩\u{200D}👩\u{200D}👧";
-    let text = family.repeat(50);
-    for budget in [5, 7, 11, 17, 64] {
-        let pieces = split_text(&text, budget);
-        assert_eq!(pieces.concat(), text);
-        for p in &pieces {
-            assert!(!p.starts_with('\u{200D}'), "split before a joiner at budget {budget}");
+    let fits = |text: &str, to: &[&str], signer: &str| -> bool {
+        let v = call(json!({ "op": "encrypt", "text": text, "recipients": to, "secretKey": signer }));
+        match v.get("ok") {
+            Some(ok) => {
+                assert!(ok["message"].as_str().unwrap().len() <= 4096);
+                true
+            }
+            None => {
+                assert_eq!(v["error"]["code"], "tooLarge", "{v}");
+                false
+            }
         }
+    };
+    for unit in ["a", "加", "🔒", "👩\u{200D}👩\u{200D}👧"] {
+        // Post-quantum (both keys have ML-KEM): the largest text that fits, then one unit more doesn't.
+        let mut n = 1;
+        while fits(&unit.repeat(n * 2), &[&bob.public], &alice.secret) {
+            n *= 2;
+        }
+        let (mut lo, mut hi) = (n, n * 2);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if fits(&unit.repeat(mid), &[&bob.public], &alice.secret) { lo = mid } else { hi = mid }
+        }
+        let text = unit.repeat(lo);
+        let full = encrypt_full(&text, &[&bob.public], &alice.secret);
+        assert_eq!(full["quantumSafe"], true);
+        let v = decrypt(full["message"].as_str().unwrap(), &bob.secret, &[&alice.public]);
+        assert_eq!(v["ok"]["text"], text.as_str());
+        assert_eq!(v["ok"]["quantumSafe"], true);
+        assert!(!fits(&unit.repeat(lo + 1), &[&bob.public], &alice.secret));
+        // About 440 bytes fit with two post-quantum recipients (the report's measurement); armor padding moves it a little.
+        assert!((380..=520).contains(&text.len()), "{unit}: {}", text.len());
     }
-    assert_eq!(split_text("", 10), vec![""]);
-    assert_eq!(split_text("ab cd ef gh", 6), vec!["ab cd ", "ef gh"]);
+    // Far more than any message: refused before encrypting.
+    assert!(!fits(&"x".repeat(70_000), &[&bob.public], &alice.secret));
 }
 
 #[test]
@@ -195,7 +206,7 @@ fn v6_keys_and_seipdv2_are_read() {
     // We can also write to v6 people.
     let alice = generate("Alice");
     let out = encrypt("to six", &[&public], &alice.secret);
-    assert_eq!(decrypt(&out[0], &secret, &[&alice.public])["ok"]["signature"]["status"], "verified");
+    assert_eq!(decrypt(&out, &secret, &[&alice.public])["ok"]["signature"]["status"], "verified");
 }
 
 #[test]
@@ -232,7 +243,7 @@ fn key_without_encryption_subkey_is_refused() {
 fn mutated_inputs_never_panic() {
     let alice = generate("Alice");
     let bob = generate("Bob");
-    let msg = encrypt("fuzz me 🔒", &[&bob.public], &alice.secret).remove(0);
+    let msg = encrypt("fuzz me 🔒", &[&bob.public], &alice.secret);
     let packets = dearmor(&msg);
     let key_packets = dearmor(&bob.public.replace("PUBLIC KEY BLOCK", "MESSAGE"));
     let mut rng = StdRng::seed_from_u64(0x1a3);
