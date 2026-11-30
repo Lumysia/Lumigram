@@ -226,6 +226,7 @@ pub struct FileDecrypted {
     pub size: u64,
     pub signature: ops::SignatureStatus,
     pub notations: Vec<NamedValue>,
+    pub quantum_safe: bool,
 }
 
 fn is_armored(reader: &mut impl BufRead) -> Result<bool> {
@@ -257,13 +258,13 @@ pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[St
     } else {
         Message::from_bytes(limited).map_err(Failure::malformed)?
     };
-    match &message {
+    let pq = match &message {
         Message::Encrypted { esk, .. } if esk.len() > ops::MAX_SESSION_KEY_PACKETS => {
             return Err(Failure::new(Code::TooLarge, "too many session key packets"));
         }
-        Message::Encrypted { .. } => {}
+        Message::Encrypted { esk, .. } => ops::quantum_safe(esk),
         _ => return Err(Failure::new(Code::NotEncrypted, "not an encrypted message")),
-    }
+    };
     let password = Password::empty();
     let passwords: Vec<&Password> = keys.iter().map(|_| &password).collect();
     let ring = TheRing {
@@ -284,7 +285,7 @@ pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[St
     } else {
         MAX_FILE
     };
-    let (out, pending, writer) = if message.is_compressed() {
+    let (mut out, pending, writer) = if message.is_compressed() {
         let decompressor = pgp::packet::Decompressor::from_reader(&mut message).map_err(Failure::malformed)?;
         let (inner_limited, inner_gate) =
             HeaderLimit::new(BufReader::with_capacity(64 * 1024, decompressor), MAX_HEADER);
@@ -302,6 +303,7 @@ pub fn decrypt_file(input: &Path, output: &Path, secrets: &[&str], senders: &[St
         return Err(Failure::new(Code::Malformed, "trailing data"));
     }
     pending.finish(writer)?;
+    out.quantum_safe = pq;
     Ok(out)
 }
 
@@ -338,7 +340,13 @@ fn read_out(
     }
     let (signature, verified) = ops::check_signatures_at(message, senders, ours);
     let notations = signature_notations(message, verified);
-    let out = FileDecrypted { file_name: clean_file_name(&file_name), size: copied, signature, notations };
+    let out = FileDecrypted {
+        file_name: clean_file_name(&file_name),
+        size: copied,
+        signature,
+        notations,
+        quantum_safe: false,
+    };
     Ok((out, pending, writer))
 }
 

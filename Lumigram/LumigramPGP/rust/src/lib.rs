@@ -42,6 +42,9 @@ enum Request {
     OwnKeyStatus {
         secret_key: String,
     },
+    WithPqSubkey {
+        secret_key: String,
+    },
     Encrypt {
         text: String,
         recipients: Vec<String>,
@@ -122,6 +125,7 @@ struct KeyInfoOut<'a> {
     created: u32,
     algorithm: &'a str,
     public_key: &'a str,
+    pq: bool,
 }
 
 fn key_info(info: &ops::KeyInfo) -> Value {
@@ -132,6 +136,7 @@ fn key_info(info: &ops::KeyInfo) -> Value {
         created: info.created,
         algorithm: &info.algorithm,
         public_key: &info.public_key,
+        pq: info.pq,
     })
 }
 
@@ -174,12 +179,19 @@ fn handle(request: Request) -> Result<Value, Failure> {
             let status = wiping(&mut [&mut secret_key], |s| ops::own_key_status(s[0]))?;
             json!({ "key": key_info(&status.info), "problem": status.problem })
         }
+        Request::WithPqSubkey { mut secret_key } => {
+            let (info, added) = wiping(&mut [&mut secret_key], |s| ops::with_pq_subkey(s[0]))?;
+            let mut value = secret_info(info);
+            value["added"] = json!(added);
+            value
+        }
         Request::Encrypt { text, recipients, mut secret_key } => {
-            json!({ "messages": wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0]))? })
+            let e = wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0]))?;
+            json!({ "message": e.message, "quantumSafe": e.quantum_safe })
         }
         Request::Decrypt { message, mut secret_key, senders } => {
             let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders))?;
-            json!({ "text": d.text, "signature": signature_json(d.signature) })
+            json!({ "text": d.text, "signature": signature_json(d.signature), "quantumSafe": d.quantum_safe })
         }
         Request::SafetyCode { a, b } => json!({ "code": ops::safety_code(&a, &b)? }),
         Request::EncryptFile { input, output, recipients, mut secret_key, notations } => {
@@ -199,6 +211,7 @@ fn handle(request: Request) -> Result<Value, Failure> {
                 "size": d.size,
                 "signature": signature_json(d.signature),
                 "notations": d.notations,
+                "quantumSafe": d.quantum_safe,
             })
         }
         Request::VerifyClearsigned { text, senders } => {

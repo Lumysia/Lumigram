@@ -143,9 +143,13 @@ pub fn generate(name: &str) -> Key {
     }
 }
 
-pub fn encrypt(text: &str, to: &[&str], signer: &str) -> Vec<String> {
-    let v = ok(json!({ "op": "encrypt", "text": text, "recipients": to, "secretKey": signer }));
-    v["messages"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_owned()).collect()
+/// One armored message (it must fit one Telegram message).
+pub fn encrypt(text: &str, to: &[&str], signer: &str) -> String {
+    encrypt_full(text, to, signer)["message"].as_str().unwrap().to_owned()
+}
+
+pub fn encrypt_full(text: &str, to: &[&str], signer: &str) -> Value {
+    ok(json!({ "op": "encrypt", "text": text, "recipients": to, "secretKey": signer }))
 }
 
 pub fn decrypt(message: &str, secret: &str, senders: &[&str]) -> Value {

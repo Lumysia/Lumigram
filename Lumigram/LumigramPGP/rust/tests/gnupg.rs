@@ -21,9 +21,8 @@ fn lumigram_to_gnupg_signed() {
     let alice = generate("Alice");
     gpg.import(&alice.public, "");
 
-    let messages = encrypt(TEXT, &[&gpg.export_public(&bob)], &alice.secret);
-    assert_eq!(messages.len(), 1);
-    let out = gpg.decrypt(&messages[0], "");
+    let message = encrypt(TEXT, &[&gpg.export_public(&bob)], &alice.secret);
+    let out = gpg.decrypt(&message, "");
     assert!(out.success, "{}", out.stderr);
     assert_eq!(String::from_utf8(out.stdout.clone()).unwrap(), TEXT);
     assert!(gpg_says(&out, "DECRYPTION_OKAY"), "{}", out.stderr);
@@ -37,10 +36,10 @@ fn lumigram_to_gnupg_signed() {
         out.stderr
     );
     // MDC-protected (SEIPDv1), never the unprotected packet.
-    let packets = gpg.packets(&messages[0]);
+    let packets = gpg.packets(&message);
     assert!(packets.contains("encrypted data packet") && packets.contains("mdc_method: 2"), "{packets}");
     // Encrypted to the sender too.
-    assert_eq!(decrypt(&messages[0], &alice.secret, &[&alice.public])["ok"]["text"], TEXT);
+    assert_eq!(decrypt(&message, &alice.secret, &[&alice.public])["ok"]["text"], TEXT);
 }
 
 #[test]
@@ -95,14 +94,14 @@ fn import_passphrase_protected_gnupg_key() {
         return;
     }
     let gpg = Gpg::new();
-    let own = gpg.gen_key("Livy <own@example.org>", "correct horse", "never");
+    let own = gpg.gen_key("Own <own@example.org>", "correct horse", "never");
     let armored = gpg.export_secret(&own, "correct horse");
     assert!(armored.contains("BEGIN PGP PRIVATE KEY BLOCK"));
 
     assert_eq!(error_code(json!({"op":"importSecret","armored":armored,"passphrase":"wrong"})), "wrongPassphrase");
     let imported = ok(json!({"op":"importSecret","armored":armored,"passphrase":"correct horse"}));
     assert_eq!(imported["key"]["fingerprint"], own);
-    assert_eq!(imported["key"]["userIds"][0], "Livy <own@example.org>");
+    assert_eq!(imported["key"]["userIds"][0], "Own <own@example.org>");
     let secret = imported["secretKey"].as_str().unwrap();
 
     let friend = gpg.gen_key("Friend <f@example.org>", "", "never");
@@ -113,7 +112,7 @@ fn import_passphrase_protected_gnupg_key() {
     assert_eq!(v["ok"]["signature"]["status"], "verified");
 
     let to_gpg = encrypt(TEXT, &[&gpg.export_public(&friend)], secret);
-    let out = gpg.decrypt(&to_gpg[0], "");
+    let out = gpg.decrypt(&to_gpg, "");
     assert!(out.success && gpg_says(&out, "GOODSIG"), "{}", out.stderr);
     assert!(out.stderr.lines().any(|l| l.starts_with("[GNUPG:] VALIDSIG") && l.ends_with(&own)), "{}", out.stderr);
 }
@@ -140,9 +139,12 @@ fn exported_private_key_opens_in_gnupg() {
     let packets = String::from_utf8_lossy(&listing.stdout).into_owned();
     assert!(packets.contains("iter+salt S2K") && packets.contains("hash: 8"), "{packets}"); // 8 = SHA-256
     assert!(packets.contains("protect count: 65011712"), "{packets}"); // count byte 255, the maximum
-    let msg = encrypt(TEXT, &[&alice.public], &alice.secret);
-    assert!(!gpg.decrypt(&msg[0], "not it").success);
-    let out = gpg.decrypt(&msg[0], "new pass phrase");
+    // To someone on GnuPG 2.4 (no post-quantum key), so Alice's own copy uses her classic subkey, which GnuPG reads.
+    let other = Gpg::new();
+    let friend = other.gen_key("Friend <f@example.org>", "", "never");
+    let msg = encrypt(TEXT, &[&other.export_public(&friend)], &alice.secret);
+    assert!(!gpg.decrypt(&msg, "not it").success);
+    let out = gpg.decrypt(&msg, "new pass phrase");
     assert!(out.success, "{}", out.stderr);
     assert_eq!(String::from_utf8(out.stdout.clone()).unwrap(), TEXT);
 
@@ -251,7 +253,7 @@ fn expired_own_key_still_decrypts() {
     let status = ok(json!({"op":"ownKeyStatus","secretKey":secret}));
     assert_eq!(status["problem"], "expired", "{status}");
     assert_eq!(status["key"]["fingerprint"], fp);
-    assert_eq!(decrypt(&msg[0], &secret, &[&alice.public])["ok"]["text"], "before it expired");
+    assert_eq!(decrypt(&msg, &secret, &[&alice.public])["ok"]["text"], "before it expired");
     let refused = json!({"op":"encrypt","text":"x","recipients":[alice.public],"secretKey":secret});
     assert_eq!(error_code(refused), "expired");
 }

@@ -10,4 +10,7 @@ ignore = [
     "RUSTSEC-2026-0387",
     # curve25519-dalek 4: bug in the x86 AVX-512 backend. iOS builds are arm64 and use the serial backend.
     "RUSTSEC-2026-0620",
+    # ml-dsa 0.0.4 (pulled in by rPGP's `pqc` feature): timing side channel when signing. Lumigram signs only with
+    # Ed25519 and uses `pqc` for ML-KEM encryption; it never makes ML-DSA keys or signatures.
+    "RUSTSEC-2025-0144",
 ]
