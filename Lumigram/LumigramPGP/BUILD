@@ -108,6 +108,8 @@ swift_library(
     ],
     deps = [
         ":LumigramPGPCore",
+        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramBase:LumigramBase",
     ],
     visibility = [
         "//visibility:public",

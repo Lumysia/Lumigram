@@ -32,7 +32,7 @@ enum LumigramEncryptionEngine {
     private static var ownInfo: [Int64: LumigramOwnKeyInfo] = [:]
     private static let shown = NSCache<NSString, ShownBox>()
     private static let inspected = NSCache<NSString, InspectedBox>()
-    static let ownKeys = LumigramOwnKeys(backend: LumigramKeychainBackend(), fingerprint: { secretKey in
+    static let ownKeys = LumigramOwnKeys(backend: LumigramKeychainBackend(accessGroup: LumigramDefaults.appGroup), fingerprint: { secretKey in
         return (try? LumigramPGP.ownKeyStatus(secretKey: secretKey))?.key.fingerprint
     }, now: {
         return Date().timeIntervalSince1970
