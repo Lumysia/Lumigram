@@ -32,7 +32,12 @@ public struct LumigramPeerKey: Codable, Equatable {
     public var retiredKeys: [Key] = []
     /// Keys the user kept out or forgot: never trusted on sight again, at most offered as `pending`.
     public var rejected: [String] = []
+    /// The safety code was compared with theirs.
     public var verified = false
+    /// The user tapped Trust on this key. One person has one entry, so trust given in any chat counts in all.
+    public var trusted = false
+    /// Strict mode for this chat: only trusted keys (Trust, or verified) are encrypted to, and a changed key waits.
+    public var strict = false
     /// The fingerprint of our own key the last time we sent it in this chat.
     public var sentOwnKey: String?
     /// Our key sent with Send My Key, without turning encryption on (`sentOwnKey` means it is on).
@@ -61,6 +66,8 @@ extension LumigramPeerKey {
         self.retiredKeys = try container.decodeIfPresent([Key].self, forKey: .retiredKeys) ?? []
         self.rejected = try container.decodeIfPresent([String].self, forKey: .rejected) ?? []
         self.verified = try container.decodeIfPresent(Bool.self, forKey: .verified) ?? false
+        self.trusted = try container.decodeIfPresent(Bool.self, forKey: .trusted) ?? false
+        self.strict = try container.decodeIfPresent(Bool.self, forKey: .strict) ?? false
         self.sentOwnKey = try container.decodeIfPresent(String.self, forKey: .sentOwnKey)
         self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false || self.sentOwnKey != nil
         self.offeredOwnKey = try container.decodeIfPresent(String.self, forKey: .offeredOwnKey)
@@ -145,6 +152,9 @@ public enum LumigramEncryptionRules {
         if own != .usable {
             return .unavailable
         }
+        if entry.strict && !self.isTrusted(entry) {
+            return .paused
+        }
         return entry.pending == nil ? .on : .paused
     }
 
@@ -160,9 +170,15 @@ public enum LumigramEncryptionRules {
     /// known, and that is one page of it from the server. A message that doesn't fit inline goes as a file.
     public static let maxGroupMembers = 199
 
-    /// A group's state: encrypted to the members who shared a key, leaving out those who haven't (they can't read
-    /// it, and the group's Encryption screen says who). Nobody to encrypt to stops it; so does a member's key change
-    /// waiting for the user. `members` are the other members' entries, nil while the member list isn't known.
+    /// Whether a group member gets the group's messages: they shared a key that isn't waiting for the user, and in
+    /// strict mode it is trusted.
+    public static func receivesGroupMessages(_ member: LumigramPeerKey, group: LumigramPeerKey) -> Bool {
+        return member.key != nil && member.pending == nil && (!group.strict || self.isTrusted(member))
+    }
+
+    /// A group's state: encrypted to the members who get its messages, leaving out the others (they can't read it,
+    /// and the group's Encryption screen and Encryption Info say who); someone joining never stops it. Nobody to
+    /// encrypt to stops it. `members` are the other members' entries, nil while the member list isn't known.
     public static func groupState(_ group: LumigramPeerKey, members: [LumigramPeerKey]?, own: LumigramOwnKeyCondition) -> LumigramEncryption.ChatState {
         if group.lost {
             return .unavailable
@@ -173,16 +189,13 @@ public enum LumigramEncryptionRules {
         guard let members, members.count <= self.maxGroupMembers, own == .usable else {
             return .unavailable
         }
-        if !members.contains(where: { $0.key != nil }) {
-            return .missingKeys
-        }
-        return members.contains(where: { $0.pending != nil }) ? .paused : .on
+        return members.contains(where: { self.receivesGroupMessages($0, group: group) }) ? .on : .missingKeys
     }
 
     /// The user agreed to encrypt this group; our key goes out to it.
-    public static func turnOnGroup(_ entry: inout LumigramPeerKey, ownFingerprint: String) {
+    public static func turnOnGroup(_ entry: inout LumigramPeerKey, ownFingerprint: String, strict: Bool = false) {
         entry.isGroup = true
-        self.turnOn(&entry, ownFingerprint: ownFingerprint)
+        self.turnOn(&entry, ownFingerprint: ownFingerprint, strict: strict)
     }
 
     /// Whether a key message in a group brings its author's key: they sent it themselves, in their own name.
@@ -249,6 +262,7 @@ public enum LumigramEncryptionRules {
             entry.key = incoming
             entry.pending = nil
             entry.verified = false
+            entry.trusted = false
             return .switched
         }
         if let pending = entry.pending, !isNewer(pending) {
@@ -278,6 +292,21 @@ public enum LumigramEncryptionRules {
         entry.key = pending
         entry.pending = nil
         entry.verified = false
+        entry.trusted = true
+    }
+
+    /// Whether their key counts as trusted: the user tapped Trust or compared the safety code.
+    public static func isTrusted(_ entry: LumigramPeerKey) -> Bool {
+        return entry.key != nil && (entry.trusted || entry.verified)
+    }
+
+    /// Trust (strict mode): their key as it is now, including a change, which stops being undoable.
+    public static func trust(_ entry: inout LumigramPeerKey) {
+        guard entry.key != nil else {
+            return
+        }
+        entry.trusted = true
+        entry.replaced = nil
     }
 
     /// Goes back to the key a change replaced without asking; the new one is never trusted on sight again.
@@ -322,7 +351,14 @@ public enum LumigramEncryptionRules {
         self.turnOn(&entry, ownFingerprint: ownFingerprint)
     }
 
-    /// The user agreed to encrypt this chat, and our key goes out to it.
+    /// The user agreed to encrypt this chat, and our key goes out to it. `strict`: the default for new chats.
+    public static func turnOn(_ entry: inout LumigramPeerKey, ownFingerprint: String, strict: Bool) {
+        if !entry.enabled {
+            entry.strict = strict
+        }
+        self.turnOn(&entry, ownFingerprint: ownFingerprint)
+    }
+
     public static func turnOn(_ entry: inout LumigramPeerKey, ownFingerprint: String) {
         entry.enabled = true
         entry.lost = false

@@ -25,4 +25,6 @@ public extension LumigramSettings.Keys {
     /// Decrypted text in notifications of encrypted chats (the notification service reads it).
     static let encryptedNotificationText = LumigramSettings.Key<Bool>("encryptedNotificationText", default: true)
     static let encryptedSearch = LumigramSettings.Key<Bool>("encryptedSearch", default: false)
+    /// Strict mode for chats turned on from now: only keys the user trusted get messages, and a changed key waits.
+    static let encryptionStrictDefault = LumigramSettings.Key<Bool>("encryptionStrictDefault", default: false)
 }

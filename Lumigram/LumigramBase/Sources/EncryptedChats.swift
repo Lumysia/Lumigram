@@ -89,10 +89,12 @@ public enum LumigramEncryptedChats {
     }
 
     /// Set by LumigramUI: encrypts messages held back on their way into an encrypted chat (TelegramCore's
-    /// `EnqueueMessage` values) and sends them encrypted, or says why it can't.
-    public static var encrypt: ((_ account: Int64, _ peerId: Int64, _ messages: [Any]) -> Void)?
+    /// `EnqueueMessage` values) and sends them encrypted, or says why it can't. `oneOff`: the chat doesn't encrypt,
+    /// the user chose Send Encrypted for these.
+    public static var encrypt: ((_ account: Int64, _ peerId: Int64, _ messages: [Any], _ oneOff: Bool) -> Void)?
 
     private static var plainOnce: [String: Date] = [:]
+    private static var encryptOnce: [String: Date] = [:]
 
     /// Whether a draft for this chat stays local. TelegramCore syncs drafts without knowing the account, so a chat
     /// counts when any account encrypts with that peer.
@@ -113,16 +115,44 @@ public enum LumigramEncryptedChats {
     /// what is encrypted already, or what the user just chose to send without encrypting. The rest goes to `encrypt`
     /// with `messages` (nothing is sent where nobody registered it).
     public static func allowsOutgoing(_ items: [Outgoing], account: Int64, peerId: Int64, messages: [Any] = []) -> Bool {
-        guard !items.allSatisfy(\.isEncrypted), self.peers(account: account).contains(peerId) else {
+        guard !items.allSatisfy(\.isEncrypted) else {
             return true
         }
-        if self.takePlainOnce(account: account, peerId: peerId) {
+        let oneOff: Bool
+        if self.peers(account: account).contains(peerId) {
+            if self.takePlainOnce(account: account, peerId: peerId) {
+                return true
+            }
+            oneOff = false
+        } else if self.takeEncryptOnce(account: account, peerId: peerId) {
+            oneOff = true
+        } else {
             return true
         }
         if let encrypt = self.encrypt, !messages.isEmpty {
-            encrypt(account, peerId, messages)
+            encrypt(account, peerId, messages, oneOff)
         }
         return false
+    }
+
+    /// The user chose Send Encrypted for the next message to this chat, which doesn't encrypt otherwise.
+    public static func allowEncryptOnce(account: Int64, peerId: Int64) {
+        self.lock.lock()
+        self.encryptOnce["\(account):\(peerId)"] = Date()
+        self.lock.unlock()
+    }
+
+    public static func hasEncryptOnce(account: Int64, peerId: Int64) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.encryptOnce["\(account):\(peerId)"].map { -$0.timeIntervalSinceNow < 10.0 } ?? false
+    }
+
+    /// Uses up the Send Encrypted choice; true if there was one.
+    public static func takeEncryptOnce(account: Int64, peerId: Int64) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.encryptOnce.removeValue(forKey: "\(account):\(peerId)").map { -$0.timeIntervalSinceNow < 10.0 } ?? false
     }
 
     /// The user confirmed sending the next message to this chat without encrypting it.
