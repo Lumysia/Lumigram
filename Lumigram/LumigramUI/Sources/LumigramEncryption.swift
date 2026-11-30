@@ -247,7 +247,9 @@ enum LumigramEncryptionEngine {
 
     /// Stores a key and makes it the account's key in use; earlier keys stay to read older messages.
     static func setOwnKey(_ key: LumigramPGP.SecretKey, account: Int64) -> Bool {
-        let saved = self.ownKeys.save(secretKey: key.secretKey, fingerprint: key.key.fingerprint, account: account, synchronizable: LumigramSettings.shared[.encryptionKeySync])
+        // An imported key gets its post-quantum subkey before it is stored (new keys have one already).
+        let secretKey = (try? LumigramPGP.withPqSubkey(secretKey: key.secretKey))?.secretKey ?? key.secretKey
+        let saved = self.ownKeys.save(secretKey: secretKey, fingerprint: key.key.fingerprint, account: account, synchronizable: LumigramSettings.shared[.encryptionKeySync])
         self.forgetOwnKey(account: account)
         return saved
     }
@@ -293,6 +295,9 @@ enum LumigramEncryptionEngine {
         if LumigramEncryption.isMessage(message.text) {
             switch self.outcome(message) {
             case let .decrypted(text, signer):
+                if signer.isTrusted, let notice = self.verifiedNoticeText(text, message: message) {
+                    return LumigramEncryption.Shown(text: notice, mark: LumigramEncryption.lockMark)
+                }
                 return LumigramEncryption.Shown(text: text, mark: signer.isTrusted ? LumigramEncryption.lockMark : LumigramEncryption.warningMark)
             case .failed("notForUs"):
                 // Someone's OpenPGP message for other people: shown as it is, saying so.
@@ -308,8 +313,61 @@ enum LumigramEncryptionEngine {
         return self.showKeyMessage(message)
     }
 
+    // MARK: Verified in person
+
+    static let verifiedMarker = "✅ Lumigram: key verified"
+
+    /// "I verified your key", sent after scanning the other phone's code: signed in the clear, naming the key that
+    /// was verified and the key that did it. In an encrypted chat it is encrypted like any message.
+    static func sendVerifiedNotice(context: AccountContext, peerId: EnginePeer.Id) {
+        let account = context.account.peerId.toInt64()
+        guard let own = self.ownKey(account: account), let theirs = LumigramEncryptionStore.shared(account: account).peer(peerId.toInt64()).key else {
+            return
+        }
+        let text = "\(self.verifiedMarker)\n\(theirs.fingerprint)\n\(own.info.fingerprint)"
+        guard let signed = try? LumigramPGP.clearsign(text, secretKey: own.secretKey) else {
+            return
+        }
+        let _ = enqueueMessages(account: context.account, peerId: peerId, messages: [.message(text: signed, attributes: [OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews])], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
+    }
+
+    /// The notice inside `text` (a cleartext-signed message, maybe decrypted from an encrypted one), when it is a
+    /// valid one for this chat: from them, about our current key and theirs; or ours, about theirs.
+    static func verifiedNotice(_ text: String, message: LumigramEncryption.Message) -> (incoming: Bool, current: Bool)? {
+        guard LumigramEncryptionEngine.isUserChat(message.chat), message.chat != message.account, LumigramEncryption.isClearsigned(text) else {
+            return nil
+        }
+        let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id)
+        guard case let .decrypted(signed, signer)? = self.clearsignedOutcome(inner), signer.isTrusted else {
+            return nil
+        }
+        let lines = signed.split(separator: "\n").map(String.init)
+        guard lines.count == 3, lines[0] == self.verifiedMarker, let own = self.ownKey(account: message.account), let theirs = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).key else {
+            return nil
+        }
+        if message.incoming {
+            return (true, lines[1] == own.info.fingerprint && lines[2] == theirs.fingerprint)
+        }
+        return (false, lines[1] == theirs.fingerprint && lines[2] == own.info.fingerprint)
+    }
+
+    private static func verifiedNoticeText(_ text: String, message: LumigramEncryption.Message) -> String? {
+        guard let notice = self.verifiedNotice(text, message: message) else {
+            return nil
+        }
+        let strings = LumigramStrings(languageCode: Locale.preferredLanguages.first ?? "en")
+        if !notice.incoming {
+            return strings.youVerifiedThem
+        }
+        let verified = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).verified
+        return notice.current && !verified ? strings.theyVerifiedYouAsk : strings.theyVerifiedYou
+    }
+
     /// A cleartext-signed message: its text, marked as signed when the signature is the author's.
     private static func showClearsigned(_ message: LumigramEncryption.Message) -> LumigramEncryption.Shown? {
+        if let notice = self.verifiedNoticeText(message.text, message: message) {
+            return LumigramEncryption.Shown(text: notice, mark: LumigramEncryption.signedMark)
+        }
         guard case let .decrypted(text, signer)? = self.clearsignedOutcome(message) else {
             return nil
         }

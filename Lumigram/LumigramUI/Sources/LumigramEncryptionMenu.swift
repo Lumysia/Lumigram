@@ -146,6 +146,24 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
     }
     if LumigramEncryption.isMessage(message.text) || LumigramEncryption.isClearsigned(message.text) {
         let outcome: LumigramEncryptionEngine.Outcome? = LumigramEncryption.isClearsigned(message.text) ? LumigramEncryptionEngine.clearsignedOutcome(shown) : LumigramEncryptionEngine.outcome(shown)
+        // "They verified your key": one tap verifies theirs (they showed us their code).
+        let noticeText: String? = {
+            if case let .decrypted(text, _)? = outcome, LumigramEncryption.isMessage(message.text) {
+                return text
+            }
+            return LumigramEncryption.isClearsigned(message.text) ? message.text : nil
+        }()
+        if let noticeText, let notice = LumigramEncryptionEngine.verifiedNotice(noticeText, message: shown), notice.incoming, notice.current, !LumigramEncryptionStore.shared(account: account).peer(chat.toInt64()).verified {
+            return [
+                menuItem(strings.verify, icon: "Chat/Context Menu/Lock") {
+                    LumigramEncryptionStore.shared(account: account).update(chat.toInt64()) {
+                        $0.verified = true
+                        $0.replaced = nil
+                    }
+                    LumigramEncryptionEngine.forgetDecrypted()
+                },
+            ]
+        }
         switch outcome {
         case let .decrypted(text, signer)?:
             var items = [

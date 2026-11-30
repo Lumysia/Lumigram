@@ -73,6 +73,10 @@ enum Request {
         secret_keys: Vec<String>,
         senders: Vec<String>,
     },
+    Clearsign {
+        text: String,
+        secret_key: String,
+    },
     VerifyClearsigned {
         text: String,
         senders: Vec<String>,
@@ -219,6 +223,9 @@ fn handle(request: Request) -> Result<Value, Failure> {
                 "quantumSafe": d.quantum_safe,
                 "recipients": d.recipients,
             })
+        }
+        Request::Clearsign { text, mut secret_key } => {
+            json!({ "armored": wiping(&mut [&mut secret_key], |s| ops::clearsign(&text, s[0]))? })
         }
         Request::VerifyClearsigned { text, senders } => {
             let c = ops::verify_clearsigned(&text, &senders)?;

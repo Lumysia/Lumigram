@@ -253,6 +253,24 @@ pub fn verify_clearsigned(armored: &str, senders: &[String]) -> Result<Clearsign
     Ok(Clearsigned { text: signed.replace("\r\n", "\n"), signature: status })
 }
 
+/// `text` signed in the clear with `secret` (`-----BEGIN PGP SIGNED MESSAGE-----`): readable by anyone, and its
+/// signature checks against our key. Used for short notices such as "I verified your key".
+pub fn clearsign(text: &str, secret: &str) -> Result<String> {
+    check_size(text, MAX_OUTPUT)?;
+    let key = parse_secret(secret)?;
+    let view = usable_view(&key.to_public_key())?;
+    let signer = secret_signer(&key, &view).ok_or_else(|| Failure::new(Code::NoSigningKey, "no secret signing key"))?;
+    let fingerprint = signer.fingerprint();
+    let signed = if fingerprint == key.primary_key.fingerprint() {
+        CleartextSignedMessage::sign(thread_rng(), text, &key.primary_key, &Password::empty())
+    } else {
+        let sub =
+            key.secret_subkeys.iter().find(|s| s.key.fingerprint() == fingerprint).expect("the signer is a subkey");
+        CleartextSignedMessage::sign(thread_rng(), text, &sub.key, &Password::empty())
+    };
+    signed.and_then(|m| m.to_armored_string(ArmorOptions::default())).map_err(Failure::internal)
+}
+
 pub struct SecretInfo {
     pub secret_key: String,
     pub info: KeyInfo,
