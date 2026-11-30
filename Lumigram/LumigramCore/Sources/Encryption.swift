@@ -206,6 +206,21 @@ public struct LumigramEncryptionStrings {
 
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+    /// What an encrypted file holds, by the kind in its details (`LumigramMediaDetails.Kind`).
+    public func encryptedMedia(_ kind: String) -> String {
+        switch kind {
+        case "photo":
+            return self.isChinese ? "加密图片" : "Encrypted photo"
+        case "video", "round", "gif":
+            return self.isChinese ? "加密视频" : "Encrypted video"
+        case "voice", "audio":
+            return self.isChinese ? "加密音频" : "Encrypted audio"
+        case "sticker":
+            return self.isChinese ? "加密贴纸" : "Encrypted sticker"
+        default:
+            return self.isChinese ? "加密文件" : "Encrypted file"
+        }
+    }
     public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encrypting" }
     public var encryptionPaused: String { self.isChinese ? "加密已暂停：请检查对方的密钥" : "Encryption paused: check their key" }
     public var membersWithoutKeys: String { self.isChinese ? "无法加密：还没有人共享密钥" : "Can't encrypt: no one has shared a key" }
