@@ -24,6 +24,7 @@ enum SettingsSection: Int, CaseIterable {
     case myProfile
     case wallet
     case proxy
+    case lumigram // MARK: Lumigram
     case apps
     case shortcuts
     case advanced
@@ -281,7 +282,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         interaction.openSettings(.appearance)
     }))
     // MARK: Lumigram
-    items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 7, text: LumigramStrings(presentationData.strings).settingsTitle, icon: lumigramSettingsIcon, action: {
+    items[.lumigram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: LumigramStrings(presentationData.strings).settingsTitle, icon: lumigramSettingsIcon, action: {
         interaction.openSettings(.lumigram)
     }))
     
