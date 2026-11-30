@@ -436,13 +436,22 @@ func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, change
             LumigramListSection(header: nil, rows: [.monospace(code)], footer: strings.verifyFooter),
             LumigramListSection(header: nil, rows: [
                 .button(strings.verifyInPerson, destructive: false, {
-                    handle.push(LumigramVerifyScreen(context: context, code: code, verified: {
-                        // One scan is enough: we mark them verified, and tell them, so they can verify us with a tap.
+                    let secret = (try? LumigramPGP.Sas.noteSecret()) ?? ""
+                    if !secret.isEmpty {
+                        LumigramVerifySecrets.shared.issue(account: account, chat: peer, secret: secret, shown: own.info.fingerprint)
+                    }
+                    handle.push(LumigramVerifyScreen(context: context, code: code, secret: secret, verified: { scanned in
+                        // The key compared is still theirs: a key that changed while the screen was open isn't marked.
+                        guard store.peer(peer).key?.fingerprint == key.fingerprint else {
+                            return
+                        }
+                        // One scan is enough: we mark them verified, and tell them with proof of the scan, so they
+                        // can verify us with a tap.
                         store.update(peer) {
                             $0.verified = true
                             $0.replaced = nil
                         }
-                        LumigramEncryptionEngine.sendVerifiedNotice(context: context, peerId: peerId)
+                        LumigramEncryptionEngine.sendVerifiedNotice(context: context, peerId: peerId, secret: scanned)
                         done()
                     }))
                 }),
@@ -460,7 +469,7 @@ func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, change
                     }
                     done()
                 }),
-            ], footer: nil),
+            ], footer: strings.scanTellsThem),
         ]
     }
     return controller

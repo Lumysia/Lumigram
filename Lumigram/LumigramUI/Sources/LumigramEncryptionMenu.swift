@@ -171,9 +171,14 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
             }
             return LumigramEncryption.isClearsigned(message.text) ? message.text : nil
         }()
-        if let noticeText, let notice = LumigramEncryptionEngine.verifiedNotice(noticeText, message: shown), notice.incoming, notice.current, !LumigramEncryptionStore.shared(account: account).peer(chat.toInt64()).verified {
+        if let noticeText, let notice = LumigramEncryptionEngine.verifiedNotice(noticeText, message: shown), notice.incoming, notice.proven, !LumigramEncryptionStore.shared(account: account).peer(chat.toInt64()).verified {
             return [
                 menuItem(strings.verify, icon: "Chat/Context Menu/Lock") {
+                    // Checked again at the tap: still proven by our QR code's secret, for the key still in use.
+                    guard LumigramEncryptionEngine.verifiedNotice(noticeText, message: shown)?.proven == true else {
+                        return
+                    }
+                    LumigramVerifySecrets.shared.use(account: account, chat: chat.toInt64())
                     LumigramEncryptionStore.shared(account: account).update(chat.toInt64()) {
                         $0.verified = true
                         $0.replaced = nil

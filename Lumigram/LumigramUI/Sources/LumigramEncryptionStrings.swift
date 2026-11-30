@@ -236,6 +236,7 @@ extension LumigramStrings {
     var sasRunning: String { self.text("🔐 Comparing emoji…", zh: "🔐 正在比对表情…") }
     var sasConfirmed: String { self.text("🔐 Emoji confirmed", zh: "🔐 表情已确认") }
     var sasStopped: String { self.text("🔐 Emoji comparison stopped", zh: "🔐 表情比对已停止") }
+    var scanTellsThem: String { self.text("A scan also tells them, so they can verify you back.", zh: "扫码后对方也会收到通知，可以反过来验证你。") }
     var verifyInPerson: String { self.text("Verify in Person", zh: "当面验证") }
     var scan: String { self.text("Scan", zh: "扫描") }
     var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }
