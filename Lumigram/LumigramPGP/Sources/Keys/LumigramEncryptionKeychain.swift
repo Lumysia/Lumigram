@@ -2,12 +2,11 @@ import Foundation
 import Security
 
 /// Own secret keys in the Keychain: one generic-password item per key, its account attribute
-/// "<account>:<fingerprint>" so keys never collide (the first version stored one item as "<account>"). Readable after
-/// the first unlock, so messages open without prompts; a key that doesn't sync stays on this device only, out of
-/// device backups too.
+/// "<account>:<fingerprint>" so keys never collide. Readable after the first unlock, so messages open without
+/// prompts; a key that doesn't sync stays on this device only, out of device backups too.
 ///
 /// Items live in the app group's access group, which the notification service can read too, so notifications can show
-/// decrypted text. Items from versions that used the app's own access group are moved there when read in the app.
+/// decrypted text.
 public struct LumigramKeychainBackend: LumigramKeyBackend {
     private static let service = "lumigram.encryption.secret-key"
     private let accessGroup: String?
@@ -18,7 +17,7 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
     }
 
     private func name(_ key: LumigramStoredKey, account: Int64) -> String {
-        return key.fingerprint.map { "\(account):\($0)" } ?? "\(account)"
+        return "\(account):\(key.fingerprint)"
     }
 
     /// Exactly this item: the sync attribute and the access group are part of what identifies one.
@@ -40,7 +39,7 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
     }
 
     public func keys(account: Int64) -> [LumigramStoredKey]? {
-        let query: [String: Any] = [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
@@ -48,6 +47,9 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll,
         ]
+        if let group = self.accessGroup {
+            query[kSecAttrAccessGroup as String] = group
+        }
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound {
@@ -58,32 +60,14 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
         }
         let prefix = "\(account):"
         return items.compactMap { item -> LumigramStoredKey? in
-            guard let name = item[kSecAttrAccount as String] as? String, let data = item[kSecValueData as String] as? Data, let secretKey = String(data: data, encoding: .utf8) else {
+            guard let name = item[kSecAttrAccount as String] as? String, name.hasPrefix(prefix), let data = item[kSecValueData as String] as? Data, let secretKey = String(data: data, encoding: .utf8) else {
                 return nil
             }
-            let fingerprint: String?
-            if name == "\(account)" {
-                fingerprint = nil
-            } else if name.hasPrefix(prefix) {
-                fingerprint = String(name.dropFirst(prefix.count))
-            } else {
-                return nil
-            }
+            let fingerprint = String(name.dropFirst(prefix.count))
             let synchronizable = (item[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false
             let added = (item[kSecAttrGeneric as String] as? Data).flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init) ?? 0.0
-            let key = LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: added)
-            if let group = self.accessGroup, let current = item[kSecAttrAccessGroup as String] as? String, current != group {
-                // Added first, removed after: the key is never missing from the Keychain.
-                if self.add(key, account: account) || self.exists(key, account: account) {
-                    let _ = SecItemDelete(self.query(key, account: account, group: current) as CFDictionary)
-                }
-            }
-            return key
+            return LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: added)
         }
-    }
-
-    private func exists(_ key: LumigramStoredKey, account: Int64) -> Bool {
-        return SecItemCopyMatching(self.query(key, account: account, group: self.accessGroup) as CFDictionary, nil) == errSecSuccess
     }
 
     public func add(_ key: LumigramStoredKey, account: Int64) -> Bool {
@@ -106,6 +90,21 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
 
     public func delete(_ key: LumigramStoredKey, account: Int64) -> Bool {
         return SecItemDelete(self.query(key, account: account, group: self.accessGroup) as CFDictionary) == errSecSuccess
+    }
+
+    /// Reset Encryption: every own key of every account, synced copies too (deleting one deletes it on the user's
+    /// other devices). Whether nothing is left.
+    public func removeEverything() -> Bool {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+        ]
+        if let group = self.accessGroup {
+            query[kSecAttrAccessGroup as String] = group
+        }
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 

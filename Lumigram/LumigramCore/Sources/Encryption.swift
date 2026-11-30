@@ -76,8 +76,7 @@ public enum LumigramEncryption {
     public enum ChatState {
         case off
         case on
-        /// A key waits for the user (strict mode, or a change from an older version); nothing is sent encrypted
-        /// until they trust it.
+        /// A key waits for the user (strict mode); nothing is sent encrypted until they trust it.
         case paused
         /// The chat is encrypted but can't be right now (the own key is missing or expired, or the keys couldn't be
         /// read); nothing is sent until that is fixed.
@@ -100,9 +99,60 @@ public enum LumigramEncryption {
     public static var decryptedFileText: ((_ account: Int64, _ chat: Int64, _ id: Int32) -> String?)?
     /// Set by LumigramUI: our items for the send button's menu in a chat.
     public static var sendMenu: ((_ account: Int64, _ chat: Int64) -> [LumigramSendMenuItem])?
+    /// Set by LumigramUI: a chat's lock, nil where chats can't be encrypted.
+    public static var lock: ((_ account: Int64, _ chat: Int64) -> LumigramChatLock?)?
+    /// Set by LumigramUI: the lock in the message field was tapped.
+    public static var lockTapped: ((_ account: Int64, _ chat: Int64) -> Void)?
+
+    private static let refreshLock = NSLock()
+    private static var refreshes: [Int64: [Int64: () -> Void]] = [:]
+
+    /// Called by LumigramUI after a chat's lock may have changed: the chats showing a lock for the account draw it
+    /// again.
+    public static func lockChanged(account: Int64) {
+        self.refreshLock.lock()
+        let refreshes = Array((self.refreshes[account] ?? [:]).values)
+        self.refreshLock.unlock()
+        for refresh in refreshes {
+            refresh()
+        }
+    }
+
+    fileprivate static func watchLock(account: Int64, chat: Int64, refresh: @escaping () -> Void) {
+        self.refreshLock.lock()
+        self.refreshes[account, default: [:]][chat] = refresh
+        self.refreshLock.unlock()
+    }
 }
 
-/// An item of the send button's long-press menu: Send Without Encrypting, Send Encrypted, Send My Key.
+/// A chat's encryption as the user sees it, the same three words everywhere.
+public enum LumigramChatLock: Int32 {
+    case notEncrypted = 0
+    /// On, but their key (or, in a group, anyone's) hasn't come yet.
+    case waiting = 1
+    case encrypted = 2
+}
+
+/// The lock in a chat's message field, as `ChatTextInputAccessoryItem.lumigramLock`'s value; nil where there is
+/// none (channels have none). `refresh` draws the field again (it holds the chat weakly) when the lock changes
+/// elsewhere.
+public func lumigramInputLock(account: Int64, chat: Int64?, isChannel: Bool, refresh: @escaping () -> Void) -> Int32? {
+    guard let chat, !isChannel, let lock = LumigramEncryption.lock?(account, chat) else {
+        return nil
+    }
+    LumigramEncryption.watchLock(account: account, chat: chat, refresh: refresh)
+    return lock.rawValue
+}
+
+/// The lock in the message field was tapped.
+public func lumigramInputLockTapped(account: Int64?, chat: Int64?) {
+    guard let account, let chat else {
+        return
+    }
+    LumigramEncryption.lockTapped?(account, chat)
+}
+
+/// An item of the send button's long-press menu: Send Without Encryption or Send Encrypted.
 public struct LumigramSendMenuItem {
     public let title: String
     /// An SF Symbol.
@@ -155,25 +205,6 @@ public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> Str
 }
 
 /// The message field's placeholder in an encrypted chat.
-public func lumigramComposerPlaceholder(_ placeholder: String, account: Int64?, chat: Int64?, languageCode: String) -> String {
-    guard let account, let chat, let state = LumigramEncryption.chatState?(account, chat) else {
-        return placeholder
-    }
-    let strings = LumigramEncryptionStrings(languageCode: languageCode)
-    switch state {
-    case .off:
-        return placeholder
-    case .on:
-        return strings.encryptedMessage
-    case .paused:
-        return strings.encryptionPaused
-    case .unavailable:
-        return strings.encryptionUnavailable
-    case .missingKeys:
-        return strings.membersWithoutKeys
-    }
-}
-
 /// The chat list's preview of an encrypted message or key message.
 public func lumigramChatListPreview(_ text: String, languageCode: String) -> String {
     let strings = LumigramEncryptionStrings(languageCode: languageCode)
@@ -221,8 +252,16 @@ public struct LumigramEncryptionStrings {
             return self.isChinese ? "加密文件" : "Encrypted file"
         }
     }
-    public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encrypting" }
-    public var encryptionPaused: String { self.isChinese ? "加密已暂停：请检查对方的密钥" : "Encryption paused: check their key" }
-    public var membersWithoutKeys: String { self.isChinese ? "无法加密：还没有人共享密钥" : "Can't encrypt: no one has shared a key" }
-    public var encryptionUnavailable: String { self.isChinese ? "无法加密：请查看你的密钥" : "Can't encrypt: check your key" }
+    public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encryption" }
+    /// The lock's three states, the same words everywhere.
+    public func lock(_ lock: LumigramChatLock) -> String {
+        switch lock {
+        case .encrypted:
+            return self.isChinese ? "已加密" : "Encrypted"
+        case .notEncrypted:
+            return self.isChinese ? "未加密" : "Not encrypted"
+        case .waiting:
+            return self.isChinese ? "等待对方的密钥" : "Waiting for their key"
+        }
+    }
 }

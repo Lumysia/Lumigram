@@ -78,37 +78,39 @@ extension LumigramStrings {
 
     // A chat's encryption
     var encryption: String { self.text("Encryption", zh: "加密") }
-    var encryptionOn: String { self.text("On", zh: "已开启") }
-    var encryptionOnVerified: String { self.text("On · Verified", zh: "已开启 · 已验证") }
-    var encryptionOff: String { self.text("Off", zh: "未开启") }
-    var encryptionWaiting: String { self.text("Waiting for their key", zh: "等待对方的密钥") }
-    var encryptionPausedShort: String { self.text("Paused: their key changed", zh: "已暂停：对方的密钥变了") }
-    var encryptionOffered: String { self.text("Off · they sent their key", zh: "未开启 · 对方发来了公钥") }
-    var encryptionLost: String { self.text("Paused: keys couldn't be read", zh: "已暂停：读不出密钥") }
-    var encryptionNoOwnKey: String { self.text("Paused: check your key", zh: "已暂停：请查看你的密钥") }
-    var encryptionStatus: String { self.text("Status", zh: "状态") }
     var turnOn: String { self.text("Turn On", zh: "打开") }
-    func turnOnConfirm(_ userId: String) -> String {
-        self.text("Encrypt this chat? Your public key, named “\(userId)”, is sent here.", zh: "加密这个聊天？你的公钥（名称“\(userId)”）会发到这里。")
-    }
-    func turnOnCreatesKey(_ userId: String, mayBeSyncing: Bool) -> String {
-        let text = self.text(
-            "Encrypt this chat? Lumigram creates your key, named “\(userId)”, and sends its public key here. To use your own key instead, import it first in Lumigram settings.",
-            zh: "加密这个聊天？Lumigram 会创建你的密钥（名称“\(userId)”），并把公钥发到这里。想用自己的密钥，请先在 Lumigram 设置里导入。"
-        )
-        return mayBeSyncing ? text + "\n\n" + self.waitForSyncedKey : text
-    }
+    /// LumigramCore's texts, shared with Telegram's modules: the lock's three words.
+    var core: LumigramEncryptionStrings { LumigramEncryptionStrings(languageCode: self.text("en", zh: "zh")) }
+    var keyShared: String { self.text("🔑 Key shared", zh: "🔑 已分享密钥") }
+    var theirKey: String { self.text("🔑 Their key", zh: "🔑 对方的密钥") }
+    var theirKeyVerified: String { self.text("🔑 Their key · verified", zh: "🔑 对方的密钥 · 已验证") }
+    var invite: String { self.text("Invite", zh: "邀请") }
+    var inviteConfirm: String { self.text("Send your key to invite them to encrypt?", zh: "发送你的密钥，邀请对方加密？") }
+    var createKeyAndInvite: String { self.text("Create your key and send it to invite them?", zh: "创建你的密钥并发送，邀请对方加密？") }
+    var createKeyAndEncrypt: String { self.text("Create your key and encrypt this chat?", zh: "创建你的密钥并加密这个聊天？") }
+    var createKeyForOwnChat: String { self.text("Create your key and encrypt Saved Messages?", zh: "创建你的密钥并加密“收藏夹”？") }
     /// With iCloud Keychain sync on, the key may be on its way from another device.
-    private var waitForSyncedKey: String { self.text("Already using it on another device? Cancel and wait for that key to sync.", zh: "已经在另一台设备上用了？请取消，等那把密钥同步过来。") }
-    var turnOnOwnChatConfirm: String { self.text("Encrypt Saved Messages with your own key?", zh: "用你自己的密钥加密“收藏夹”？") }
-    func turnOnOwnChatCreatesKey(mayBeSyncing: Bool) -> String {
-        let text = self.text(
-            "Encrypt Saved Messages? Lumigram creates your key for it. To use your own key instead, import it first in Lumigram settings.",
-            zh: "加密“收藏夹”？Lumigram 会为此创建你的密钥。想用自己的密钥，请先在 Lumigram 设置里导入。"
+    var waitForSyncedKey: String { self.text("Using one on another device? Wait for it to sync.", zh: "在其他设备上用过？请等它同步过来。") }
+    var encryptThisChat: String { self.text("Encrypt This Chat", zh: "加密这个聊天") }
+    var advanced: String { self.text("Advanced", zh: "高级") }
+    var keyDetails: String { self.text("Keys", zh: "密钥") }
+    var forget: String { self.text("Forget", zh: "删除") }
+    var forgetConfirm: String { self.text("Forget their key and turn encryption off here?", zh: "删除对方的密钥，并关闭这里的加密？") }
+    var resetEncryption: String { self.text("Reset Encryption", zh: "重置加密") }
+    var resetConfirm: String {
+        self.text(
+            "This deletes all keys and encryption data on this device, iCloud Keychain copies too, and old encrypted messages won't open.",
+            zh: "这会删除这台设备上的所有密钥和加密数据（包括 iCloud 钥匙串里的副本），以前的加密消息将无法打开。"
         )
-        return mayBeSyncing ? text + "\n\n" + self.waitForSyncedKey : text
     }
-    var turnOnEncryption: String { self.text("Turn On Encryption…", zh: "打开加密…") }
+    var reset: String { self.text("Reset", zh: "重置") }
+    var resetIncomplete: String { self.text("Some keys couldn't be deleted. Unlock the phone and try again.", zh: "有些密钥没能删除，请解锁手机后再试。") }
+    var pausedKeyChanged: String { self.text("their key changed", zh: "对方的密钥变了") }
+    var pausedNotTrusted: String { self.text("trust their key to send", zh: "信任对方的密钥才能发送") }
+    var pausedKeysUnreadable: String { self.text("keys couldn't be read", zh: "读不出密钥") }
+    var pausedOwnKey: String { self.text("check your key", zh: "请查看你的密钥") }
+    var pausedNoReaders: String { self.text("nobody here can read it yet", zh: "这里还没有人能读") }
+    /// With iCloud Keychain sync on, the key may be on its way from another device.
     var sendKeyAgain: String { self.text("Send My Key Again", zh: "再次发送我的公钥") }
     var keyChangedHeader: String { self.text("Their Key Changed", zh: "对方的密钥变了") }
     var keyChangedFooter: String { self.text("Check with them in person or on a call: someone may have taken over their account.", zh: "请当面或打电话和对方确认：可能有人盗用了对方的账户。") }
@@ -119,13 +121,11 @@ extension LumigramStrings {
     var keyRejectedHeader: String { self.text("A Key You Didn't Accept", zh: "你没有接受的密钥") }
     var keyRejectedFooter: String { self.text("You turned this key down before. Compare codes with them first.", zh: "你之前拒绝过这把密钥，请先和对方核对安全码。") }
     var useThisKey: String { self.text("Use This Key", zh: "使用这把密钥") }
-    var verifyHeader: String { self.text("Verify", zh: "验证") }
     var verifyFooter: String { self.text("Compare with the code on their phone, in person or on a call.", zh: "当面或打电话，和对方手机上的安全码比对。") }
     var theirFingerprint: String { self.text("Their fingerprint", zh: "对方的指纹") }
     var yourFingerprint: String { self.text("Your fingerprint", zh: "我的指纹") }
     var markVerified: String { self.text("Mark as Verified", zh: "标记为已验证") }
     var unmarkVerified: String { self.text("Remove Verification", zh: "取消验证") }
-    var sendUnencrypted: String { self.text("Send Unencrypted", zh: "发送时不加密") }
     var forgetTheirKey: String { self.text("Forget Their Key", zh: "删除对方的密钥") }
     var forgetFooter: String { self.text("Their keys won't be trusted again without asking you.", zh: "以后再遇到这些密钥，会先问你。") }
     var noContactsKeys: String {
@@ -142,23 +142,9 @@ extension LumigramStrings {
             zh: "🔑 我用于加密消息的 OpenPGP 公钥，任何 OpenPGP 应用都能使用。"
         )
     }
-    var keyInUse: String { self.text("🔑 Encryption key · in use", zh: "🔑 加密密钥 · 使用中") }
-    var keyKnown: String { self.text("🔑 Their encryption key", zh: "🔑 对方的加密密钥") }
-    var keyKnownVerified: String { self.text("🔑 Their encryption key · verified", zh: "🔑 对方的加密密钥 · 已验证") }
-    var turnOffEncryption: String { self.text("Turn Off Encryption", zh: "关闭加密") }
-    var turnOffFooter: String { self.text("Their key stays; turning it on again is one tap.", zh: "对方的密钥会保留，再打开只要点一下。") }
-    var keyInUseVerified: String { self.text("🔑 Encryption key · verified", zh: "🔑 加密密钥 · 已验证") }
-    var keyOffered: String {
-        self.text("🔑 Their encryption key · hold to turn on encryption", zh: "🔑 对方的加密密钥 · 长按可打开加密")
-    }
-    var keyRejectedBubble: String {
-        self.text("⚠️ An encryption key you didn't accept. Open their profile to check it.", zh: "⚠️ 你没有接受的加密密钥，请到资料页查看。")
-    }
-    var keyChangedBubble: String {
-        self.text("⚠️ Their encryption key changed. Open their profile to check it.", zh: "⚠️ 对方的加密密钥变了，请到资料页查看。")
-    }
-    var oldKey: String { self.text("🔑 Earlier encryption key", zh: "🔑 以前的加密密钥") }
-    var ownKeyBubble: String { self.text("🔑 Your encryption key", zh: "🔑 我的加密密钥") }
+    var keyRejectedBubble: String { self.text("🔑 A key you didn't accept", zh: "🔑 你没有接受的密钥") }
+    var keyChangedBubble: String { self.text("⚠️ Their key changed", zh: "⚠️ 对方的密钥变了") }
+    var oldKey: String { self.text("🔑 Their earlier key", zh: "🔑 对方以前的密钥") }
     var copyDecrypted: String { self.text("Copy Decrypted Text", zh: "复制解密后的文字") }
     var encryptionInfo: String { self.text("Encryption Info", zh: "加密信息") }
     var signedByPartner: String { self.text("Signed by them, to you.", zh: "对方签名，发给你的。") }
@@ -197,7 +183,6 @@ extension LumigramStrings {
 
     // Phase 2: media, groups, pass-through, notifications, search
     var encryptedForSomeoneElse: String { self.text("🔒 Encrypted for someone else", zh: "🔒 加密给别人的消息") }
-    var memberKey: String { self.text("🔑 Encryption key · added", zh: "🔑 加密密钥 · 已添加") }
     var membersWithoutKeysAlert: String { self.text("Not sent: no one here has shared a key yet.", zh: "没有发送：这里还没有人共享密钥。") }
     var groupUnavailableAlert: String { self.text("Not sent: this group's members aren't known yet, or it has too many.", zh: "没有发送：还不知道群成员，或群人数太多。") }
     var liveLocationRefused: String { self.text("Live locations can't be encrypted.", zh: "实时位置无法加密。") }
@@ -211,7 +196,6 @@ extension LumigramStrings {
     }
     var add: String { self.text("Add", zh: "添加") }
     var signedVerified: String { self.text("Signed by them.", zh: "对方签的名。") }
-    var sendWithoutEncrypting: String { self.text("Send Without Encrypting", zh: "不加密发送") }
     var sendWithoutEncryptingConfirm: String { self.text("Send this one message unencrypted?", zh: "这一条不加密发送？") }
     var send: String { self.text("Send", zh: "发送") }
     var notificationText: String { self.text("Show Text in Notifications", zh: "通知里显示内容") }
@@ -228,7 +212,7 @@ extension LumigramStrings {
     var notTrustedHeader: String { self.text("Not Trusted Yet", zh: "尚未信任") }
     var keepPreviousKey: String { self.text("Keep Previous Key", zh: "保留之前的密钥") }
     var verify: String { self.text("Verify", zh: "验证") }
-    var keySwitchedBubble: String { self.text("🔑 Their key changed", zh: "🔑 对方的密钥变了") }
+    var keySwitchedBubble: String { self.text("⚠️ Their key changed", zh: "⚠️ 对方的密钥变了") }
     var cantReadHeader: String { self.text("Can't Read", zh: "读不到") }
     func cantReadToast(_ names: String) -> String { self.text("\(names) can't read this.", zh: "\(names) 读不到这条。") }
     func sharedKeyToast(_ names: String) -> String { self.text("\(names) shared a key.", zh: "\(names) 共享了密钥。") }
@@ -246,14 +230,6 @@ extension LumigramStrings {
     var rotateKeyConfirm: String { self.text("Make a new key? Older messages stay readable.", zh: "创建新密钥？旧消息仍然能读。") }
     var quantumSafe: String { self.text("Quantum-safe encryption.", zh: "抗量子加密。") }
     var sendEncrypted: String { self.text("Send Encrypted", zh: "加密发送") }
-    var sendMyKey: String { self.text("Send My Key", zh: "发送我的密钥") }
-    var sendMyKeyBack: String { self.text("Send My Key Back", zh: "回发我的密钥") }
-    func sendMyKeyConfirm(_ name: String) -> String {
-        self.text("Send your key “\(name)” here, without turning on encryption?", zh: "只把你的密钥“\(name)”发到这里，不打开加密？")
-    }
-    func sendMyKeyCreatesKey(_ name: String) -> String {
-        self.text("Create your key “\(name)” and send it here, without turning on encryption?", zh: "创建你的密钥“\(name)”并发到这里，不打开加密？")
-    }
     var sentAsGroupRefused: String { self.text("Not sent: encrypted messages can't be sent as the group or a channel.", zh: "没有发送：不能以群或频道的身份发送加密消息。") }
     var groupTooLarge: String { self.text("Groups up to \(LumigramEncryptionRules.maxGroupMembers + 1) members can be encrypted.", zh: "最多 \(LumigramEncryptionRules.maxGroupMembers + 1) 人的群可以加密。") }
 }

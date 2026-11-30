@@ -12,6 +12,7 @@ public enum ChatTextInputAccessoryItem: Equatable {
         case scheduledMessages
         case gift
         case suggestPost
+        case lumigramLock // MARK: Lumigram
     }
     
     public enum InputMode: Hashable {
@@ -29,6 +30,7 @@ public enum ChatTextInputAccessoryItem: Equatable {
     case scheduledMessages
     case gift
     case suggestPost
+    case lumigramLock(Int32) // MARK: Lumigram: the encryption lock, a LumigramChatLock raw value
     
     public var key: Key {
         switch self {
@@ -48,6 +50,7 @@ public enum ChatTextInputAccessoryItem: Equatable {
             return .gift
         case .suggestPost:
             return .suggestPost
+        case .lumigramLock: return .lumigramLock // MARK: Lumigram
         }
     }
 }
