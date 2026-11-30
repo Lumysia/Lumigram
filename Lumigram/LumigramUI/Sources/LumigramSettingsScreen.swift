@@ -110,21 +110,21 @@ private struct Entry: ItemListNodeEntry {
         case let .header(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .toggle(title, key, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return lumigramSwitchItem(presentationData, title: title, value: value, sectionId: self.section) { value in
                 arguments.set(key, value)
-            })
+            }
         case let .choice(title, key, value, checked):
             return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: title, style: .left, checked: checked, zeroSeparatorInsets: false, sectionId: self.section, action: {
                 arguments.choose(key, value)
             })
         case let .link(title, url):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
+            return lumigramRowItem(presentationData, title: title, arrow: true, sectionId: self.section) {
                 arguments.openUrl(url)
-            })
+            }
         case let .screen(title, screen):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
+            return lumigramRowItem(presentationData, title: title, arrow: true, sectionId: self.section) {
                 arguments.openScreen(screen)
-            })
+            }
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }

@@ -77,7 +77,7 @@ private struct Entry: ItemListNodeEntry {
         switch self.content {
         case let .row(title, value):
             let openSettings = arguments as! (() -> Void)
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: self.section, style: .blocks, action: openSettings)
+            return lumigramRowItem(presentationData, title: title, detail: value, arrow: true, sectionId: self.section, action: openSettings)
         case let .footer(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
