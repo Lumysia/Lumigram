@@ -1,195 +1,81 @@
 import Foundation
 import Security
-import LumigramBase
-import LumigramCore
 
-/// The account's own secret key: one Keychain item per Telegram account, readable after the first unlock (messages
-/// decrypt without prompts, like iMessage), synced through iCloud Keychain when that setting is on.
-enum LumigramOwnKey {
+/// Own secret keys in the Keychain: one generic-password item per key, its account attribute
+/// "<account>:<fingerprint>" so keys never collide (the first version stored one item as "<account>"). Readable after
+/// the first unlock, so messages open without prompts; a key that doesn't sync stays on this device only, out of
+/// device backups too.
+struct LumigramKeychainBackend: LumigramKeyBackend {
     private static let service = "lumigram.encryption.secret-key"
-    private static let lock = NSLock()
-    private static var cache: [Int64: String] = [:]
 
-    private static func query(account: Int64) -> [String: Any] {
+    private func name(_ key: LumigramStoredKey, account: Int64) -> String {
+        return key.fingerprint.map { "\(account):\($0)" } ?? "\(account)"
+    }
+
+    /// Exactly this item: the sync attribute is part of what identifies one.
+    private func query(_ key: LumigramStoredKey, account: Int64) -> [String: Any] {
         return [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: self.service,
-            kSecAttrAccount as String: "\(account)",
-            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: self.name(key, account: account),
+            kSecAttrSynchronizable as String: NSNumber(value: key.synchronizable),
         ]
     }
 
-    static func load(account: Int64) -> String? {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        if let cached = self.cache[account] {
-            return cached
-        }
-        var query = self.query(account: account)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+    private static func encode(_ added: Double) -> Data {
+        return Data(String(added).utf8)
+    }
+
+    func keys(account: Int64) -> [LumigramStoredKey]? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data, let key = String(data: data, encoding: .utf8) else {
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound {
+            return []
+        }
+        guard status == errSecSuccess, let items = result as? [[String: Any]] else {
             return nil
         }
-        self.cache[account] = key
-        return key
-    }
-
-    @discardableResult
-    static func save(_ key: String, account: Int64) -> Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        SecItemDelete(self.query(account: account) as CFDictionary)
-        var item = self.query(account: account)
-        item[kSecAttrSynchronizable as String] = NSNumber(value: LumigramSettings.shared[.encryptionKeySync])
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        item[kSecValueData as String] = Data(key.utf8)
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
-            self.cache[account] = nil
-            return false
-        }
-        self.cache[account] = key
-        return true
-    }
-
-    static func delete(account: Int64) {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        SecItemDelete(self.query(account: account) as CFDictionary)
-        self.cache[account] = nil
-    }
-
-    /// Saves the key again so the item follows the iCloud Keychain setting.
-    static func applySyncSetting(account: Int64) {
-        if let key = self.load(account: account) {
-            self.save(key, account: account)
+        let prefix = "\(account):"
+        return items.compactMap { item -> LumigramStoredKey? in
+            guard let name = item[kSecAttrAccount as String] as? String, let data = item[kSecValueData as String] as? Data, let secretKey = String(data: data, encoding: .utf8) else {
+                return nil
+            }
+            let fingerprint: String?
+            if name == "\(account)" {
+                fingerprint = nil
+            } else if name.hasPrefix(prefix) {
+                fingerprint = String(name.dropFirst(prefix.count))
+            } else {
+                return nil
+            }
+            let synchronizable = (item[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false
+            let added = (item[kSecAttrGeneric as String] as? Data).flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init) ?? 0.0
+            return LumigramStoredKey(fingerprint: fingerprint, secretKey: secretKey, synchronizable: synchronizable, added: added)
         }
     }
 
-    /// Forgets the in-memory copy; the next use reads the Keychain again.
-    static func forgetCached() {
-        self.lock.lock()
-        self.cache = [:]
-        self.lock.unlock()
-    }
-}
-
-/// What this account knows about one chat partner's key. Kept in a file in the app group, never in Postbox.
-struct LumigramPeerKey: Codable, Equatable {
-    struct Key: Codable, Equatable {
-        var fingerprint: String
-        var publicKey: String
+    func add(_ key: LumigramStoredKey, account: Int64) -> Bool {
+        var item = self.query(key, account: account)
+        item[kSecAttrAccessible as String] = key.synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        item[kSecAttrGeneric as String] = Self.encode(key.added)
+        item[kSecValueData as String] = Data(key.secretKey.utf8)
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    /// The key in use, trusted on first use.
-    var key: Key?
-    /// A different key that arrived later; it replaces `key` only when the user accepts it.
-    var pending: Key?
-    /// Keys this partner used before; a key message with one of them is history, not a change.
-    var retired: [String] = []
-    var verified = false
-    /// The fingerprint of our own key the last time we sent it in this chat.
-    var sentOwnKey: String?
-    /// The user turned encryption on in this chat (sent their key), or it came on by receiving a key.
-    var enabled = false
-    var sendUnencrypted = false
-}
-
-extension LumigramPeerKey {
-    /// Fields missing from a file written by an earlier version take their defaults, so adding one never drops the
-    /// keys already stored.
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.key = try container.decodeIfPresent(Key.self, forKey: .key)
-        self.pending = try container.decodeIfPresent(Key.self, forKey: .pending)
-        self.retired = try container.decodeIfPresent([String].self, forKey: .retired) ?? []
-        self.verified = try container.decodeIfPresent(Bool.self, forKey: .verified) ?? false
-        self.sentOwnKey = try container.decodeIfPresent(String.self, forKey: .sentOwnKey)
-        self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
-        self.sendUnencrypted = try container.decodeIfPresent(Bool.self, forKey: .sendUnencrypted) ?? false
-    }
-}
-
-/// Contacts' keys and per-chat state for one account.
-final class LumigramEncryptionStore {
-    private static let lock = NSLock()
-    private static var stores: [Int64: LumigramEncryptionStore] = [:]
-
-    static func shared(account: Int64) -> LumigramEncryptionStore {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        if let store = self.stores[account] {
-            return store
-        }
-        let store = LumigramEncryptionStore(account: account)
-        self.stores[account] = store
-        return store
+    func touch(_ key: LumigramStoredKey, account: Int64, added: Double) -> Bool {
+        let update: [String: Any] = [kSecAttrGeneric as String: Self.encode(added)]
+        return SecItemUpdate(self.query(key, account: account) as CFDictionary, update as CFDictionary) == errSecSuccess
     }
 
-    let account: Int64
-    private let lock = NSLock()
-    private var peers: [Int64: LumigramPeerKey]
-    private let url: URL?
-
-    private init(account: Int64) {
-        self.account = account
-        let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: LumigramDefaults.appGroup)?.appendingPathComponent("lumigram-encryption", isDirectory: true)
-        self.url = directory?.appendingPathComponent("\(account).json")
-        if let url = self.url, let data = try? Data(contentsOf: url), let peers = try? JSONDecoder().decode([String: LumigramPeerKey].self, from: data) {
-            self.peers = Dictionary(uniqueKeysWithValues: peers.compactMap { key, value in Int64(key).map { ($0, value) } })
-        } else {
-            self.peers = [:]
-        }
-    }
-
-    func peer(_ peerId: Int64) -> LumigramPeerKey {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.peers[peerId] ?? LumigramPeerKey()
-    }
-
-    var all: [Int64: LumigramPeerKey] {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.peers
-    }
-
-    /// Changes one peer's entry and saves; returns the entry after the change.
-    @discardableResult
-    func update(_ peerId: Int64, _ f: (inout LumigramPeerKey) -> Void) -> LumigramPeerKey {
-        self.lock.lock()
-        var entry = self.peers[peerId] ?? LumigramPeerKey()
-        let before = entry
-        f(&entry)
-        if entry == before {
-            self.lock.unlock()
-            return entry
-        }
-        self.peers[peerId] = entry == LumigramPeerKey() ? nil : entry
-        let snapshot = self.peers
-        self.lock.unlock()
-        self.write(snapshot)
-        return entry
-    }
-
-    func removeAll() {
-        self.lock.lock()
-        self.peers = [:]
-        self.lock.unlock()
-        self.write([:])
-    }
-
-    private func write(_ peers: [Int64: LumigramPeerKey]) {
-        LumigramLocalDrafts.set(Set(peers.filter { $0.value.key != nil && !$0.value.sendUnencrypted }.keys), account: self.account)
-        guard let url = self.url else {
-            return
-        }
-        let encoded = Dictionary(uniqueKeysWithValues: peers.map { ("\($0.key)", $0.value) })
-        guard let data = try? JSONEncoder().encode(encoded) else {
-            return
-        }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    func delete(_ key: LumigramStoredKey, account: Int64) -> Bool {
+        return SecItemDelete(self.query(key, account: account) as CFDictionary) == errSecSuccess
     }
 }

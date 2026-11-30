@@ -170,8 +170,9 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         }
         if key == LumigramSettings.Keys.encryptedMessages {
             LumigramEncryptionEngine.forgetDecrypted()
+            LumigramEncryptionStore.republishAll()
             if value {
-                LumigramEncryptionEngine.ensureOwnKey(context: context)
+                LumigramEncryptionEngine.offerOwnKey(context: context)
             }
         }
         changed.putNext(Void())
