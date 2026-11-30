@@ -42,6 +42,7 @@ import PhoneNumberFormat
 import ChatHistoryListViewBackend
 import Postbox
 import LumigramCore
+import LumigramUI
 
 struct ChatTopVisibleMessageRange: Equatable {
     var lowerBound: MessageIndex
@@ -3109,6 +3110,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 assert(false)
                 return
             }
+            lumigramDecryptNearScreen(historyView.filteredEntries[historyView.filteredEntries.indices.clamped(to: (indexRange.0 - 2) ..< (indexRange.1 + 3))].flatMap { entry -> [Message] in if case let .MessageEntry(message, _, _, _, _, _) = entry { return [message] } else if case let .MessageGroupEntry(_, messages, _) = entry { return messages.map { $0.0 } } else { return [] } }, associatedData: historyView.associatedData, context: self.context) // MARK: Lumigram
             
             var messageIdsToTranslate: [MessageId] = []
             var messageIdsToFactCheck: [MessageId] = []
