@@ -7,6 +7,8 @@
 
 mod cert;
 mod error;
+pub mod files;
+pub mod index;
 pub mod ops;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -54,6 +56,54 @@ enum Request {
         a: String,
         b: String,
     },
+    EncryptFile {
+        input: String,
+        output: String,
+        recipients: Vec<String>,
+        secret_key: String,
+        #[serde(default)]
+        notations: Vec<files::NamedValue>,
+    },
+    DecryptFile {
+        input: String,
+        output: String,
+        secret_keys: Vec<String>,
+        senders: Vec<String>,
+    },
+    VerifyClearsigned {
+        text: String,
+        senders: Vec<String>,
+    },
+    ShareKey {
+        secret_key: String,
+        #[serde(default)]
+        certifiers: Vec<String>,
+    },
+    CertifiedBy {
+        armored: String,
+        certifiers: Vec<String>,
+    },
+    IndexAdd {
+        path: String,
+        key: String,
+        records: Vec<index::Record>,
+    },
+    IndexSearch {
+        path: String,
+        key: String,
+        query: String,
+        account: i64,
+        chat: Option<i64>,
+        limit: usize,
+    },
+    /// Removes an account's records: all of them, or those of `chats`, or the messages `(chat, id)`.
+    IndexRemove {
+        path: String,
+        key: String,
+        account: i64,
+        chats: Option<Vec<i64>>,
+        messages: Option<Vec<(i64, i32)>>,
+    },
     #[cfg(test)]
     Panic,
 }
@@ -93,6 +143,18 @@ fn wiping<T>(secrets: &mut [&mut String], f: impl FnOnce(&[&mut String]) -> T) -
     result
 }
 
+fn signature_json(status: ops::SignatureStatus) -> Value {
+    match status {
+        ops::SignatureStatus::Verified { fingerprint, addressed } => {
+            json!({ "status": "verified", "fingerprint": fingerprint, "addressed": addressed })
+        }
+        ops::SignatureStatus::Readdressed(fp) => json!({ "status": "readdressed", "fingerprint": fp }),
+        ops::SignatureStatus::Unsigned => json!({ "status": "unsigned" }),
+        ops::SignatureStatus::UnknownSigner(issuer) => json!({ "status": "unknownSigner", "issuer": issuer }),
+        ops::SignatureStatus::Bad => json!({ "status": "bad" }),
+    }
+}
+
 fn handle(request: Request) -> Result<Value, Failure> {
     Ok(match request {
         Request::Generate { user_id } => secret_info(ops::generate(&user_id)?),
@@ -112,18 +174,64 @@ fn handle(request: Request) -> Result<Value, Failure> {
         }
         Request::Decrypt { message, mut secret_key, senders } => {
             let d = wiping(&mut [&mut secret_key], |s| ops::decrypt(&message, s[0], &senders))?;
-            let signature = match d.signature {
-                ops::SignatureStatus::Verified { fingerprint, addressed } => {
-                    json!({ "status": "verified", "fingerprint": fingerprint, "addressed": addressed })
-                }
-                ops::SignatureStatus::Readdressed(fp) => json!({ "status": "readdressed", "fingerprint": fp }),
-                ops::SignatureStatus::Unsigned => json!({ "status": "unsigned" }),
-                ops::SignatureStatus::UnknownSigner(issuer) => json!({ "status": "unknownSigner", "issuer": issuer }),
-                ops::SignatureStatus::Bad => json!({ "status": "bad" }),
-            };
-            json!({ "text": d.text, "signature": signature })
+            json!({ "text": d.text, "signature": signature_json(d.signature) })
         }
         Request::SafetyCode { a, b } => json!({ "code": ops::safety_code(&a, &b)? }),
+        Request::EncryptFile { input, output, recipients, mut secret_key, notations } => {
+            let size = wiping(&mut [&mut secret_key], |s| {
+                files::encrypt_file(input.as_ref(), output.as_ref(), &recipients, s[0], &notations)
+            })?;
+            json!({ "size": size })
+        }
+        Request::DecryptFile { input, output, mut secret_keys, senders } => {
+            let mut refs: Vec<&mut String> = secret_keys.iter_mut().collect();
+            let d = wiping(&mut refs, |s| {
+                let keys: Vec<&str> = s.iter().map(|k| k.as_str()).collect();
+                files::decrypt_file(input.as_ref(), output.as_ref(), &keys, &senders)
+            })?;
+            json!({
+                "fileName": d.file_name,
+                "size": d.size,
+                "signature": signature_json(d.signature),
+                "notations": d.notations,
+            })
+        }
+        Request::VerifyClearsigned { text, senders } => {
+            let c = ops::verify_clearsigned(&text, &senders)?;
+            json!({ "text": c.text, "signature": signature_json(c.signature) })
+        }
+        Request::ShareKey { mut secret_key, mut certifiers } => {
+            let mut secrets: Vec<&mut String> = std::iter::once(&mut secret_key).chain(certifiers.iter_mut()).collect();
+            let armored = wiping(&mut secrets, |s| {
+                let older: Vec<&str> = s[1..].iter().map(|k| k.as_str()).collect();
+                ops::share_key(s[0], &older)
+            })?;
+            json!({ "publicKey": armored })
+        }
+        Request::CertifiedBy { armored, certifiers } => {
+            json!({ "fingerprints": ops::certified_by(&armored, &certifiers)? })
+        }
+        Request::IndexAdd { path, mut key, records } => {
+            let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
+            index::add(path.as_ref(), &k, &records)?;
+            json!({})
+        }
+        Request::IndexSearch { path, mut key, query, account, chat, limit } => {
+            let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
+            json!({ "hits": index::search(path.as_ref(), &k, &query, account, chat, limit)? })
+        }
+        Request::IndexRemove { path, mut key, account, chats, messages } => {
+            let k = wiping(&mut [&mut key], |s| index::IndexKey::from_hex(s[0]))?;
+            index::remove(path.as_ref(), &k, |r| {
+                r.account == account
+                    && match (&chats, &messages) {
+                        (Some(chats), _) => chats.contains(&r.chat),
+                        (None, Some(messages)) => messages.contains(&(r.chat, r.id)),
+                        (None, None) => true,
+                    }
+            })?;
+            json!({})
+        }
         #[cfg(test)]
         Request::Panic => panic!("test panic"),
     })
