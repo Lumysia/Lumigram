@@ -16,6 +16,9 @@ serde_json = "1"
 sha2 = "0.10"
 zeroize = "1.8"
 
+[dev-dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }  # the backend rPGP uses
+
 [profile.release]
 opt-level = "z"
 codegen-units = 1

@@ -19,6 +19,10 @@ pub enum Code {
     NoSigningKey,
     Expired,
     Revoked,
+    /// A key whose self-signatures use MD5, SHA-1 or RIPEMD-160 only.
+    WeakHash,
+    /// An export passphrase shorter than [`crate::ops::MIN_EXPORT_PASSPHRASE`].
+    WeakPassphrase,
     Unsupported,
     Internal,
 }
