@@ -38,6 +38,8 @@ private struct Section {
 
 /// Every Lumigram setting, in screen order. A feature adds its rows here.
 private func sections(_ strings: LumigramStrings) -> [Section] {
+    // Hidden entirely where Apple's on-device model can't run.
+    let onDeviceAI = LumigramOnDeviceModel.isSupported ? [Section(header: nil, rows: [.toggle(strings.onDeviceAI, .onDeviceAI)], footer: strings.onDeviceAIFooter)] : []
     return [
         Section(header: strings.chatsHeader, rows: [
             .toggle(strings.secondsInTimestamps, .secondsInTimestamps),
@@ -52,6 +54,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.forwardDates, .forwardDates),
             .toggle(strings.jumpToFirstMessage, .jumpToFirstMessage),
         ], footer: nil),
+    ] + onDeviceAI + [
         Section(header: strings.chatListHeader, rows: [.toggle(strings.hideStories, .hideStories)], footer: strings.appliesAfterRestart),
         Section(header: strings.profilesHeader, rows: [.toggle(strings.showUserInfo, .showUserInfo)], footer: strings.showUserInfoFooter),
         Section(header: strings.notificationsHeader, rows: [

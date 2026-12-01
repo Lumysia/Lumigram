@@ -16,6 +16,8 @@ struct LumigramListSection {
         case disclosure(String, label: String, () -> Void)
         case value(String, String)
         case monospace(String)
+        /// Text that wraps onto as many lines as it needs.
+        case text(String)
         /// A text field: its placeholder, text, and what to do as it changes.
         case input(String, String, (String) -> Void)
     }
@@ -33,6 +35,7 @@ private struct ListEntry: ItemListNodeEntry {
         case disclosure(String, label: String)
         case value(String, String)
         case monospace(String)
+        case text(String)
         case input(placeholder: String)
         case footer(String)
     }
@@ -70,6 +73,8 @@ private struct ListEntry: ItemListNodeEntry {
             return lumigramRowItem(presentationData, title: label, detail: text, sectionId: self.section, action: nil)
         case let .monospace(text):
             return lumigramRowItem(presentationData, title: text, monospace: true, sectionId: self.section, action: nil)
+        case let .text(text):
+            return lumigramRowItem(presentationData, title: text, sectionId: self.section, action: nil)
         case let .input(placeholder):
             let changed = self.textChanged
             return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: .glass, title: NSAttributedString(), text: self.text, placeholder: placeholder, type: .regular(capitalization: false, autocorrection: false), returnKeyType: .search, clearType: .always, sectionId: self.section, textUpdated: { text in
@@ -105,6 +110,8 @@ private func listEntries(_ sections: [LumigramListSection]) -> [ListEntry] {
                 append(.value(label, text))
             case let .monospace(text):
                 append(.monospace(text))
+            case let .text(text):
+                append(.text(text))
             case let .input(placeholder, text, changed):
                 var entry = ListEntry(section: id, stableId: entries.count, content: .input(placeholder: placeholder), toggle: nil, action: nil)
                 entry.text = text
