@@ -17,6 +17,19 @@ public struct LumigramPeerSync: Codable, Equatable {
     }
 }
 
+/// One synced item as the Keychain holds it: its name, its data, and the time of the reset it was written after.
+public struct LumigramSyncItem {
+    public let name: String
+    public let data: Data
+    public let generation: Double
+
+    public init(name: String, data: Data, generation: Double) {
+        self.name = name
+        self.data = data
+        self.generation = generation
+    }
+}
+
 /// How the encryption state of the user's devices (one Apple ID) becomes one. Each device keeps its own copy of every
 /// entry in iCloud Keychain, which is end-to-end encrypted, and merges the others' into its own. A conflict never
 /// makes a chat less safe: a key kept out stays out unless it was let in later, a mark of trust or verification counts
@@ -139,6 +152,60 @@ public enum LumigramEncryptionSync {
         merged.leftOut = local.leftOut
         merged.sync = LumigramPeerSync(verified: mine.verified, trusted: mine.trusted, times: times)
         return merged
+    }
+
+    /// What of an entry outlives a reset made at `time` on one of the user's devices: the choices made after it, with
+    /// the keys the chat had when they were made; nil when every choice came before it. Trust and verification don't
+    /// carry a time, so they go and are earned again.
+    public static func afterReset(_ entry: LumigramPeerKey, at time: Double) -> LumigramPeerKey? {
+        let times = (entry.sync?.times ?? [:]).filter { $0.value >= time }
+        guard !times.isEmpty else {
+            return nil
+        }
+        var kept = entry
+        if times["enabled"] == nil {
+            kept.enabled = false
+        }
+        if times["strict"] == nil {
+            kept.strict = false
+        }
+        if times["sentOwnKey"] == nil {
+            kept.sentOwnKey = nil
+        }
+        kept.rejected = entry.rejected.filter { times["rejected:" + $0] != nil }
+        kept.verified = false
+        kept.trusted = false
+        kept.sync = LumigramPeerSync(times: times)
+        return kept
+    }
+
+    /// The name of the item holding the time of the last Reset Encryption on any of the user's devices.
+    public static let resetItem = "reset"
+
+    /// The time of a reset in `items` this device hasn't taken part in yet (`generation`: the last one it did).
+    public static func reset(in items: [LumigramSyncItem], after generation: Double) -> Double? {
+        let time = items.first { $0.name == self.resetItem }.flatMap { Double(String(decoding: $0.data, as: UTF8.self)) }
+        return time.flatMap { $0 > generation ? $0 : nil }
+    }
+
+    /// An account's copies in `items` written since the last reset this device took part in (`generation`), by peer:
+    /// this device's own (`device`) and the others'.
+    public static func copies(in items: [LumigramSyncItem], account: Int64, device: String, generation: Double) -> (mine: [Int64: LumigramPeerKey], others: [Int64: [LumigramPeerKey]]) {
+        let decoder = JSONDecoder()
+        var mine: [Int64: LumigramPeerKey] = [:]
+        var others: [Int64: [LumigramPeerKey]] = [:]
+        for item in items where item.generation >= generation {
+            let parts = item.name.split(separator: ":")
+            guard parts.count == 3, Int64(parts[0]) == account, let peer = Int64(parts[1]), let entry = try? decoder.decode(LumigramPeerKey.self, from: item.data) else {
+                continue
+            }
+            if parts[2] == device {
+                mine[peer] = entry
+            } else {
+                others[peer, default: []].append(entry)
+            }
+        }
+        return (mine, others)
     }
 
     /// Which of two copies came later: by the message's date, then by id within one id space.

@@ -154,17 +154,21 @@ public final class LumigramEncryptionStore {
     }
 
     /// Merges the user's other devices' copies of entries (by peer) into this device's, and returns the peers whose
-    /// entry changed.
+    /// entry changed. This device's own last copies (`mine`) bring back an entry it no longer has or couldn't read.
     @discardableResult
-    public func merge(_ others: [Int64: [LumigramPeerKey]], mergeKeys: (String, String) -> String?) -> [Int64] {
+    public func merge(_ others: [Int64: [LumigramPeerKey]], mine: [Int64: LumigramPeerKey] = [:], mergeKeys: (String, String) -> String?) -> [Int64] {
         self.lock.lock()
         self.loadIfNeeded()
         guard self.loaded else {
             self.lock.unlock()
             return []
         }
+        var copiesByPeer = others
+        for (peerId, own) in mine where self.peers[peerId].map({ $0.lost }) ?? true {
+            copiesByPeer[peerId, default: []].append(own)
+        }
         var changes: [(Int64, LumigramPeerKey, LumigramPeerKey)] = []
-        for (peerId, copies) in others.sorted(by: { $0.key < $1.key }) {
+        for (peerId, copies) in copiesByPeer.sorted(by: { $0.key < $1.key }) {
             let before = self.peers[peerId] ?? LumigramPeerKey()
             let after = LumigramEncryptionSync.merge(before, copies, mergeKeys: mergeKeys)
             if after != before {
@@ -183,6 +187,51 @@ public final class LumigramEncryptionStore {
             }
         }
         return changes.map(\.0)
+    }
+
+    /// This device's entries that its last synced copies (`mine`) don't show as they are now.
+    public func unsent(mine: [Int64: LumigramPeerKey]) -> [(Int64, LumigramPeerKey)] {
+        return self.all.filter { mine[$0.key] != LumigramEncryptionSync.shared($0.value) }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    /// Reset Encryption on another device at `time`: what was chosen here before it goes, what was chosen after it
+    /// stays (`LumigramEncryptionSync.afterReset`), for the signed-in `accounts`; the files of other accounts go
+    /// entirely. Returns the peers whose entry went, by account, or nil while a file can't be read yet.
+    public static func clear(before time: Double, accounts: [Int64]) -> [Int64: [Int64]]? {
+        var cleared: [Int64: [Int64]] = [:]
+        for account in accounts {
+            guard let peers = self.shared(account: account).clear(before: time) else {
+                return nil
+            }
+            cleared[account] = peers
+        }
+        if let directory = self.url(account: 0)?.deletingLastPathComponent() {
+            let kept = Set(accounts.map { "\($0).json" })
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where !kept.contains(name) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            }
+        }
+        return cleared
+    }
+
+    public func clear(before time: Double) -> [Int64]? {
+        self.lock.lock()
+        self.loadIfNeeded()
+        guard self.loaded else {
+            self.lock.unlock()
+            return nil
+        }
+        let before = self.peers
+        let after = before.compactMapValues { LumigramEncryptionSync.afterReset($0, at: time) }
+        if after != before {
+            self.peers = after
+            self.write()
+        }
+        self.lock.unlock()
+        for (peerId, entry) in before where LumigramEncryptionRules.changesShownMessages(entry, after[peerId] ?? LumigramPeerKey()) {
+            LumigramEncryptionStore.changed?(self.account, peerId)
+        }
+        return before.keys.filter { after[$0] == nil }.sorted()
     }
 
     /// Called after a change to someone's entry that changes how their messages look (see

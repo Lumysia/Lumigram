@@ -210,9 +210,9 @@ enum LumigramEncryptionEngine {
         self.lock.unlock()
         LumigramSyncKeychain.pull(accounts: accounts, mergeKeys: { stored, incoming in
             return try? LumigramPGP.mergePublic(stored: stored, incoming: incoming)
-        }, reset: {
+        }, reset: { cleared in
             Queue.mainQueue().async {
-                lumigramResetEncryption(sharedContext: sharedContext, ownKeys: false) { _ in }
+                lumigramClearDecrypted(sharedContext: sharedContext, stopping: cleared)
             }
         }, merged: { changed in
             // A group turned on on another device needs its member list here too.

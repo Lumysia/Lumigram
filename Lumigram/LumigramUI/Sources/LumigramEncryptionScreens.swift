@@ -301,42 +301,50 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
 func lumigramConfirmResetEncryption(context: AccountContext, completion: @escaping () -> Void) {
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
     confirm(context, text: strings.resetConfirm, destructive: strings.reset, action: {
-        LumigramSyncKeychain.resetEverywhere()
-        lumigramResetEncryption(sharedContext: context.sharedContext, ownKeys: true) { removed in
-            if !removed {
-                lumigramAlert(context, strings.resetIncomplete)
+        let _ = (context.sharedContext.activeAccountContexts
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { _, accounts, _ in
+            let contexts = accounts.map(\.1)
+            var groups: [Int64: [Int64]] = [:]
+            for account in contexts.map({ $0.account.peerId.toInt64() }) {
+                groups[account] = LumigramEncryptionStore.shared(account: account).all.filter { $0.value.isGroup }.map { $0.key }
             }
-            completion()
-        }
+            LumigramSyncKeychain.resetEverywhere(accounts: Array(groups.keys)) {
+                lumigramClearDecrypted(contexts, stopping: groups)
+                if !LumigramEncryptionEngine.removeAllOwnKeys() {
+                    lumigramAlert(context, strings.resetIncomplete)
+                }
+                completion()
+            }
+        })
     })
 }
 
-/// Everything encryption keeps on this device goes, own keys only with `ownKeys` (a reset seen from another device
-/// leaves them: that device removed the synced ones already, and a key made there since must stay); `completion`
-/// says whether nothing that was to go is left.
-func lumigramResetEncryption(sharedContext: SharedAccountContext, ownKeys: Bool, completion: @escaping (Bool) -> Void) {
+/// A reset made on another device cleared the chats chosen before it (`LumigramEncryptionStore.clear`): what this
+/// device decrypted goes too, and the groups in `stopping` (by account) are no longer watched. Own keys stay: that
+/// device removed the synced ones already, and a key made here since must stay.
+func lumigramClearDecrypted(sharedContext: SharedAccountContext, stopping groups: [Int64: [Int64]]) {
     let _ = (sharedContext.activeAccountContexts
     |> take(1)
     |> deliverOnMainQueue).start(next: { _, accounts, _ in
-        var ids: [Int64] = []
-        for (_, accountContext, _) in accounts {
-            let account = accountContext.account.peerId.toInt64()
-            ids.append(account)
-            for (peer, entry) in LumigramEncryptionStore.shared(account: account).all where entry.isGroup {
-                LumigramEncryptedGroups.stopWatching(account: account, group: peer)
-            }
-            LumigramEncryptedMedia.remove(account: account, telegramAccount: accountContext.account)
-            LumigramShownMessages.shared.removeAccount(account)
-        }
-        LumigramEncryptionStore.removeEverything(accounts: ids)
-        LumigramEncryptionSearch.removeAll()
-        let removed = ownKeys ? LumigramEncryptionEngine.removeAllOwnKeys() : true
-        LumigramEncryptionEngine.forgetDecrypted()
-        for account in ids {
-            LumigramEncryption.lockChanged(account: account)
-        }
-        completion(removed)
+        lumigramClearDecrypted(accounts.map(\.1), stopping: groups)
     })
+}
+
+private func lumigramClearDecrypted(_ contexts: [AccountContext], stopping groups: [Int64: [Int64]]) {
+    for context in contexts {
+        let account = context.account.peerId.toInt64()
+        for group in groups[account] ?? [] {
+            LumigramEncryptedGroups.stopWatching(account: account, group: group)
+        }
+        LumigramEncryptedMedia.remove(account: account, telegramAccount: context.account)
+        LumigramShownMessages.shared.removeAccount(account)
+    }
+    LumigramEncryptionSearch.removeAll()
+    LumigramEncryptionEngine.forgetDecrypted()
+    for context in contexts {
+        LumigramEncryption.lockChanged(account: context.account.peerId.toInt64())
+    }
 }
 
 // MARK: A chat's encryption
