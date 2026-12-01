@@ -62,6 +62,8 @@ public enum LumigramPGP {
         public let quantumSafe: Bool
         /// Whom the sender encrypted it to (fingerprints the verified signature names), empty if unverified.
         public let recipients: [String]
+        /// Carried in the signature that verified, or else in the first one.
+        public let notations: [Notation]
     }
 
     public struct Upgraded: Decodable {
@@ -107,9 +109,10 @@ public enum LumigramPGP {
 
     /// Signed with `secretKey`, encrypted to `recipients` and to the sender, as one armored message within
     /// Telegram's 4,096-character limit; `tooLarge` if it doesn't fit (it goes as a file then).
-    /// `chat`: the chat it is written for (`LumigramEncryptionRules.chatName`), named in the signature.
-    public static func encrypt(text: String, recipients: [String], secretKey: String, chat: String? = nil) throws -> Encrypted {
-        var request: [String: Any] = ["op": "encrypt", "text": text, "recipients": recipients, "secretKey": secretKey]
+    /// `chat`: the chat it is written for (`LumigramEncryptionRules.chatName`), named in the signature, like
+    /// `notations`.
+    public static func encrypt(text: String, recipients: [String], secretKey: String, chat: String? = nil, notations: [Notation] = []) throws -> Encrypted {
+        var request: [String: Any] = ["op": "encrypt", "text": text, "recipients": recipients, "secretKey": secretKey, "notations": notations.map(\.json)]
         request["chat"] = chat
         return try call(request)
     }
@@ -120,7 +123,7 @@ public enum LumigramPGP {
         var request: [String: Any] = ["op": "decrypt", "message": message, "secretKey": secretKey, "senders": senders]
         request["chat"] = chat
         let result: DecryptResult = try call(request)
-        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: result.quantumSafe ?? false, recipients: result.recipients ?? [])
+        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: result.quantumSafe ?? false, recipients: result.recipients ?? [], notations: result.notations ?? [])
     }
 
     /// A name and value carried in a file's signature (OpenPGP notation), inside the encryption.
@@ -131,6 +134,10 @@ public enum LumigramPGP {
         public init(name: String, value: String) {
             self.name = name
             self.value = value
+        }
+
+        var json: [String: String] {
+            return ["name": self.name, "value": self.value]
         }
     }
 
@@ -147,7 +154,7 @@ public enum LumigramPGP {
     /// Encrypts the file at `input` into `output` (an OpenPGP file GnuPG opens), signed and carrying `notations`.
     /// Streams, so any size works in little memory.
     public static func encryptFile(input: String, output: String, recipients: [String], secretKey: String, notations: [Notation]) throws {
-        let _: Empty = try call(["op": "encryptFile", "input": input, "output": output, "recipients": recipients, "secretKey": secretKey, "notations": notations.map { ["name": $0.name, "value": $0.value] }])
+        let _: Empty = try call(["op": "encryptFile", "input": input, "output": output, "recipients": recipients, "secretKey": secretKey, "notations": notations.map(\.json)])
     }
 
     /// Decrypts an OpenPGP file (binary or armored) with any of `secretKeys`. `output` exists afterwards only if the
@@ -170,7 +177,7 @@ public enum LumigramPGP {
     /// Checks a cleartext-signed message against `senders`; the text is the signed text with plain line breaks.
     public static func verifyClearsigned(_ text: String, senders: [String]) throws -> Decrypted {
         let result: DecryptResult = try call(["op": "verifyClearsigned", "text": text, "senders": senders])
-        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: false, recipients: [])
+        return Decrypted(text: result.text, signature: result.signature.signature, quantumSafe: false, recipients: [], notations: [])
     }
 
     /// The public key to share for `secretKey`, certified by `certifiers` (the account's earlier secret keys), so
@@ -364,6 +371,7 @@ public enum LumigramPGP {
         let signature: SignatureResult
         let quantumSafe: Bool?
         let recipients: [String]?
+        let notations: [Notation]?
     }
 
     private struct DecryptFileResult: Decodable {

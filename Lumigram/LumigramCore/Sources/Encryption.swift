@@ -28,6 +28,12 @@ public enum LumigramEncryption {
         return LumigramArmor.isClearsigned(text)
     }
 
+    /// A message the chat shows as something else (`lumigramShownText`): an encrypted, signed or key message, or an
+    /// emoji verification step.
+    public static func isShownInPlace(_ text: String) -> Bool {
+        return self.isMessage(text) || self.isKeyMessage(text) || self.isClearsigned(text) || text.hasPrefix(self.verificationMarker + "\n")
+    }
+
     /// Marks before a decrypted message's time: its signature is the partner's (or ours), or it isn't. The date node
     /// draws them as symbols (EncryptionMarkGlyph.swift).
     public static let lockMark = "🔒"
@@ -211,7 +217,7 @@ public func lumigramReplyText(_ text: String, account: Int64, chat: Int64, autho
 
 /// The text a message bubble shows in place of an encrypted, signed or key message.
 public func lumigramShownText(_ message: LumigramEncryption.Message) -> String? {
-    guard LumigramEncryption.isMessage(message.text) || LumigramEncryption.isKeyMessage(message.text) || LumigramEncryption.isClearsigned(message.text) || message.text.hasPrefix(LumigramEncryption.verificationMarker + "\n") else {
+    guard LumigramEncryption.isShownInPlace(message.text) else {
         return nil
     }
     return LumigramEncryption.show?(message)?.text
