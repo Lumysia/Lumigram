@@ -115,15 +115,16 @@ extension LumigramStrings {
     /// With iCloud Keychain sync on, the key may be on its way from another device.
     var sendKeyAgain: String { self.text("Send My Key Again", zh: "再次发送我的公钥") }
     var keyChangedHeader: String { self.text("Their Key Changed", zh: "对方的密钥变了") }
-    var keyChangedFooter: String { self.text("Check with them in person or on a call: someone may have taken over their account.", zh: "请当面或打电话和对方确认：可能有人盗用了对方的账户。") }
-    var keyChangedVerifiedFooter: String { self.text("You had verified their old key. Compare codes again before using this one.", zh: "你验证过对方以前的密钥，用这把之前请再核对一次安全码。") }
+    var keyChangedFooter: String { self.text("Ask them in person or on a call whether they changed it: someone may have taken over their account.", zh: "当面或打电话问问对方是不是换了密钥：可能有人盗用了对方的账户。") }
+    var keyChangedVerifiedFooter: String { self.text("You had verified their old key. Compare the new fingerprint with them before using it.", zh: "你验证过对方以前的密钥。用新的之前，先和对方对比新指纹。") }
     var newFingerprint: String { self.text("New fingerprint", zh: "新指纹") }
     var useNewKey: String { self.text("Use New Key", zh: "使用新密钥") }
     var keepCurrentKey: String { self.text("Keep Current Key", zh: "保留当前密钥") }
     var keyRejectedHeader: String { self.text("A Key You Didn't Accept", zh: "你没有接受的密钥") }
-    var keyRejectedFooter: String { self.text("You turned this key down before. Compare codes with them first.", zh: "你之前拒绝过这把密钥，请先和对方核对安全码。") }
+    var keyRejectedFooter: String { self.text("You turned this key down before. Compare the fingerprint with them first.", zh: "你之前拒绝过这把密钥，请先和对方对比指纹。") }
     var useThisKey: String { self.text("Use This Key", zh: "使用这把密钥") }
-    var verifyFooter: String { self.text("Compare with the code on their phone, in person or on a call.", zh: "当面或打电话，和对方手机上的安全码比对。") }
+    var compareNumbers: String { self.text("Compare Numbers", zh: "对比数字") }
+    var verifyFooter: String { self.text("Read them out in person or on a call; their phone shows the same.", zh: "当面或打电话念一遍，对方手机上是同一串数字。") }
     var theirFingerprint: String { self.text("Their fingerprint", zh: "对方的指纹") }
     var yourFingerprint: String { self.text("Your fingerprint", zh: "我的指纹") }
     var markVerified: String { self.text("Mark as Verified", zh: "标记为已验证") }
@@ -228,23 +229,25 @@ extension LumigramStrings {
     var youVerifiedThem: String { self.text("✅ You verified their key.", zh: "✅ 你验证了对方的密钥。") }
     var theyVerifiedYou: String { self.text("✅ They verified your key.", zh: "✅ 对方验证了你的密钥。") }
     var theyVerifiedYouAsk: String { self.text("✅ They verified your key. Verify theirs too?", zh: "✅ 对方验证了你的密钥。也验证对方的吗？") }
-    var verifyWithEmoji: String { self.text("Compare Emoji", zh: "比对表情") }
-    var compareEmoji: String { self.text("Compare Emoji", zh: "比对表情") }
+    var compareEmoji: String { self.text("Compare Emoji", zh: "对比 emoji") }
     var theyMatch: String { self.text("They Match", zh: "一致") }
     var theyDontMatch: String { self.text("They Don't Match", zh: "不一致") }
     var sasWaiting: String { self.text("Waiting for them…", zh: "等待对方…") }
-    var sasCompare: String { self.text("Do they see the same emoji, in the same order?", zh: "对方看到的表情和顺序一样吗？") }
+    var sasCompare: String { self.text("Do they see the same emoji, in the same order?", zh: "对方看到的 emoji 和顺序一样吗？") }
     var sasWaitingForThem: String { self.text("Waiting for them to confirm…", zh: "等待对方确认…") }
-    var sasRequested: String { self.text("🔐 Wants to compare emoji to verify keys", zh: "🔐 想比对表情来验证密钥") }
-    var sasStarted: String { self.text("🔐 You asked to compare emoji", zh: "🔐 你请求比对表情") }
-    var sasRunning: String { self.text("🔐 Comparing emoji…", zh: "🔐 正在比对表情…") }
-    var sasConfirmed: String { self.text("🔐 Emoji confirmed", zh: "🔐 表情已确认") }
-    var sasStopped: String { self.text("🔐 Emoji comparison stopped", zh: "🔐 表情比对已停止") }
-    var scanTellsThem: String { self.text("A scan also tells them, so they can verify you back.", zh: "扫码后对方也会收到通知，可以反过来验证你。") }
-    var verifyInPerson: String { self.text("Verify in Person", zh: "当面验证") }
-    var scan: String { self.text("Scan", zh: "扫描") }
-    var codesMatch: String { self.text("The codes match. Verified.", zh: "代码一致，已验证。") }
-    var codesDiffer: String { self.text("The codes don't match.", zh: "代码不一致。") }
+    var sasRequested: String { self.text("🔐 Wants to compare emoji to verify keys", zh: "🔐 想对比 emoji 来验证密钥") }
+    var sasStarted: String { self.text("🔐 You asked to compare emoji", zh: "🔐 你请求对比 emoji") }
+    var sasRunning: String { self.text("🔐 Comparing emoji…", zh: "🔐 正在对比 emoji…") }
+    var sasConfirmed: String { self.text("🔐 Emoji confirmed", zh: "🔐 已确认 emoji") }
+    var sasStopped: String { self.text("🔐 Emoji comparison stopped", zh: "🔐 已停止对比 emoji") }
+    var scanTellsThem: String { self.text("After a scan, they can verify you with one tap.", zh: "扫码后，对方点一下就能验证你。") }
+    var scanQrCode: String { self.text("Scan QR Code", zh: "扫码核对") }
+    var qrCode: String { self.text("QR Code", zh: "二维码") }
+    var letThemScan: String { self.text("Let them scan this.", zh: "让对方扫这个。") }
+    var scanTheirCode: String { self.text("Scan Their Code", zh: "扫对方的码") }
+    var scanTheirQrCode: String { self.text("Scan the QR code on their phone.", zh: "扫对方手机上的二维码。") }
+    var codesMatch: String { self.text("They match. Verified.", zh: "一致，已验证。") }
+    var codesDiffer: String { self.text("They don't match. Don't mark it verified.", zh: "不一致，别标记为已验证。") }
     var rotateKey: String { self.text("Rotate My Key", zh: "更换我的密钥") }
     var rotateKeyLeaked: String { self.text("My Old Key Leaked", zh: "旧密钥泄露了") }
     var groupKeyConfirm: String { self.text("Send your key to this group to encrypt it?", zh: "把你的密钥发到这个群来加密？") }
