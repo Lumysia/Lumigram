@@ -9,6 +9,7 @@ import TelegramStringFormatting
 import TextFormat
 import ChatMessagePaymentAlertController
 import AlertComponent
+import LumigramCore
 
 final class ShareScreenSendCoordinator {
     private enum SendError { case unavailable }
@@ -165,6 +166,10 @@ final class ShareScreenSendCoordinator {
         // Return types new lines in the caption, so leading and trailing ones are trimmed as the chat composer does.
         let caption = trimChatInputText(caption)
         guard !self.isSending, !peers.isEmpty, Self.messageCount(subject: self.subject, caption: caption) > 0 else { return }
+        if case .fromExternal = self.subject, let confirmation = LumigramShareConfirmation.needed(peerIds: peers.map { $0.id.toInt64() }, account: self.context.account.peerId.toInt64(), languageCode: self.context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode) { // MARK: Lumigram: the share sheet can't encrypt, so it asks
+            self.present?(AlertScreen(context: self.context, text: confirmation.text, actions: [.init(title: self.context.sharedContext.currentPresentationData.with { $0 }.strings.Common_Cancel), .init(title: confirmation.sendWithoutEncrypting, type: .default, action: { [weak self] in confirmation.confirm(); self?.send(peers: peers, topics: topics, caption: caption, silently: silently, hidesSenderNames: hidesSenderNames) })]))
+            return
+        }
         self.silently = silently
         self.hidesSenderNames = hidesSenderNames
         self.isSending = true

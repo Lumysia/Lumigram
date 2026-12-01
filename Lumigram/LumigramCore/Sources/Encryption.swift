@@ -278,6 +278,8 @@ public struct LumigramEncryptionStrings {
 
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+    /// The share sheet can't encrypt: what it says before sending to an encrypted chat.
+    public var shareNotEncrypted: String { self.isChinese ? "这个聊天已加密。要加密发送，请在 Lumigram 里发。" : "This chat is encrypted. Open Lumigram to send it encrypted." }
     /// What an encrypted file holds, by the kind in its details (`LumigramMediaDetails.Kind`).
     public func encryptedMedia(_ kind: String) -> String {
         switch kind {
@@ -304,6 +306,31 @@ public struct LumigramEncryptionStrings {
             return self.isChinese ? "未加密" : "Not encrypted"
         case .waiting:
             return self.isChinese ? "等待对方的密钥" : "Waiting for their key"
+        }
+    }
+}
+
+/// The share extension can't encrypt (LumigramUI doesn't run there), so before the share sheet sends to chats that
+/// encrypt it asks; Send Without Encryption lets that one share through, else nothing is sent.
+public struct LumigramShareConfirmation {
+    public let text: String
+    public let sendWithoutEncrypting: String
+    private let account: Int64
+    private let chats: [Int64]
+
+    public static func needed(peerIds: [Int64], account: Int64, languageCode: String) -> LumigramShareConfirmation? {
+        let encrypting = LumigramEncryptedChats.peers(account: account)
+        let chats = peerIds.filter { encrypting.contains($0) && !LumigramEncryptedChats.hasPlainOnce(account: account, peerId: $0) }
+        guard !chats.isEmpty else {
+            return nil
+        }
+        let strings = LumigramEncryptionStrings(languageCode: languageCode)
+        return LumigramShareConfirmation(text: strings.shareNotEncrypted, sendWithoutEncrypting: strings.sendWithoutEncrypting, account: account, chats: chats)
+    }
+
+    public func confirm() {
+        for chat in self.chats {
+            LumigramEncryptedChats.allowPlainOnce(account: self.account, peerId: chat, lifetime: LumigramEncryptedChats.shareLifetime)
         }
     }
 }

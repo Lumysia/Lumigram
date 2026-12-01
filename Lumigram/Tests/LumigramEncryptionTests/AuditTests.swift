@@ -155,6 +155,49 @@ final class OneOffTokenTests: XCTestCase {
     }
 }
 
+/// The share extension can't encrypt: it asks before sending to an encrypted chat, and the user's choice lets exactly
+/// that share through, however long it takes to prepare.
+final class ShareSheetTests: XCTestCase {
+    private let account: Int64 = 7_100_003
+
+    override func tearDown() {
+        LumigramEncryptedChats.now = Date.init
+        LumigramEncryptedChats.set([], account: self.account)
+        LumigramEncryptedChats.clearPlainOnce(account: self.account, peerId: 9)
+    }
+
+    func testAskedOnlyForChatsThatEncrypt() {
+        LumigramEncryptedChats.set([9], account: self.account)
+        XCTAssertNil(LumigramShareConfirmation.needed(peerIds: [10], account: self.account, languageCode: "en"))
+        XCTAssertNil(LumigramShareConfirmation.needed(peerIds: [9], account: self.account + 1, languageCode: "en"), "another account's chats")
+        XCTAssertEqual(LumigramShareConfirmation.needed(peerIds: [9, 10], account: self.account, languageCode: "zh-Hans")?.sendWithoutEncrypting, "不加密发送")
+    }
+
+    func testSendWithoutEncryptionLetsThatShareThroughOnce() throws {
+        var now = Date(timeIntervalSince1970: 1000)
+        LumigramEncryptedChats.now = { now }
+        LumigramEncryptedChats.set([9], account: self.account)
+        let video = LumigramEncryptedChats.Outgoing(text: "", hasMedia: true, fileName: "IMG.mov", mimeType: "video/quicktime")
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([video], account: self.account, peerId: 9), "never in the clear unasked")
+        try XCTUnwrap(LumigramShareConfirmation.needed(peerIds: [9], account: self.account, languageCode: "en")).confirm()
+        XCTAssertNil(LumigramShareConfirmation.needed(peerIds: [9], account: self.account, languageCode: "en"), "not asked twice")
+        now = now.addingTimeInterval(5 * 60) // converting a long video
+        XCTAssertTrue(LumigramEncryptedChats.allowsOutgoing([video, video], account: self.account, peerId: 9), "the whole share")
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([video], account: self.account, peerId: 9), "and nothing after it")
+        XCTAssertNotNil(LumigramShareConfirmation.needed(peerIds: [9], account: self.account, languageCode: "en"))
+    }
+
+    func testAnAbandonedChoiceRunsOut() throws {
+        var now = Date(timeIntervalSince1970: 1000)
+        LumigramEncryptedChats.now = { now }
+        LumigramEncryptedChats.set([9], account: self.account)
+        try XCTUnwrap(LumigramShareConfirmation.needed(peerIds: [9], account: self.account, languageCode: "en")).confirm()
+        now = now.addingTimeInterval(LumigramEncryptedChats.shareLifetime + 1)
+        let text = LumigramEncryptedChats.Outgoing(text: "hi", hasMedia: false, fileName: nil, mimeType: nil)
+        XCTAssertFalse(LumigramEncryptedChats.allowsOutgoing([text], account: self.account, peerId: 9))
+    }
+}
+
 /// M3: message ids from different id spaces (a supergroup and a private chat) don't order key messages.
 final class IdSpaceTests: XCTestCase {
     func testARotationSeenFirstInASupergroupIsNotEarlier() {
