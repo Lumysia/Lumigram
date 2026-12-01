@@ -73,6 +73,7 @@ What it can't do:
 | Swipe Up to Next Channel | On |
 | Hide Bottom Bar in Channels | Off |
 | Rear Camera for Video Messages | Off |
+| Forward Without Sender Names | Off (when on, a forward starts with names hidden; you can still show them before sending) |
 
 Under Chat List, Hide Stories (off) removes the stories bar from the chat list and the swipe to the story camera. It applies after the app restarts.
 
