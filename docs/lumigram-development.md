@@ -153,7 +153,8 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 - `LumigramUI/Sources/LumigramEncrypt*.swift`: decrypting with an in-memory cache, transforming what is sent, the
   screens and the message menu. `LumigramEncryptedSend` turns a held-back batch into encrypted messages,
   `LumigramEncryptedMedia` encrypts and shows media, `LumigramEncryptedGroups` watches group members and
-  `LumigramEncryptionSearch` keeps the opt-in index.
+  `LumigramEncryptionSearch` keeps the opt-in index. A forwarded message's signature is checked against the author its
+  header names (`LumigramEncryption.Origin`, `forwardShowsLock`).
 - `LumigramBase/Sources/EncryptedChats.swift`: the chats where content may leave only encrypted, published by
   LumigramUI. TelegramCore reads it to keep drafts off the cloud and, in `enqueueMessages(transaction:…)`, to hand
   anything that isn't already OpenPGP to `LumigramEncryptedChats.encrypt` instead of sending it. The two standalone

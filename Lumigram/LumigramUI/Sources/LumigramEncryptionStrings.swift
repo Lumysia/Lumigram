@@ -158,6 +158,8 @@ extension LumigramStrings {
     var notSigned: String { self.text("Not signed, so anyone could have written it.", zh: "没有签名，谁都可能写出这条。") }
     var signedByUntrusted: String { self.text("Signed by their key, which you haven't trusted yet.", zh: "用对方的密钥签名，你还没信任它。") }
     var signedByOther: String { self.text("Signed by a key you don't have for them.", zh: "签名用的不是你存的对方密钥。") }
+    var signedByForwardAuthor: String { self.text("Forwarded, signed by the person it's from.", zh: "转发的消息，由原作者本人签名。") }
+    var forwardUnchecked: String { self.text("Forwarded or copied, so who wrote it can't be checked.", zh: "转发或复制来的，无法核对是谁写的。") }
     var badSignature: String { self.text("The signature doesn't match. Don't trust it.", zh: "签名对不上，别相信它。") }
     func notDecrypted(_ code: String) -> String {
         switch code {
