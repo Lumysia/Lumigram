@@ -10,7 +10,6 @@ import SwiftSignalKit
 import TextFormat
 import ChatContextQuery
 import ChatTextInputPanelNode
-import LumigramCore
 
 func serviceTasksForChatPresentationIntefaceState(context: AccountContext, chatPresentationInterfaceState: ChatPresentationInterfaceState, updateState: @escaping ((ChatPresentationInterfaceState) -> ChatPresentationInterfaceState) -> Void) -> [AnyHashable: () -> Disposable] {
     // Read the STRUCTURAL model, not the derived `inputText`: the flat projection drops whole blocks
@@ -166,7 +165,6 @@ func inputTextPanelStateForChatPresentationInterfaceState(_ chatPresentationInte
                 return ChatTextInputPanelState(accessoryItems: accessoryItems, contextPlaceholder: contextPlaceholder, mediaRecordingState: chatPresentationInterfaceState.inputTextPanelState.mediaRecordingState)
             } else {
                 var accessoryItems: [ChatTextInputAccessoryItem] = []
-                if let lock = lumigramInputLock(account: context.account.peerId.toInt64(), chat: chatPresentationInterfaceState.chatLocation.peerId?.toInt64(), isChannel: { if case .broadcast? = (chatPresentationInterfaceState.renderedPeer?.peer as? TelegramChannel)?.info { return true } else { return false } }(), refresh: { [weak controller] in controller?.updateChatPresentationInterfaceState(animated: false, interactive: false, { $0 }) }) { accessoryItems.append(.lumigramLock(lock)) } // MARK: Lumigram
                 var isTextEmpty = chatPresentationInterfaceState.interfaceState.composeInputState.isEmpty
                 if controller.isUpdatingChatLocationThread {
                     isTextEmpty = true

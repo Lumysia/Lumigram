@@ -131,9 +131,12 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
   text; the time string itself keeps the emoji for VoiceOver.
 - One state per chat (`LumigramChatLock`: Encrypted, Not encrypted, Waiting for their key), from the entry's
-  `enabled` and whether their key is known (`LumigramEncryptionRules.lock`, `groupLock`). The lock in the message
-  field is a `ChatTextInputAccessoryItem.lumigramLock` that Telegram lays out with its other field buttons; its tap
-  and the Privacy screen's encryption switch both call `lumigramToggleEncryption`. Turning on creates the account's key when
+  `enabled` and whether their key is known (`LumigramEncryptionRules.lock`, `groupLock`). The lock is a round glass
+  button in the chat's top bar, between the title and the avatar (`LumigramChatLockButton`): a bar button item with
+  a section of its own that the chat puts inside its other right buttons (`updateRightNavigationButtons`), so the bar
+  lays it out, tints it and hides it with the rest of its row during search. Its node changes in place when the lock
+  does and takes the long press, which opens the chat's Privacy screen. Its tap and the Privacy screen's encryption switch
+  both call `lumigramToggleEncryption`. Turning on creates the account's key when
   it has none (`turnOnAction`) and sends ours unless it went there already (`sentOwnKey`, `turnsOnWithoutSending`);
   turning off only clears `enabled`. Any change to an entry that changes how messages look redraws the messages
   shown for that person (`LumigramShownMessages`) and the lock (`LumigramEncryption.lockChanged`).

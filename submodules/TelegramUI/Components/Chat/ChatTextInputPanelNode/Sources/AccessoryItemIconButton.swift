@@ -8,7 +8,6 @@ import GlassBackgroundComponent
 import ComponentFlow
 import LottieAnimationComponent
 import LottieComponent
-import LumigramCore
 
 private let accessoryButtonFont = Font.medium(14.0)
 
@@ -172,13 +171,12 @@ final class AccessoryItemIconButton: HighlightTrackingButton, GlassBackgroundVie
                 return (PresentationResourcesChat.chatInputTextFieldScheduleImage(theme), nil, strings.VoiceOver_ScheduledMessages, 1.0, UIEdgeInsets())
             case .gift:
                 return (PresentationResourcesChat.chatInputTextFieldGiftImage(theme), nil, strings.VoiceOver_GiftPremium, 1.0, UIEdgeInsets())
-            case let .lumigramLock(value): return (lumigramLockImage(value), nil, lumigramLockLabel(value, languageCode: strings.baseLanguageCode), 1.0, UIEdgeInsets()) // MARK: Lumigram
         }
     }
     
     private static func calculateWidth(item: ChatTextInputAccessoryItem, image: UIImage?, text: String?, strings: PresentationStrings) -> CGFloat {
         switch item {
-        case .input, .botInput, .silentPost, .commands, .scheduledMessages, .gift, .suggestPost, .lumigramLock: // MARK: Lumigram
+        case .input, .botInput, .silentPost, .commands, .scheduledMessages, .gift, .suggestPost:
             return 32.0
         case let .messageAutoremoveTimeout(timeout):
             var imageWidth = (image?.size.width ?? 0.0) + CGFloat(8.0)

@@ -52,12 +52,13 @@ extension ChatControllerImpl {
         }
 
         // The sidebar button stays outermost, with Saved Messages' search before it.
-        let rightBarButtons: [UIBarButtonItem]
+        var rightBarButtons: [UIBarButtonItem] // MARK: Lumigram: var, for the encryption lock
         if self.rightNavigationButton?.action == .toggleSideList {
             rightBarButtons = [self.secondaryRightNavigationButton, self.rightNavigationButton].compactMap { $0?.buttonItem }
         } else {
             rightBarButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
         }
+        rightBarButtons.insert(contentsOf: lumigramChatLockItems(controller: self, context: self.context, state: presentationInterfaceState, relayout: { [weak self] in if let self { self.updateRightNavigationButtons(presentationInterfaceState: self.presentationInterfaceState, transition: .animated(duration: 0.3, curve: .easeInOut)) } }), at: 0) // MARK: Lumigram
         var rightBarButtonsUpdated = false
         let currentRightBarButtons = self.navigationItem.rightBarButtonItems ?? []
         if rightBarButtons.count != currentRightBarButtons.count {

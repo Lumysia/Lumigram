@@ -94,10 +94,10 @@ final class KeyChangeMarkTests: XCTestCase {
         LumigramEncryption.lock = { _, _ in .encrypted }
         var changed = true
         LumigramEncryption.keyChanged = { _, _ in changed }
-        let value = lumigramInputLock(account: 1, chat: 5, isChannel: false, refresh: {})
+        let value = lumigramChatLock(account: 1, chat: 5, isChannel: false, refresh: {})
         XCTAssertEqual(value, LumigramChatLock.encrypted.rawValue | LumigramChatLock.keyChangedFlag)
         changed = false
-        XCTAssertEqual(lumigramInputLock(account: 1, chat: 5, isChannel: false, refresh: {}), LumigramChatLock.encrypted.rawValue)
+        XCTAssertEqual(lumigramChatLock(account: 1, chat: 5, isChannel: false, refresh: {}), LumigramChatLock.encrypted.rawValue)
     }
 
     func testChangeIsKeptUntilDealtWith() {
