@@ -133,6 +133,12 @@ enum LumigramEncryptionEngine {
         LumigramEncryption.keyChanged = { account, chat in
             return self.keyChangeWaiting(account: account, chat: chat)
         }
+        LumigramEncryption.preview = { messages, context in
+            guard let context = context as? AccountContext, let messages = messages as? [EngineMessage] else {
+                return messages
+            }
+            return LumigramEncryptedPreview.messages(messages.map { $0._asMessage() }, context: context, reading: .later).map { EngineMessage($0) }
+        }
         self.keyChangedToast = { account in
             let _ = (sharedContext.activeAccountContexts
             |> take(1)
@@ -620,6 +626,25 @@ enum LumigramEncryptionEngine {
 
     private static func cacheKey(_ message: LumigramEncryption.Message) -> NSString {
         return "\(message.account):\(message.chat):\(message.stableId):\(message.origin):\(message.text.hashValue)" as NSString
+    }
+
+    /// Whether an encrypted or signed message was read already, so showing it costs nothing.
+    static func isRead(_ message: LumigramEncryption.Message) -> Bool {
+        let key = self.cacheKey(message)
+        return self.shown.object(forKey: LumigramEncryption.isMessage(message.text) ? key : "signed:" + (key as String) as NSString) != nil
+    }
+
+    /// The text the chat shows for an encrypted or signed message, reading it first if needed; nil when this device
+    /// can't read it.
+    static func readText(_ message: LumigramEncryption.Message) -> String? {
+        if LumigramEncryption.isMessage(message.text) {
+            guard case .decrypted = self.outcome(message) else {
+                return nil
+            }
+        } else if !LumigramEncryption.isClearsigned(message.text) || self.clearsignedOutcome(message) == nil {
+            return nil
+        }
+        return self.show(message)?.text
     }
 
     /// Decrypts once per message and keeps the result in memory only (cleared when the app goes to the background).

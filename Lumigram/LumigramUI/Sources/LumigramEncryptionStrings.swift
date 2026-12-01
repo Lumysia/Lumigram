@@ -187,7 +187,7 @@ extension LumigramStrings {
     var encryptionPausedAlert: String { self.text("Not sent: their key changed. Check it in their profile.", zh: "没有发送：对方的密钥变了，请到资料页查看。") }
 
     // Phase 2: media, groups, pass-through, notifications, search
-    var encryptedForSomeoneElse: String { self.text("🔒 Encrypted for someone else", zh: "🔒 加密给别人的消息") }
+    var encryptedForSomeoneElse: String { self.text("Encrypted for someone else", zh: "加密给别人的消息") }
     var membersWithoutKeysAlert: String { self.text("Not sent: no one here has shared a key yet.", zh: "没有发送：这里还没有人共享密钥。") }
     var groupUnavailableAlert: String { self.text("Not sent: this group's members aren't known yet, or it has too many.", zh: "没有发送：还不知道群成员，或群人数太多。") }
     var contentRefused: String { self.text("Not sent: this kind of message can't be encrypted.", zh: "没有发送：这类消息无法加密。") }
