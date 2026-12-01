@@ -65,6 +65,8 @@ enum LumigramEncryptedMedia {
     private static var requested = Set<String>()
     private static var marks: [String: Bool] = [:]
     private static var shownRecords: [String: Record] = [:]
+    /// Where the decrypted bytes of a shown message are (the `data` of `ids`), by `messageName`.
+    private static var shownCopies: [String: Int64] = [:]
     private static var shownIds = Set<EngineMedia.Id>()
     private static let queue = Queue(name: "lumigram.encrypted-media")
 
@@ -426,20 +428,54 @@ enum LumigramEncryptedMedia {
                 attributes.append(TextEntitiesMessageAttribute(entities: entities))
             }
         }
+        let name = self.messageName(account, message.id.peerId.toInt64(), message.id.id)
         if record.details.kind == .text, let text = record.text {
             self.lock.lock()
-            self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = trusted
-            self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
+            self.marks[name] = trusted
+            self.shownRecords[name] = record
+            self.shownCopies[name] = ids.data
             self.lock.unlock()
             return message.withUpdatedMedia([]).withUpdatedText(text).withUpdatedAttributes(attributes)
         }
         let media = self.media(record, id: ids.data)
         self.lock.lock()
-        self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = trusted
-        self.shownRecords[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = record
+        self.marks[name] = trusted
+        self.shownRecords[name] = record
+        self.shownCopies[name] = ids.data
         self.shownIds.insert(media.id ?? EngineMedia.Id(namespace: 0, id: 0))
         self.lock.unlock()
         return message.withUpdatedMedia([media]).withUpdatedText(record.caption).withUpdatedAttributes(attributes)
+    }
+
+    /// The message as a list of files shows it (a chat's shared files, search results, downloads): the decrypted
+    /// media in place of the encrypted file, and a long text, which the chat shows as text, as its text file. A file
+    /// not decrypted on this device is named as one, not by its name on the server.
+    static func listedMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
+        let shown = self.shownMessage(message, context: context)
+        if let file = self.encryptedFile(shown) {
+            guard LumigramArmor.isLumigramFile(name: file.fileName, mimeType: file.mimeType) else {
+                return shown
+            }
+            let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).core
+            return shown.withUpdatedMedia([file.withUpdatedAttributes([.FileName(fileName: strings.encryptedFile)])])
+        }
+        guard shown.media.isEmpty else {
+            return shown
+        }
+        let name = self.messageName(context.account.peerId.toInt64(), message.id.peerId.toInt64(), message.id.id)
+        self.lock.lock()
+        let record = self.shownRecords[name]
+        let copy = self.shownCopies[name]
+        self.lock.unlock()
+        guard let record, let copy, record.details.kind == .text else {
+            return shown
+        }
+        return shown.withUpdatedMedia([self.media(record, id: copy)]).withUpdatedText("")
+    }
+
+    /// Whether the message is a file Lumigram encrypted: only the chat it went to can read it.
+    static func isLumigramFile(_ message: EngineRawMessage) -> Bool {
+        return self.encryptedFile(message).map { LumigramArmor.isLumigramFile(name: $0.fileName, mimeType: $0.mimeType) } ?? false
     }
 
     /// What a reply to an encrypted file shows: a long text's text, a caption, or what kind of media it is.
@@ -763,6 +799,7 @@ enum LumigramEncryptedMedia {
         self.states = self.states.filter { key, _ in !key.hasPrefix("\(account):") }
         self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.shownRecords = self.shownRecords.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
+        self.shownCopies = self.shownCopies.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.lock.unlock()
         self.removeCopies(removed.compactMap(self.copyId), telegramAccount: telegramAccount)
     }

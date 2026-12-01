@@ -145,6 +145,15 @@ enum LumigramEncryptionEngine {
             }
             return LumigramEncryptedPreview.messages(messages.map { $0._asMessage() }, context: context, reading: .later).map { EngineMessage($0) }
         }
+        LumigramEncryption.listed = { message, context in
+            guard let message = message as? EngineRawMessage, let context = context as? AccountContext else {
+                return message
+            }
+            return LumigramEncryptedMedia.listedMessage(message, context: context)
+        }
+        LumigramEncryption.resendable = { messages in
+            return messages.filter { !(($0 as? EngineRawMessage).map(LumigramEncryptedMedia.isLumigramFile) ?? false) }
+        }
         self.keyChangedToast = { account in
             let _ = (sharedContext.activeAccountContexts
             |> take(1)

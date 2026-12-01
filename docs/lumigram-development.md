@@ -156,7 +156,9 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   `LumigramEncryptionSearch` keeps the opt-in index, and `LumigramEncryptedPreview` gives the messages as the chat
   shows them to every place Telegram describes one in a line (`lumigramPreviewMessages`: the chat list row, the
   reply, forward and edit panels above the message field, the forward picker, the pinned message bar and a reply
-  header in a bubble) and to the in-app banner, so Telegram's own text describes them. None of them decrypts while it
+  header in a bubble) and to the in-app banner, so Telegram's own text describes them. Lists of files (shared files,
+  search results, downloads) get them through `lumigramListedMessage` in `ListMessageItem`, and the attachment menu
+  doesn't offer encrypted files to send again (`lumigramResendable`). None of them decrypts while it
   is laid out: they use the in-memory cache and decrypted media, decrypt the rest on a queue of its own and redraw the
   message with `LumigramEncryptedMedia.redisplay`. A chat that encrypts
   gets the secret chat's title lock (`isSecret` in `ChatListItem`). A forwarded message's signature is checked against
