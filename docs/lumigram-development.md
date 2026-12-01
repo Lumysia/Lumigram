@@ -204,7 +204,9 @@ at `automaticMaxOutput`, four times the input up to 200 MB, without a tap), writ
 file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
 message with that media in place of the document. Stickers are drawn by a row of their own rather than a bubble,
 and a row keeps its kind for as long as its id, so `ChatHistoryEntry.stableId` marks sticker media and the
-decrypted sticker gets a new row. The kind the sender names is checked when the file is decrypted and kept; whether
+decrypted sticker gets a new row; a bubble swaps its content nodes in place. Sending gives our own message the
+server's id and the server's copy of the encrypted file, so the copy decrypted while it was sent moves to the sent
+file's ids, or the sent file is decrypted at once (`LumigramEncryptionRules.sentCopy`). The kind the sender names is checked when the file is decrypted and kept; whether
 it shows as more than a file follows the signer's trust each time it is shown. Nothing starts from there: `ChatHistoryListNode` passes the
 messages on and two entries around the screen to `lumigramDecryptNearScreen`, which decrypts a file when it fits the most
 generous of Telegram's automatic download limits (photo, video, file) on for that chat type, network and author, up
