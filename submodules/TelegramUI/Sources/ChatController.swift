@@ -24,6 +24,7 @@ import ContextUI
 import AlertUI
 import PresentationDataUtils
 import UndoUI
+import LumigramUI
 import TelegramCallsUI
 import TelegramNotices
 import GameUI
@@ -6222,6 +6223,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             f(.dismissWithoutContent)
                             self?.interfaceInteraction?.beginMessageSearch(.everything, "")
                         })))
+                        items.append(contentsOf: lumigramJumpToFirstMessageItem(context: context, jump: { self?.scrollToStartOfHistory() })) // MARK: Lumigram
                                                 
                         return items
                     }

@@ -11,6 +11,7 @@ public extension LumigramSettings.Keys {
     static let hideChannelBar = LumigramSettings.Key<Bool>("hideChannelBar", default: false)
     static let roundVideoRearCamera = LumigramSettings.Key<Bool>("roundVideoRearCamera", default: false)
     static let forwardWithoutNames = LumigramSettings.Key<Bool>("forwardWithoutNames", default: false)
+    static let jumpToFirstMessage = LumigramSettings.Key<Bool>("jumpToFirstMessage", default: false)
     static let hideStories = LumigramSettings.Key<Bool>("hideStories", default: false)
     static let showUserInfo = LumigramSettings.Key<Bool>("showUserInfo", default: true)
     static let silentPinnedNotifications = LumigramSettings.Key<Bool>("silentPinnedNotifications", default: false)
