@@ -79,6 +79,25 @@ public struct LumigramMediaDetails: Codable, Equatable {
         return result
     }
 
+    /// What a decrypted file adds to the on-device search: a long text's text; else its caption, the name of a file,
+    /// video or song and the song's title and performer. Names Lumigram makes up when a file has none say nothing.
+    public func searchText(name: String, caption: String, text: String?) -> String {
+        if self.kind == .text {
+            return text ?? ""
+        }
+        var parts = [caption]
+        if [.file, .video, .audio].contains(self.kind), !Self.madeUpNames.contains(name) {
+            parts.append(name)
+        }
+        if self.kind == .audio {
+            parts += [self.title ?? "", self.performer ?? ""]
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// The names a sent file gets when it has none of its own.
+    public static let madeUpNames: Set<String> = ["file", "photo.jpg", "video.mp4", "voice.ogg", "message.txt"]
+
     private static let animatedStickerMime = "application/x-tgsticker"
 
     /// Whether a file of this type can be shown as `kind`.

@@ -429,6 +429,7 @@ enum LumigramEncryptedMedia {
             }
         }
         let name = self.messageName(account, message.id.peerId.toInt64(), message.id.id)
+        LumigramEncryptionSearch.add(account: account, chat: message.id.peerId.toInt64(), id: message.id.id, timestamp: message.timestamp, version: ids.data, text: record.details.searchText(name: record.name, caption: record.caption, text: record.text))
         if record.details.kind == .text, let text = record.text {
             self.lock.lock()
             self.marks[name] = trusted
@@ -595,9 +596,6 @@ enum LumigramEncryptedMedia {
                 |> take(1)
                 |> deliverOn(self.queue)).start(next: { _ in
                     self.setState(key, .ready(record))
-                    if let text = record.text {
-                        LumigramEncryptionSearch.add(account: account, chat: shown.chat, id: message.id.id, timestamp: message.timestamp, text: text)
-                    }
                     self.redisplay(context: context, ids: [message.id])
                 })
             case let .failure(code):
