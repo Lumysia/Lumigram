@@ -70,6 +70,18 @@ enum LumigramEncryptedMedia {
     private static var shownIds = Set<EngineMedia.Id>()
     private static let queue = Queue(name: "lumigram.encrypted-media")
 
+    /// Our own message while it is being sent, by `sendingName`: its encrypted file then, and the id it was last
+    /// shown under (see `sent`).
+    private struct Sending {
+        var key: String
+        var fileId: EngineMedia.Id
+        var size: Int64?
+        var id: EngineMessage.Id
+    }
+
+    private static var sending: [String: Sending] = [:]
+    private static let sendingNamespaces: Set<Int32> = [Namespaces.Message.Local, Namespaces.Message.ScheduledLocal, Namespaces.Message.QuickReplyLocal]
+
     // MARK: Sending
 
     /// The bytes to encrypt and what the recipient needs to show them.
@@ -296,6 +308,9 @@ enum LumigramEncryptedMedia {
         let account = context.account.peerId.toInt64()
         let key = self.name(account, file.fileId)
         let ids = self.ids(file.fileId)
+        if let shown = self.sent(message, file: file, key: key, context: context) {
+            return shown
+        }
         let mediaBox = context.account.postbox.mediaBox
         let decryptedExists = mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: ids.data).id) != nil
         switch self.state(key) {
@@ -323,6 +338,107 @@ enum LumigramEncryptedMedia {
         return message
     }
 
+    private static func sendingName(_ account: Int64, _ message: EngineRawMessage) -> String {
+        return "\(account):\(message.stableId)"
+    }
+
+    /// Our own message, once sent, has the server's id and the server's copy of its encrypted file, which Telegram
+    /// moved there from the file decrypted (or being decrypted) for it while it was sent. It shows what it showed then
+    /// at once (`LumigramEncryptionRules.sentCopy`), keeping its row's kind. `nil`: show it as usual.
+    private static func sent(_ message: EngineRawMessage, file: TelegramMediaFile, key: String, context: AccountContext) -> EngineRawMessage? {
+        if message.flags.contains(.Incoming) {
+            return nil
+        }
+        let account = context.account.peerId.toInt64()
+        let name = self.sendingName(account, message)
+        self.lock.lock()
+        if self.sendingNamespaces.contains(message.id.namespace) {
+            self.sending[name] = Sending(key: key, fileId: file.fileId, size: file.size, id: message.id)
+            self.lock.unlock()
+            return nil
+        }
+        guard self.states[key] == nil, let then = self.sending[name] else {
+            self.lock.unlock()
+            return nil
+        }
+        let earlierState = self.states[then.key]
+        self.lock.unlock()
+
+        let mediaBox = context.account.postbox.mediaBox
+        let thenIds = self.ids(then.fileId)
+        let earlier: LumigramEncryptionRules.Decryption
+        switch earlierState {
+        case nil:
+            earlier = .notStarted
+        case .working?:
+            earlier = .working
+        case .failed?:
+            earlier = .failed
+        case .ready?:
+            earlier = .done(copyKept: mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: thenIds.data).id) != nil)
+        }
+        let decision = LumigramEncryptionRules.sentCopy(wasBeingSent: self.sendingNamespaces.contains(then.id.namespace), sameId: then.id == message.id, sizeThen: then.size, sizeNow: file.size, earlier: earlier)
+
+        self.lock.lock()
+        guard self.sending[name]?.key == then.key, self.states[key] == nil else {
+            // Taken over meanwhile by another place showing it.
+            self.lock.unlock()
+            return nil
+        }
+        switch decision {
+        case nil:
+            self.sending[name] = nil
+            self.lock.unlock()
+            return nil
+        case .wait?:
+            // `start` shows it again under this id when it ends.
+            self.sending[name]?.id = message.id
+            self.lock.unlock()
+            return message
+        case .decrypt?:
+            self.sending[name] = nil
+            self.lock.unlock()
+            self.start(message, file: file, context: context)
+            return message
+        case .takeOver?:
+            guard case let .ready(record)? = self.states[then.key], let recordData = try? JSONEncoder().encode(record) else {
+                self.sending[name] = nil
+                self.lock.unlock()
+                return nil
+            }
+            let ids = self.ids(file.fileId)
+            mediaBox.moveResourceData(from: LocalFileMediaResource(fileId: thenIds.data).id, to: LocalFileMediaResource(fileId: ids.data).id, synchronous: true)
+            mediaBox.storeResourceData(LocalFileMediaResource(fileId: ids.record).id, data: recordData, synchronous: true)
+            self.sending[name] = nil
+            self.states[then.key] = nil
+            self.states[key] = .ready(record)
+            self.lock.unlock()
+            self.remember(account: account, chat: message.id.peerId.toInt64(), id: ids.data, message: message.id.id, replacing: thenIds.data)
+            self.removeCopies([thenIds.data], telegramAccount: context.account)
+            return self.substituted(message, account: account, record: record, ids: ids)
+        }
+    }
+
+    /// The id `message` is shown under now: sending gives it another (see `sent`).
+    private static func currentId(_ message: EngineRawMessage, key: String, account: Int64) -> EngineMessage.Id {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        guard let entry = self.sending[self.sendingName(account, message)], entry.key == key else {
+            return message.id
+        }
+        return entry.id
+    }
+
+    /// Whether our sent message waits for the decryption started while it was being sent (see `sent`).
+    private static func waitsForSentCopy(_ message: EngineRawMessage, key: String, account: Int64) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        guard let entry = self.sending[self.sendingName(account, message)], entry.key != key, entry.id == message.id, case .working? = self.states[entry.key] else {
+            return false
+        }
+        return true
+    }
+
     /// Files being watched until they are downloaded by hand, by `name`; only while near the screen.
     private static var watched: [String: Disposable] = [:]
 
@@ -340,7 +456,7 @@ enum LumigramEncryptedMedia {
                 continue
             }
             let key = self.name(account, file.fileId)
-            if self.state(key) != nil {
+            if self.state(key) != nil || self.waitsForSentCopy(message, key: key, account: account) {
                 continue
             }
             let chatEncrypts = LumigramEncryptionEngine.state(account: account, chat: message.id.peerId.toInt64()) != .off
@@ -596,10 +712,15 @@ enum LumigramEncryptedMedia {
                 |> take(1)
                 |> deliverOn(self.queue)).start(next: { _ in
                     self.setState(key, .ready(record))
-                    self.redisplay(context: context, ids: [message.id])
+                    self.redisplay(context: context, ids: [self.currentId(message, key: key, account: account)])
                 })
             case let .failure(code):
                 self.setState(key, .failed(code))
+                // A message sent meanwhile decrypts its sent file instead (`sent`).
+                let current = self.currentId(message, key: key, account: account)
+                if current != message.id {
+                    self.redisplay(context: context, ids: [current])
+                }
             }
         })
     }
@@ -758,11 +879,11 @@ enum LumigramEncryptedMedia {
 
     /// Notes which decrypted copies belong to which message (ids only, `"<copy>:<message>"` per chat), so they can be
     /// removed with the chat, the key, or the message.
-    private static func remember(account: Int64, chat: Int64, id: Int64, message: Int32) {
+    private static func remember(account: Int64, chat: Int64, id: Int64, message: Int32, replacing: Int64? = nil) {
         self.lock.lock()
         defer { self.lock.unlock() }
         var all = LumigramDefaults.store.dictionary(forKey: self.storedIdsKey(account)) as? [String: [String]] ?? [:]
-        var entries = all["\(chat)"] ?? []
+        var entries = (all["\(chat)"] ?? []).filter { entry in replacing.map { self.copyId(entry) != $0 } ?? true }
         let entry = "\(id):\(message)"
         if !entries.contains(entry) {
             entries.append(entry)
@@ -795,6 +916,7 @@ enum LumigramEncryptedMedia {
             LumigramDefaults.store.removeObject(forKey: self.storedIdsKey(account))
         }
         self.states = self.states.filter { key, _ in !key.hasPrefix("\(account):") }
+        self.sending = self.sending.filter { key, _ in !key.hasPrefix("\(account):") }
         self.marks = self.marks.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.shownRecords = self.shownRecords.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
         self.shownCopies = self.shownCopies.filter { key, _ in !key.hasPrefix("\(account):") || (chat.map { !key.hasPrefix("\(account):\($0):") } ?? false) }
