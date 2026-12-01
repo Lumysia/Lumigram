@@ -74,6 +74,7 @@ What it can't do:
 | Hide Bottom Bar in Channels | Off |
 | Rear Camera for Video Messages | Off |
 | Forward Without Sender Names | Off (when on, a forward starts with names hidden; you can still show them before sending) |
+| Original Date on Forwards | Off (when on, the "Forwarded from" header adds the date the message was first sent) |
 | Jump to First Message | Off (when on, it's in the menu you get by holding the chat's picture at the top) |
 
 A message's menu also has Forward to Saved Messages, which saves it there in one tap.
