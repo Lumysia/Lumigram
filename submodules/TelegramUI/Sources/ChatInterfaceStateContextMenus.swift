@@ -725,7 +725,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
     if messages.count == 1 {
         for media in messages[0].effectiveMedia {
             if let file = media as? TelegramMediaFile {
-                if file.isSticker {
+                if file.isSticker && file.resource is CloudDocumentMediaResource { // MARK: Lumigram: only a sticker on Telegram's servers can be a favourite; a decrypted one isn't
                     loadStickerSaveStatus = file.fileId
                 }
                 if loadStickerSaveStatus == nil {

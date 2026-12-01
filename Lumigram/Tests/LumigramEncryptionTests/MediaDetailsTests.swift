@@ -42,4 +42,67 @@ final class MediaDetailsTests: XCTestCase {
         XCTAssertEqual(photo.validated(signedByAuthor: false), LumigramMediaDetails(kind: .file, mimeType: "image/jpeg"))
         XCTAssertEqual(LumigramMediaDetails(kind: .text, mimeType: "text/plain").validated(signedByAuthor: false).kind, .text, "shown with the warning mark")
     }
+
+    /// Each kind Telegram sends, from the attributes its files carry.
+    func testSentKindFollowsTelegramsAttributes() {
+        typealias Kind = LumigramMediaDetails.Kind
+        let kind = { (sticker: Bool, round: Bool, video: Bool, voice: Bool, audio: Bool, animated: Bool) -> Kind in
+            LumigramMediaDetails.kind(sticker: sticker, roundVideo: round, video: video, voice: voice, audio: audio, animated: animated)
+        }
+        XCTAssertEqual(kind(true, false, false, false, false, false), .sticker, "static or animated sticker")
+        XCTAssertEqual(kind(true, false, true, false, false, false), .sticker, "a video sticker carries video attributes")
+        XCTAssertEqual(kind(false, false, true, false, false, true), .gif)
+        XCTAssertEqual(kind(false, true, true, false, false, false), .round)
+        XCTAssertEqual(kind(false, false, true, false, false, false), .video)
+        XCTAssertEqual(kind(false, false, false, true, false, false), .voice)
+        XCTAssertEqual(kind(false, false, false, false, true, false), .audio)
+        XCTAssertEqual(kind(false, false, false, false, false, true), .file, "animated without video is no GIF")
+        XCTAssertEqual(kind(false, false, false, false, false, false), .file)
+    }
+
+    /// What Telegram sends for stickers, GIFs, voice and round videos keeps its kind when the author signed it.
+    func testEveryMediaKindKeepsItsKind() {
+        let cases: [(LumigramMediaDetails.Kind, String)] = [
+            (.sticker, "image/webp"), (.sticker, "application/x-tgsticker"), (.sticker, "video/webm"),
+            (.gif, "video/mp4"), (.voice, "audio/ogg"), (.round, "video/mp4"), (.video, "video/mp4"), (.photo, "image/jpeg"), (.audio, "audio/mpeg"),
+        ]
+        for (kind, mime) in cases {
+            let details = LumigramMediaDetails(kind: kind, mimeType: mime, width: 512, height: 512, duration: 3, emoji: "🐱").validated(signedByAuthor: true)
+            XCTAssertEqual(details.kind, kind, mime)
+            XCTAssertEqual(details.mimeType, mime)
+            XCTAssertEqual(details.width, 512)
+        }
+        XCTAssertEqual(LumigramMediaDetails(kind: .sticker, mimeType: "image/webp", emoji: "🐱").validated(signedByAuthor: true).emoji, "🐱")
+    }
+
+    /// Details are kept as checked for the author and made a file only when shown from a signer not trusted (yet):
+    /// validating again must give what validating once would.
+    func testValidatingAgainChangesNothing() {
+        let all: [LumigramMediaDetails] = [
+            LumigramMediaDetails(kind: .sticker, mimeType: "image/webp", width: 512, height: 512, emoji: "🐱"),
+            LumigramMediaDetails(kind: .sticker, mimeType: "application/x-tgsticker"),
+            LumigramMediaDetails(kind: .gif, mimeType: "video/mp4", width: 320, height: 240, duration: 2),
+            LumigramMediaDetails(kind: .voice, mimeType: "audio/ogg", duration: 1e300, waveform: "AAAA"),
+            LumigramMediaDetails(kind: .round, mimeType: "video/mp4", width: 0, height: 384),
+            LumigramMediaDetails(kind: .photo, mimeType: "application/pdf"),
+            LumigramMediaDetails(kind: .file, mimeType: "application/x-tgsticker"),
+            LumigramMediaDetails(kind: .text, mimeType: "text/plain"),
+        ]
+        for details in all {
+            for trusted in [true, false] {
+                XCTAssertEqual(details.validated(signedByAuthor: true).validated(signedByAuthor: trusted), details.validated(signedByAuthor: trusted), "\(details.kind) \(trusted)")
+            }
+        }
+        let kept = LumigramMediaDetails(kind: .sticker, mimeType: "image/webp", width: 512, height: 512).validated(signedByAuthor: true)
+        XCTAssertEqual(kept.kind, .sticker, "kept for when the signer is trusted")
+        XCTAssertEqual(kept.validated(signedByAuthor: false).kind, .file)
+    }
+
+    /// Telegram draws any file of the animated sticker type as a sticker, so only a sticker keeps that type.
+    func testOnlyAStickerIsDrawnAsASticker() {
+        XCTAssertEqual(LumigramMediaDetails(kind: .file, mimeType: "application/x-tgsticker").validated(signedByAuthor: true).mimeType, "application/octet-stream")
+        XCTAssertEqual(LumigramMediaDetails(kind: .sticker, mimeType: "application/x-tgsticker").validated(signedByAuthor: false), LumigramMediaDetails(kind: .file, mimeType: "application/octet-stream"))
+        XCTAssertEqual(LumigramMediaDetails(kind: .photo, mimeType: "application/x-tgsticker").validated(signedByAuthor: true).mimeType, "application/octet-stream")
+        XCTAssertEqual(LumigramMediaDetails(kind: .sticker, mimeType: "application/x-tgsticker").validated(signedByAuthor: true).mimeType, "application/x-tgsticker")
+    }
 }

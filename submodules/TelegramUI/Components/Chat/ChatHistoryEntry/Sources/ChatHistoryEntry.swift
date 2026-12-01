@@ -83,7 +83,7 @@ public enum ChatHistoryEntry: Identifiable, Comparable {
             case .animatedEmoji:
                 type = 4
             }
-            return UInt64(message.stableId) | ((type << 40))
+            return UInt64(message.stableId) | ((type << 40)) | (message.media.contains(where: { ($0 as? TelegramMediaFile).map { $0.isSticker || $0.isAnimatedSticker || $0.isVideoSticker } ?? false }) ? UInt64(1) << 39 : UInt64(0)) // MARK: Lumigram: a decrypted sticker needs a sticker row, not the file bubble's
         case let .MessageGroupEntry(groupInfo, _, _):
             return UInt64(bitPattern: groupInfo) | ((UInt64(2) << 40))
         case .UnreadEntry:
