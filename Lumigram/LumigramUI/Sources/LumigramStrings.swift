@@ -30,6 +30,7 @@ public struct LumigramStrings {
     public var nextChannelSwipe: String { self.text("Swipe Up to Next Channel", zh: "上滑进入下一个频道") }
     public var hideChannelBar: String { self.text("Hide Bottom Bar in Channels", zh: "隐藏频道底栏") }
     public var roundVideoRearCamera: String { self.text("Rear Camera for Video Messages", zh: "视频消息默认用后置摄像头") }
+    public var forwardWithoutNames: String { self.text("Forward Without Sender Names", zh: "转发时隐藏发送者") }
     public var aiButton: String { self.text("AI Button in Message Field", zh: "输入框中的 AI 按钮") }
     public var chatListHeader: String { self.text("Chat List", zh: "聊天列表") }
     public var hideStories: String { self.text("Hide Stories", zh: "隐藏动态") }
