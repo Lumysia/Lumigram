@@ -49,3 +49,17 @@ public func lumigramForwardToSavedItem(context: AccountContext, messages: [Engin
         }), nil)
     }))]
 }
+
+/// "Jump to First Message" for a chat's menu, when that setting is on.
+public func lumigramJumpToFirstMessageItem(context: AccountContext, jump: @escaping () -> Void) -> [ContextMenuItem] {
+    guard LumigramSettings.shared[.jumpToFirstMessage] else {
+        return []
+    }
+    let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
+    return [.action(ContextMenuActionItem(text: strings.jumpToFirstMessage, icon: { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/GoToMessage"), color: theme.actionSheet.primaryTextColor)
+    }, action: { _, f in
+        f(.dismissWithoutContent)
+        jump()
+    }))]
+}
