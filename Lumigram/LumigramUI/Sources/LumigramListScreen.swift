@@ -142,7 +142,7 @@ final class LumigramListScreenHandle {
 }
 
 /// `build` runs on the main queue each time the screen reloads or the presentation data changes.
-func lumigramListScreen(context: AccountContext, title: @escaping (LumigramStrings) -> String, build: @escaping (LumigramStrings, LumigramListScreenHandle) -> [LumigramListSection]) -> (ViewController, LumigramListScreenHandle) {
+func lumigramListScreen(context: AccountContext, title: @escaping (LumigramStrings) -> String, build: @escaping (LumigramStrings, LumigramListScreenHandle) -> [LumigramListSection]) -> (ItemListController, LumigramListScreenHandle) {
     let handle = LumigramListScreenHandle()
     let reloads: Signal<Void, NoError> = .single(Void()) |> then(handle.changed.signal())
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, reloads)
