@@ -423,7 +423,7 @@ private func keyChangeSections(context: AccountContext, peer: Int64, entry: Lumi
     return sections
 }
 
-/// Verify: the safety code to compare, in person by QR code or by hand.
+/// Verify: compare the numbers by hand, scan each other's QR code, or compare emoji.
 func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, changed: @escaping () -> Void) -> ViewController {
     let account = context.account.peerId.toInt64()
     let peer = peerId.toInt64()
@@ -439,9 +439,20 @@ func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, change
             changed()
         }
         return [
-            LumigramListSection(header: nil, rows: [.monospace(code)], footer: strings.verifyFooter),
+            LumigramListSection(header: strings.compareNumbers, rows: [
+                .monospace(code),
+                .button(entry.verified ? strings.unmarkVerified : strings.markVerified, destructive: false, {
+                    store.update(peer) {
+                        $0.verified.toggle()
+                        if $0.verified {
+                            $0.replaced = nil
+                        }
+                    }
+                    done()
+                }),
+            ], footer: strings.verifyFooter),
             LumigramListSection(header: nil, rows: [
-                .button(strings.verifyInPerson, destructive: false, {
+                .button(strings.scanQrCode, destructive: false, {
                     let secret = (try? LumigramPGP.Sas.noteSecret()) ?? ""
                     if !secret.isEmpty {
                         LumigramVerifySecrets.shared.issue(account: account, chat: peer, secret: secret, shown: own.info.fingerprint)
@@ -461,19 +472,10 @@ func lumigramVerifyScreen(context: AccountContext, peerId: EnginePeer.Id, change
                         done()
                     }))
                 }),
-                .button(strings.verifyWithEmoji, destructive: false, {
+                .button(strings.compareEmoji, destructive: false, {
                     if let session = LumigramSAS.begin(context: context, chat: peer) {
                         handle.push(LumigramSasScreen(context: context, session: session))
                     }
-                }),
-                .button(entry.verified ? strings.unmarkVerified : strings.markVerified, destructive: false, {
-                    store.update(peer) {
-                        $0.verified.toggle()
-                        if $0.verified {
-                            $0.replaced = nil
-                        }
-                    }
-                    done()
                 }),
             ], footer: strings.scanTellsThem),
         ]
