@@ -125,6 +125,9 @@ public enum LumigramEncryption {
     /// Set by LumigramUI: whether someone's key in this chat changed and the user hasn't dealt with it yet (Verify,
     /// Trust or Keep Previous Key); the lock carries a warning while it did.
     public static var keyChanged: ((_ account: Int64, _ chat: Int64) -> Bool)?
+    /// Set by LumigramUI: a chat list row's messages (Telegram's, typed `Any` here) as the chat shows them, from what
+    /// is decrypted already; the row is drawn again once the rest is.
+    public static var preview: ((_ messages: [Any], _ context: AnyObject) -> [Any])?
 
     private static let refreshLock = NSLock()
     private static var refreshes: [Int64: [Int64: () -> Void]] = [:]
@@ -210,7 +213,7 @@ public func lumigramReplyText(_ text: String, account: Int64, chat: Int64, autho
         return LumigramEncryption.show?(message)?.text
     }
     if LumigramEncryption.isKeyMessage(text) {
-        return "🔑 " + LumigramEncryptionStrings(languageCode: languageCode).encryptionKey
+        return LumigramEncryptionStrings(languageCode: languageCode).encryptionKey
     }
     return LumigramEncryption.decryptedFileText?(account, chat, id)
 }
@@ -246,31 +249,25 @@ public func lumigramDonatesToSiri() -> Bool {
     return !LumigramSettings.shared[.keepChatsOutOfSiri]
 }
 
+/// A chat list row's messages as the chat shows them (`LumigramEncryption.preview`): decrypted text with its
+/// formatting and decrypted media, which Telegram's row then describes as it does any message.
+public func lumigramPreviewMessages<T>(_ messages: [T], context: AnyObject) -> [T] {
+    return LumigramEncryption.preview?(messages, context) as? [T] ?? messages
+}
+
 /// The chat list's preview: in a chat with hidden previews "New message" while it is unread and nothing after (the
-/// row then has no messages to draw, `lumigramHidesPreview`); otherwise an encrypted message or key message named.
-/// A row standing for one message (a search result) shows it as it is.
+/// row then has no messages to draw, `lumigramHidesPreview`); otherwise what can't be shown decrypted (yet) named in
+/// plain words. A row standing for one message (a search result) shows it as it is.
 public func lumigramChatListPreview(_ text: String, languageCode: String, account: Int64, chat: Int64, unread: Bool, isMessageRow: Bool) -> String {
     if !isMessageRow, lumigramHidesPreview(account: account, chat: chat) {
         return unread ? lumigramNewMessageText(languageCode: languageCode) : ""
     }
-    let strings = LumigramEncryptionStrings(languageCode: languageCode)
-    if LumigramEncryption.isMessage(text) || text == LumigramEncryption.mediaFileName {
-        return "🔒 " + strings.encryptedMessage
-    } else if LumigramEncryption.isKeyMessage(text) {
-        return "🔑 " + strings.encryptionKey
-    }
-    return text
+    return LumigramEncryptionStrings(languageCode: languageCode).named(text) ?? text
 }
 
-/// A notification's text: encrypted messages are never decrypted for notifications, which iOS keeps on disk.
+/// A notification's text when the notification service didn't decrypt it (`lumigramNotificationText`).
 public func lumigramNotificationBody(_ body: String) -> String {
-    let languageCode = Locale.preferredLanguages.first ?? "en"
-    if body.contains(LumigramEncryption.messageHeader) {
-        return "🔒 " + LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage
-    } else if LumigramEncryption.isKeyMessage(body) {
-        return "🔑 " + LumigramEncryptionStrings(languageCode: languageCode).encryptionKey
-    }
-    return body
+    return LumigramEncryptionStrings(languageCode: Locale.preferredLanguages.first ?? "en").named(body) ?? body
 }
 
 /// The few texts shown by Telegram's own modules, which have a language code but no LumigramStrings.
@@ -283,21 +280,38 @@ public struct LumigramEncryptionStrings {
 
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+
+    /// What a preview says for text that is OpenPGP (a message, an encrypted file's name, a key), nil for other text.
+    public func named(_ text: String) -> String? {
+        if text.contains(LumigramEncryption.messageHeader) || text == LumigramEncryption.mediaFileName {
+            return self.encryptedMessage
+        } else if LumigramEncryption.isKeyMessage(text) {
+            return self.encryptionKey
+        }
+        return nil
+    }
     /// The share sheet can't encrypt: what it says before sending to an encrypted chat.
     public var shareNotEncrypted: String { self.isChinese ? "这个聊天已加密。要加密发送，请在 Lumigram 里发。" : "This chat is encrypted. Open Lumigram to send it encrypted." }
-    /// What an encrypted file holds, by the kind in its details (`LumigramMediaDetails.Kind`).
-    public func encryptedMedia(_ kind: String) -> String {
+    /// What a decrypted file holds, in Telegram's words, by the kind in its details (`LumigramMediaDetails.Kind`); a
+    /// sticker with its emoji.
+    public func media(_ kind: String, emoji: String? = nil) -> String {
         switch kind {
         case "photo":
-            return self.isChinese ? "加密图片" : "Encrypted photo"
-        case "video", "round", "gif":
-            return self.isChinese ? "加密视频" : "Encrypted video"
-        case "voice", "audio":
-            return self.isChinese ? "加密音频" : "Encrypted audio"
+            return self.isChinese ? "图片" : "Photo"
+        case "video":
+            return self.isChinese ? "视频" : "Video"
+        case "round":
+            return self.isChinese ? "视频消息" : "Video Message"
+        case "gif":
+            return "GIF"
+        case "voice":
+            return self.isChinese ? "语音消息" : "Voice Message"
+        case "audio":
+            return self.isChinese ? "音频" : "Audio"
         case "sticker":
-            return self.isChinese ? "加密贴纸" : "Encrypted sticker"
+            return [self.isChinese ? "贴纸" : "Sticker", emoji ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
         default:
-            return self.isChinese ? "加密文件" : "Encrypted file"
+            return self.isChinese ? "文件" : "File"
         }
     }
     public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encryption" }

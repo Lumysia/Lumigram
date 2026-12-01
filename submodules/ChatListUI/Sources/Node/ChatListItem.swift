@@ -2682,7 +2682,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 
                     autoremoveTimeout = peerData.autoremoveTimeout
                 
-                    messages = lumigramHidesPreview(account: item.context.account.peerId.toInt64(), chat: peerValue.peerId.toInt64()) && !displayAsMessageValue ? [] : messagesValue // MARK: Lumigram
+                    messages = lumigramHidesPreview(account: item.context.account.peerId.toInt64(), chat: peerValue.peerId.toInt64()) && !displayAsMessageValue ? [] : lumigramPreviewMessages(messagesValue, context: item.context) // MARK: Lumigram
                     contentPeer = .chat(peerValue)
                     combinedReadState = combinedReadStateValue
                     if let combinedReadState = combinedReadState, promoInfoValue == nil && !ignoreUnreadBadge {
@@ -3916,7 +3916,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             var isSubscription = false
             var isSecret = false
             if !isPeerGroup {
-                if case let .chatList(index) = item.index, index.messageIndex.id.peerId.namespace == Namespaces.Peer.SecretChat {
+                if case let .chatList(index) = item.index, index.messageIndex.id.peerId.namespace == Namespaces.Peer.SecretChat || lumigramChatEncrypts(account: item.context.account.peerId.toInt64(), chat: index.messageIndex.id.peerId.toInt64()) { // MARK: Lumigram
                     isSecret = true
                 }
             }
