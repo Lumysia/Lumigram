@@ -152,7 +152,8 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 - `LumigramBase/Sources/EncryptedChats.swift`: the chats where content may leave only encrypted, published by
   LumigramUI. TelegramCore reads it to keep drafts off the cloud and, in `enqueueMessages(transaction:…)`, to hand
   anything that isn't already OpenPGP to `LumigramEncryptedChats.encrypt` instead of sending it. The two standalone
-  send functions (share sheet, Siri) refuse it.
+  send functions (share sheet, Siri) refuse it; the share sheet asks first (`LumigramShareConfirmation`) and sends
+  that one share unencrypted only on Send Without Encryption.
 
 Verifying from afar compares emoji (`rust/src/sas.rs`, `LumigramUI/Sources/LumigramSAS.swift`), after Matrix's
 `m.sas.v1`: start, a commitment to the responder's ephemeral X25519 key over the start message, both keys, seven

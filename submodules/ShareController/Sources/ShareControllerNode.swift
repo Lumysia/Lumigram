@@ -16,6 +16,7 @@ import BundleIconComponent
 import LottieComponent
 import CheckNode
 import ChatMessagePaymentAlertController
+import LumigramCore
 
 enum ShareState {
     case preparing(Bool)
@@ -1404,6 +1405,10 @@ final class ShareControllerNode: ViewControllerTracingNode, ASScrollViewDelegate
     }
     
     private func commitSend(peerId: PeerId?, showNames: Bool, silently: Bool) {
+        if !self.environment.isMainApp, let account = self.context?.accountPeerId, let confirmation = LumigramShareConfirmation.needed(peerIds: (peerId.map { [$0] } ?? self.controllerInteraction!.selectedPeers.map(\.peerId)).map { $0.toInt64() }, account: account.toInt64(), languageCode: self.presentationData.strings.baseLanguageCode) { // MARK: Lumigram: the share sheet can't encrypt, so it asks
+            self.present?(standardTextAlertController(theme: AlertControllerTheme(presentationData: self.presentationData), title: nil, text: confirmation.text, actions: [TextAlertAction(type: .genericAction, title: self.presentationData.strings.Common_Cancel, action: {}), TextAlertAction(type: .defaultAction, title: confirmation.sendWithoutEncrypting, action: { [weak self] in confirmation.confirm(); self?.commitSend(peerId: peerId, showNames: showNames, silently: silently) })]))
+            return
+        }
         if !self.inputFieldNode.text.isEmpty {
             for peer in self.controllerInteraction!.selectedPeers {
                 if case let .channel(channel) = peer.peer, channel.isRestrictedBySlowmode {
