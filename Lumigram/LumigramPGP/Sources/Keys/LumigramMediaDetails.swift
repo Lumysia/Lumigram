@@ -32,20 +32,40 @@ public struct LumigramMediaDetails: Codable, Equatable {
         self.emoji = emoji
     }
 
+    /// What kind a Telegram file is sent as, from what its attributes say. A video sticker carries video attributes
+    /// too and stays a sticker; an animated video is a GIF.
+    public static func kind(sticker: Bool, roundVideo: Bool, video: Bool, voice: Bool, audio: Bool, animated: Bool) -> Kind {
+        if sticker {
+            return .sticker
+        }
+        if roundVideo {
+            return .round
+        }
+        if video {
+            return animated ? .gif : .video
+        }
+        if voice {
+            return .voice
+        }
+        return audio ? .audio : .file
+    }
+
     /// The longest media Lumigram shows with a duration: a day.
     public static let maxDuration: Double = 86_400
     public static let maxDimension = 16_384
 
     /// The details made safe to use: numbers in range (a duration that doesn't fit would stop the app), strings
     /// short, and a kind that matches the file's type, else a plain file. Details from a signature that isn't the
-    /// author's only ever make a file (or a long text, which then shows the warning mark).
+    /// author's only ever make a file (or a long text, which then shows the warning mark). Validating again changes
+    /// nothing, so details checked as the author's can be kept and made a file later, once the signer isn't trusted.
     public func validated(signedByAuthor: Bool) -> LumigramMediaDetails {
         let mime = Self.cleanMime(self.mimeType)
-        var result = LumigramMediaDetails(kind: self.kind, mimeType: mime)
-        if !signedByAuthor && self.kind != .text {
-            result.kind = .file
-            return result
+        // Telegram draws any file of this type as an animated sticker, so only a sticker keeps it.
+        let plainFile = LumigramMediaDetails(kind: .file, mimeType: mime == Self.animatedStickerMime ? "application/octet-stream" : mime)
+        if (!signedByAuthor && self.kind != .text) || !Self.fits(self.kind, mime) {
+            return plainFile
         }
+        var result = LumigramMediaDetails(kind: self.kind, mimeType: self.kind == .sticker ? mime : plainFile.mimeType)
         if let duration = self.duration, duration.isFinite, duration >= 0, duration <= Self.maxDuration {
             result.duration = duration
         }
@@ -56,25 +76,27 @@ public struct LumigramMediaDetails: Codable, Equatable {
         result.title = self.title.map { Self.short($0, 256) }
         result.performer = self.performer.map { Self.short($0, 256) }
         result.emoji = self.emoji.map { Self.short($0, 8) }
-        let fits: Bool
-        switch self.kind {
-        case .photo:
-            fits = mime.hasPrefix("image/")
-        case .video, .round:
-            fits = mime.hasPrefix("video/")
-        case .gif:
-            fits = mime.hasPrefix("video/") || mime == "image/gif"
-        case .voice, .audio:
-            fits = mime.hasPrefix("audio/")
-        case .sticker:
-            fits = mime == "image/webp" || mime == "video/webm" || mime == "application/x-tgsticker"
-        case .file, .text:
-            fits = true
-        }
-        if !fits {
-            result = LumigramMediaDetails(kind: .file, mimeType: mime)
-        }
         return result
+    }
+
+    private static let animatedStickerMime = "application/x-tgsticker"
+
+    /// Whether a file of this type can be shown as `kind`.
+    private static func fits(_ kind: Kind, _ mime: String) -> Bool {
+        switch kind {
+        case .photo:
+            return mime.hasPrefix("image/")
+        case .video, .round:
+            return mime.hasPrefix("video/")
+        case .gif:
+            return mime.hasPrefix("video/") || mime == "image/gif"
+        case .voice, .audio:
+            return mime.hasPrefix("audio/")
+        case .sticker:
+            return mime == "image/webp" || mime == "video/webm" || mime == animatedStickerMime
+        case .file, .text:
+            return true
+        }
     }
 
     /// A MIME type as `type/subtype` in plain ASCII, else the generic one.
