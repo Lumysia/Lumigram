@@ -25,8 +25,9 @@ root `CLAUDE.md` for how Telegram's code is built and organised.
     sets Lumigram apart. It is not a precedent. Each of its hooks is still one line calling one function of ours, and none touches
     Postbox.
 - No Postbox schema changes, and nothing restored that upstream deleted.
-- A new setting is a `LumigramSettings.Key` plus a row (a toggle or a choice) in `LumigramUI`'s section list. Every
-  option does something; no placeholders.
+- A new setting is a `LumigramSettings.Key` plus a row (a toggle or a choice) in `LumigramUI`'s section list, and an
+  entry in `LumigramSettings.sync` unless it only makes sense on one device. Every option does something; no
+  placeholders.
 - Text a user sees goes through `LumigramStrings` with English and Chinese.
 - Telegram's API terms apply: no ghost mode or read-state tampering, nothing that keeps self-destructing or deleted
   content, sponsored messages stay, no Telegram logo, no "Telegram" in the app name.

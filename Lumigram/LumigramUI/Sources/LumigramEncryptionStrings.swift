@@ -27,7 +27,7 @@ extension LumigramStrings {
         self.text("Earlier keys: \(count), kept to read older messages", zh: "以前的密钥：\(count) 把，留着读以前的消息")
     }
     var createKeyFailed: String { self.text("Couldn't create your key. Try again.", zh: "没能创建密钥，请再试一次。") }
-    var syncFooter: String { self.text("Keeps your key on your other Apple devices.", zh: "让你的其他 Apple 设备也有这把密钥。") }
+    var syncFooter: String { self.text("Keeps your key and your chats' encryption on your other Apple devices.", zh: "让你的其他 Apple 设备也有这把密钥和各聊天的加密设置。") }
     var useOwnKeyHeader: String { self.text("Use Your Own Key", zh: "使用自己的密钥") }
     var importFromFile: String { self.text("Import from File…", zh: "从文件导入…") }
     var importFromClipboard: String { self.text("Paste from Clipboard", zh: "从剪贴板粘贴") }
@@ -101,8 +101,8 @@ extension LumigramStrings {
     var resetEncryption: String { self.text("Reset Encryption", zh: "重置加密") }
     var resetConfirm: String {
         self.text(
-            "This deletes all keys and encryption data on this device, iCloud Keychain copies too, and old encrypted messages won't open.",
-            zh: "这会删除这台设备上的所有密钥和加密数据（包括 iCloud 钥匙串里的副本），以前的加密消息将无法打开。"
+            "This deletes all keys and encryption data here and on your devices that sync with iCloud Keychain, and old encrypted messages won't open.",
+            zh: "这会删除这台设备和通过 iCloud 钥匙串同步的设备上的所有密钥和加密数据，以前的加密消息将无法打开。"
         )
     }
     var reset: String { self.text("Reset", zh: "重置") }

@@ -61,6 +61,8 @@ public struct LumigramPeerKey: Codable, Equatable {
     /// The key in use took over from this one (its fingerprint) without a note, vouched for by it: a quiet trace for
     /// Encryption Info. Cleared when the key changes any other way.
     public var vouchedFrom: String?
+    /// What this device itself decided, for syncing with the user's other devices (`LumigramEncryptionSync`).
+    public var sync: LumigramPeerSync?
 
     public init() {
     }

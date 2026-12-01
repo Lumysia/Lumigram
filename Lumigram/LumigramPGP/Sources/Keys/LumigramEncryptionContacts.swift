@@ -137,20 +137,61 @@ public final class LumigramEncryptionStore {
         var entry = self.peers[peerId] ?? LumigramPeerKey()
         let before = entry
         f(&entry)
-        if entry != before {
-            self.peers[peerId] = entry == LumigramPeerKey() ? nil : entry
+        let changed = entry != before
+        if changed {
+            entry = LumigramEncryptionSync.stamp(before: before, after: entry, now: Date().timeIntervalSince1970)
+            self.peers[peerId] = entry
             self.write()
         }
         self.lock.unlock()
+        if changed {
+            LumigramEncryptionStore.published?(self.account, peerId, entry)
+        }
         if LumigramEncryptionRules.changesShownMessages(before, entry) {
             LumigramEncryptionStore.changed?(self.account, peerId)
         }
         return entry
     }
 
+    /// Merges the user's other devices' copies of entries (by peer) into this device's, and returns the peers whose
+    /// entry changed.
+    @discardableResult
+    public func merge(_ others: [Int64: [LumigramPeerKey]], mergeKeys: (String, String) -> String?) -> [Int64] {
+        self.lock.lock()
+        self.loadIfNeeded()
+        guard self.loaded else {
+            self.lock.unlock()
+            return []
+        }
+        var changes: [(Int64, LumigramPeerKey, LumigramPeerKey)] = []
+        for (peerId, copies) in others.sorted(by: { $0.key < $1.key }) {
+            let before = self.peers[peerId] ?? LumigramPeerKey()
+            let after = LumigramEncryptionSync.merge(before, copies, mergeKeys: mergeKeys)
+            if after != before {
+                self.peers[peerId] = after
+                changes.append((peerId, before, after))
+            }
+        }
+        if !changes.isEmpty {
+            self.write()
+        }
+        self.lock.unlock()
+        for (peerId, before, after) in changes {
+            LumigramEncryptionStore.published?(self.account, peerId, after)
+            if LumigramEncryptionRules.changesShownMessages(before, after) {
+                LumigramEncryptionStore.changed?(self.account, peerId)
+            }
+        }
+        return changes.map(\.0)
+    }
+
     /// Called after a change to someone's entry that changes how their messages look (see
     /// `LumigramEncryptionRules.changesShownMessages`), outside the store's lock: account, peer.
     public static var changed: ((Int64, Int64) -> Void)?
+
+    /// Called after any change to an entry, made here or merged from another device, outside the store's lock:
+    /// account, peer, the entry. The app sends it to the user's other devices.
+    public static var published: ((Int64, Int64, LumigramPeerKey) -> Void)?
 
     private func publishLocked() {
         guard self.loaded else {

@@ -58,7 +58,7 @@ What it can't do:
 - Telegram Desktop, the web and other apps show the encrypted text as a block of letters.
 - Messages can't be edited in a chat that encrypts (Edit isn't offered), nor can an encrypted message elsewhere, and a forwarded one stays readable only by those it was written to.
 - There is no forward secrecy. Anyone who gets your key later can read the old messages; Rotate My Key from time to time limits that to the messages since. If you lose your key, they can't be read again. Export it or keep iCloud sync on.
-- Logging out removes the list of keys you had from other people. Your own key stays in the Keychain so old messages open again when you log back in; remove it in Your Key first if you don't want that.
+- Logging out removes the list of keys you had from other people from this device; with sync on, your other devices bring it back when you sign in again. Your own key stays in the Keychain so old messages open again when you log back in; remove it in Your Key first if you don't want that.
 - It doesn't protect anything from someone holding your unlocked phone.
 
 ## Chats
@@ -104,6 +104,7 @@ Upload and Download Speed is Off, Medium or Maximum, and starts at Off. It moves
 - Its own name, intro and nine alternate app icons. The badge in the app follows the icon you pick.
 - Passkeys use Lumigram's own domain, since the official one is reserved for Telegram's app. Whether Telegram's servers accept that for passkey sign-in hasn't been confirmed yet.
 - Lumigram's own settings text is in English and Chinese. Other languages show it in English.
+- Settings sync to your devices on the same Apple ID through iCloud (Sync Settings with iCloud, on), and encryption (keys, trust, each chat's state) through end-to-end encrypted iCloud Keychain; Send with Return, the search index and decrypted files stay on each device.
 
 ## What it doesn't do
 
@@ -128,7 +129,7 @@ Bugs and questions go in [GitHub issues](https://github.com/Lumysia/Lumigram/iss
 
 Build steps, how the changes replay onto each Telegram release, CI, and how to add a setting are in [docs/lumigram-development.md](docs/lumigram-development.md). The code Lumigram adds is in [Lumigram/](Lumigram/).
 
-Encryption keeps no compatibility with data from earlier test builds: an older build's keys and chat settings may not read correctly. Settings > Lumigram > Reset Encryption deletes everything encryption keeps on the device for every signed-in account (your keys, including iCloud Keychain copies, contacts' keys, each chat's state, the search index and decrypted copies), so a tester can start clean.
+Encryption keeps no compatibility with data from earlier test builds: an older build's keys and chat settings may not read correctly. Settings > Lumigram > Reset Encryption deletes everything encryption keeps on the device for every signed-in account (your keys, including iCloud Keychain copies, contacts' keys, each chat's state, the search index and decrypted copies), and your other devices that sync encryption clear theirs too, so a tester can start clean.
 
 ## License
 
