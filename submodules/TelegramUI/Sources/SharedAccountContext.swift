@@ -142,6 +142,7 @@ import EntityKeyboard
 import PeerInfoCommon
 import ProfileScreen
 import LumigramCore
+import LumigramUI
 
 private final class AccountUserInterfaceInUseContext {
     let subscribers = Bag<(Bool) -> Void>()
@@ -2160,7 +2161,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func openChatMessage(_ params: OpenChatMessageParams) -> Bool {
-        return openChatMessageImpl(params)
+        return lumigramOpenChatMessage(params, open: openChatMessageImpl) // MARK: Lumigram
     }
     
     public func navigateToCurrentCall() {
@@ -5241,6 +5242,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func makeShareScreen(context: AccountContext, params: ShareControllerParams) -> ViewController {
+        params.subject = lumigramShared(params.subject, context: context) // MARK: Lumigram
         func mapSubject(_ subject: ShareControllerSubject) -> (ShareScreenSubject, ShareControllerSubject.MediaParameters?) {
             switch subject {
             case let .url(url): return (.url(url), nil)
@@ -5295,6 +5297,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
 
     public func presentExternalShare(context: AccountContext, subject: ShareControllerSubject, shareAsLink: Bool) {
+        let subject = lumigramShared(subject, context: context) // MARK: Lumigram
         ShareController.presentExternalShare(context: context, subject: subject, shareAsLink: shareAsLink)
     }
     

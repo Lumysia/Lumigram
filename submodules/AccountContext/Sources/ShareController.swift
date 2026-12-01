@@ -158,7 +158,7 @@ public struct ShareControllerSegmentedValue {
 }
 
 public final class ShareControllerParams {
-    public let subject: ShareControllerSubject
+    public var subject: ShareControllerSubject // MARK: Lumigram: shared as the chat shows it
     public let presetText: String?
     public let preferredAction: ShareControllerPreferredAction
     public let showInChat: ((EngineRawMessage) -> Void)?

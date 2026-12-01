@@ -1,8 +1,11 @@
 import Foundation
 import UniformTypeIdentifiers
 import SwiftSignalKit
+import Display
 import TelegramCore
 import AccountContext
+import PresentationDataUtils
+import OverlayStatusController
 import TelegramUIPreferences
 import LumigramBase
 import LumigramCore
@@ -69,6 +72,8 @@ enum LumigramEncryptedMedia {
     private static var shownCopies: [String: Int64] = [:]
     private static var shownIds = Set<EngineMedia.Id>()
     private static let queue = Queue(name: "lumigram.encrypted-media")
+    /// The `name` of each file whose decryption just ended, either way.
+    private static let settled = ValuePipe<String>()
 
     /// Our own message while it is being sent, by `sendingName`: its encrypted file then, and the id it was last
     /// shown under (see `sent`).
@@ -290,6 +295,12 @@ enum LumigramEncryptedMedia {
         self.lock.lock()
         self.states[key] = state
         self.lock.unlock()
+        switch state {
+        case .ready?, .failed?:
+            self.settled.putNext(key)
+        case .working?, nil:
+            break
+        }
     }
 
     private static func loadRecord(_ telegramAccount: Account, id: Int64) -> Record? {
@@ -413,6 +424,7 @@ enum LumigramEncryptedMedia {
             self.states[then.key] = nil
             self.states[key] = .ready(record)
             self.lock.unlock()
+            self.settled.putNext(key)
             self.remember(account: account, chat: message.id.peerId.toInt64(), id: ids.data, message: message.id.id, replacing: thenIds.data)
             self.removeCopies([thenIds.data], telegramAccount: context.account)
             return self.substituted(message, account: account, record: record, ids: ids)
@@ -573,21 +585,86 @@ enum LumigramEncryptedMedia {
             guard LumigramArmor.isLumigramFile(name: file.fileName, mimeType: file.mimeType) else {
                 return shown
             }
-            let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).core
-            return shown.withUpdatedMedia([file.withUpdatedAttributes([.FileName(fileName: strings.encryptedFile)])])
+            return shown.withUpdatedMedia([file.withUpdatedAttributes([.FileName(fileName: self.listedName(context))])])
         }
-        guard shown.media.isEmpty else {
-            return shown
+        return self.withTextFile(shown, account: context.account.peerId.toInt64()) ?? shown
+    }
+
+    /// What lists call a file Lumigram encrypted that isn't decrypted on this device.
+    private static func listedName(_ context: AccountContext) -> String {
+        return LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).core.encryptedFile
+    }
+
+    /// A shown message whose decrypted long text the chat shows as text, with that text as its file. `nil`: it isn't
+    /// one.
+    private static func withTextFile(_ message: EngineRawMessage, account: Int64) -> EngineRawMessage? {
+        guard message.media.isEmpty else {
+            return nil
         }
-        let name = self.messageName(context.account.peerId.toInt64(), message.id.peerId.toInt64(), message.id.id)
+        let name = self.messageName(account, message.id.peerId.toInt64(), message.id.id)
         self.lock.lock()
         let record = self.shownRecords[name]
         let copy = self.shownCopies[name]
         self.lock.unlock()
         guard let record, let copy, record.details.kind == .text else {
-            return shown
+            return nil
         }
-        return shown.withUpdatedMedia([self.media(record, id: copy)]).withUpdatedText("")
+        return message.withUpdatedMedia([self.media(record, id: copy)]).withUpdatedText("")
+    }
+
+    // MARK: Opening
+
+    /// How a message's media opens, from any screen (`lumigramOpenChatMessage`).
+    enum Opening {
+        /// Nothing of Lumigram's: Telegram opens it as it is.
+        case asIs
+        /// What the chat shows in place of the encrypted file: the decrypted media, or a long text as its text file.
+        case shown(EngineRawMessage)
+        /// A file Lumigram encrypted, not decrypted on this device yet.
+        case needsDecrypting
+    }
+
+    /// `message` as the chat shows it (`lumigramShownMessage`), opened (`LumigramEncryptionRules.opening`).
+    static func opening(_ message: EngineRawMessage, context: AccountContext) -> Opening {
+        let shown: EngineRawMessage? = self.isDecryptedMedia(message) ? message : self.withTextFile(message, account: context.account.peerId.toInt64())
+        let file = self.encryptedFile(message)
+        switch LumigramEncryptionRules.opening(shownDecrypted: shown != nil, encryptedFile: file.map { (name: $0.fileName, mimeType: $0.mimeType) }, listedName: self.listedName(context), encryptableChat: LumigramEncryptionEngine.isEncryptableChat(message.id.peerId.toInt64())) {
+        case .shown:
+            return shown.map { .shown($0) } ?? .asIs
+        case .decryptFirst:
+            return .needsDecrypting
+        case .asIs:
+            return .asIs
+        }
+    }
+
+    /// Decrypts the encrypted file in `message` because it is being opened, as Decrypt does. Ends with `nil` once it
+    /// is decrypted, or the reason it couldn't be (`LumigramStrings.notDecrypted`).
+    static func decryptForOpening(_ message: EngineRawMessage, context: AccountContext) -> Signal<String?, NoError> {
+        guard let file = self.encryptedFile(message) else {
+            return .single("internal")
+        }
+        let key = self.name(context.account.peerId.toInt64(), file.fileId)
+        return Signal { subscriber in
+            let report = { () -> Void in
+                switch self.state(key) {
+                case .ready?:
+                    subscriber.putNext(nil)
+                case let .failed(code)?:
+                    subscriber.putNext(code)
+                case .working?, nil:
+                    return
+                }
+                subscriber.putCompletion()
+            }
+            let ended = (self.settled.signal() |> filter { $0 == key }).start(next: { _ in
+                report()
+            })
+            self.decryptNow(message, context: context)
+            // A file decrypted already has nothing left to wait for.
+            report()
+            return ended
+        }
     }
 
     /// Whether the message is a file Lumigram encrypted: only the chat it went to can read it.
@@ -992,9 +1069,87 @@ public func lumigramDecryptNearScreen(_ messages: [EngineRawMessage], associated
     })
 }
 
-/// Whether the message shows decrypted media: the gallery and the player use the message itself then.
-public func lumigramIsDecryptedMedia(_ message: EngineRawMessage) -> Bool {
-    return LumigramEncryptedMedia.isDecryptedMedia(message)
+/// `message` (as stored, or as a screen shows it) opened as the chat shows it.
+private func lumigramOpening(_ message: EngineRawMessage, context: AccountContext) -> LumigramEncryptedMedia.Opening {
+    return LumigramEncryptedMedia.opening(lumigramShownMessage(message, context: context), context: context)
+}
+
+/// Every screen opens a message's media through here (the chat, shared media, search, downloads, storage usage, the
+/// player): it opens as the chat shows it, on its own, since the gallery's and the player's neighbours come from
+/// storage as encrypted files. A file Lumigram encrypted that isn't decrypted yet is decrypted first under
+/// Telegram's loading indicator, then opened; one that can't be says why rather than opening the encrypted file.
+public func lumigramOpenChatMessage(_ params: OpenChatMessageParams, open: @escaping (OpenChatMessageParams) -> Bool) -> Bool {
+    let context = params.context
+    let opened = { (message: EngineRawMessage) -> Bool in
+        params.message = message
+        params.standalone = true
+        params.playlistLocation = nil
+        params.gallerySource = nil
+        return open(params)
+    }
+    switch lumigramOpening(params.message, context: context) {
+    case .asIs:
+        return open(params)
+    case let .shown(message):
+        return opened(message)
+    case .needsDecrypting:
+        break
+    }
+    let message = params.message
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    let strings = LumigramStrings(presentationData.strings)
+    let decrypting = MetaDisposable()
+    // Shown only when decrypting takes a moment, as Telegram does while it loads what a tap opens.
+    let progress = (Signal<Never, NoError> { _ in
+        let controller = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: {
+            decrypting.dispose()
+        }))
+        params.present(controller, nil, .window(.root))
+        return ActionDisposable { [weak controller] in
+            Queue.mainQueue().async {
+                controller?.dismiss()
+            }
+        }
+    }
+    |> runOn(Queue.mainQueue())
+    |> delay(0.15, queue: Queue.mainQueue())).start()
+    decrypting.set((LumigramEncryptedMedia.decryptForOpening(message, context: context)
+    |> afterDisposed {
+        Queue.mainQueue().async {
+            progress.dispose()
+        }
+    }
+    |> deliverOnMainQueue).start(next: { failure in
+        if failure == nil, case let .shown(shown) = lumigramOpening(message, context: context) {
+            let _ = opened(shown)
+        } else {
+            lumigramAlert(context, strings.notDecrypted(failure ?? "internal"))
+        }
+    }))
+    return true
+}
+
+/// The media of a message read again from storage, as the chat shows it (Save to Files in the message menu).
+public func lumigramShownMedia(_ message: EngineRawMessage, context: AccountContext) -> [EngineRawMedia] {
+    if case let .shown(shown) = lumigramOpening(message, context: context) {
+        return shown.media
+    }
+    return message.media
+}
+
+/// Every share sheet and every hand-off to other apps starts here: the messages shared go to Photos, Files and other
+/// apps as the chat shows them, with the decrypted media under its own name and kind. Forwarding still sends the
+/// messages themselves, by id.
+public func lumigramShared(_ subject: ShareControllerSubject, context: AccountContext) -> ShareControllerSubject {
+    guard case let .messages(messages) = subject else {
+        return subject
+    }
+    return .messages(messages.map { message -> EngineRawMessage in
+        if case let .shown(shown) = lumigramOpening(message, context: context) {
+            return shown
+        }
+        return message
+    })
 }
 
 private let lumigramPruneLock = NSLock()
