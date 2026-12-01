@@ -14,7 +14,6 @@ to `main` are built the same way, on the current release.
 - `lumigram/X.Y` is upstream `release-X.Y` with the commits of `main` replayed on top. CI generates and
   force-pushes it; don't commit to it.
 - `vX.Y-N` tags mark builds (Telegram's version X.Y, build number N); `vX.Y` marks the release build of X.Y.
-- `swiftgram/*` keeps the earlier Lumigram, which was based on Swiftgram.
 
 The replay keeps each commit's author, committer and dates, so the same inputs give the same commit and nothing is
 built twice. A replay that conflicts outside `.github/fork-owned-files` opens an issue labelled `sync-conflict`; to
