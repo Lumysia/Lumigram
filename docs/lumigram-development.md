@@ -92,8 +92,16 @@ If Xcode waits on "build-request.json not updated yet", cancel the build and sta
 
 If the generated project fails with "Telegram_xcodeproj: no such package" after a restart, generate the project again.
 
-## Invisible Ink, Hide Previews
+## On-device AI, Invisible Ink, Hide Previews
 
+- On-Device AI uses only Foundation Models' `SystemLanguageModel` (`LumigramUI/Sources/LumigramOnDeviceAI.swift`),
+  never `PrivateCloudComputeLanguageModel` or another `LanguageModel`, so nothing leaves the device. The setting shows
+  where the device is eligible; the menu items only while the model is available. What is said to the model and how
+  its answers are read (`LumigramCore/Sources/OnDeviceAI.swift`) is plain Swift with Linux tests: long unread stretches
+  are summarized in chunks sized from `contextSize`, newest kept, then merged. Text comes as the chat shows it, so
+  encrypted chats are summarized from their decrypted text. Summarize Unread is one item in the chat list's menu
+  (`lumigramSummarizeAction`), Suggest Replies one in the message menu (`lumigramMessageActions`). Telegram's own AI
+  features are untouched.
 - Per-chat switches are one setting each listing `account:chat` (`LumigramChatOption`), so the notification service
   reads them from the app group. Invisible Ink adds a spoiler over all text where the text bubble and the reply header
   lay it out, and `MediaSpoilerMessageAttribute` to photos and videos on the message the chat shows (never the stored

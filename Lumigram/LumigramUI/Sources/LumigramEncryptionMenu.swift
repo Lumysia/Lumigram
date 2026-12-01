@@ -5,6 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import ContextUI
+import ChatPresentationInterfaceState
 import TelegramPresentationData
 import AppBundle
 import PresentationDataUtils
@@ -97,10 +98,16 @@ private func showInfo(_ context: AccountContext, note: String, chat: Int64, deta
     })
 }
 
-/// Our items in a message's menu: for an encrypted message, copying the decrypted text and what its lock means; for
-/// encrypted media, what its lock means, or decrypting an OpenPGP file on request; for a key message, turning
-/// encryption on with it, or opening the chat's Privacy screen when it changed; for a key pasted by hand, adding it.
-public func lumigramMessageActions(context: AccountContext, message: EngineRawMessage) -> [ContextMenuItem] {
+/// Our items in a message's menu: Suggest Replies where the user can reply (`interfaceInteraction` is given then), and
+/// the encryption items.
+public func lumigramMessageActions(context: AccountContext, message: EngineRawMessage, interfaceInteraction: ChatPanelInterfaceInteraction?) -> [ContextMenuItem] {
+    return (lumigramSuggestRepliesItem(context: context, message: message, interfaceInteraction: interfaceInteraction).map { [$0] } ?? []) + encryptionActions(context: context, message: message)
+}
+
+/// For an encrypted message, copying the decrypted text and what its lock means; for encrypted media, what its lock
+/// means, or decrypting an OpenPGP file on request; for a key message, turning encryption on with it, or opening the
+/// chat's Privacy screen when it changed; for a key pasted by hand, adding it.
+private func encryptionActions(context: AccountContext, message: EngineRawMessage) -> [ContextMenuItem] {
     let chat = message.id.peerId
     guard LumigramEncryptionEngine.isEncryptableChat(chat.toInt64()) else {
         return []
