@@ -51,6 +51,8 @@ enum Request {
         recipients: Vec<String>,
         secret_key: String,
         chat: Option<String>,
+        #[serde(default)]
+        notations: Vec<ops::NamedValue>,
     },
     Decrypt {
         message: String,
@@ -68,7 +70,7 @@ enum Request {
         recipients: Vec<String>,
         secret_key: String,
         #[serde(default)]
-        notations: Vec<files::NamedValue>,
+        notations: Vec<ops::NamedValue>,
     },
     DecryptFile {
         input: String,
@@ -263,8 +265,10 @@ fn handle(request: Request) -> Result<Value, Failure> {
             value["added"] = json!(added);
             value
         }
-        Request::Encrypt { text, recipients, mut secret_key, chat } => {
-            let e = wiping(&mut [&mut secret_key], |s| ops::encrypt(&text, &recipients, s[0], chat.as_deref()))?;
+        Request::Encrypt { text, recipients, mut secret_key, chat, notations } => {
+            let e = wiping(&mut [&mut secret_key], |s| {
+                ops::encrypt(&text, &recipients, s[0], chat.as_deref(), &notations)
+            })?;
             json!({ "message": e.message, "quantumSafe": e.quantum_safe })
         }
         Request::Decrypt { message, mut secret_key, senders, chat } => {
@@ -274,6 +278,7 @@ fn handle(request: Request) -> Result<Value, Failure> {
                 "signature": signature_json(d.signature),
                 "quantumSafe": d.quantum_safe,
                 "recipients": d.recipients,
+                "notations": d.notations,
             })
         }
         Request::SafetyCode { a, b } => json!({ "code": ops::safety_code(&a, &b)? }),

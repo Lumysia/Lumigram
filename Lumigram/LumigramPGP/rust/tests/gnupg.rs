@@ -257,3 +257,34 @@ fn expired_own_key_still_decrypts() {
     let refused = json!({"op":"encrypt","text":"x","recipients":[alice.public],"secretKey":secret});
     assert_eq!(error_code(refused), "expired");
 }
+
+#[test]
+fn text_notations_ride_in_the_signature() {
+    let bob = generate("Bob");
+    let alice = generate("Alice");
+    let entities = json!({ "name": "entities@lumigram.lumysia.net", "value": "[[\"e\",0,2,\"5368324170671202286\"],[\"b\",2,2]]" });
+    let request = json!({ "op": "encrypt", "text": "😭喵喵", "recipients": [bob.public], "secretKey": alice.secret, "notations": [entities] });
+    let message = ok(request)["message"].as_str().unwrap().to_owned();
+    let out = decrypt(&message, &bob.secret, &[&alice.public]);
+    assert_eq!(out["ok"]["text"], "😭喵喵");
+    assert_eq!(out["ok"]["notations"], json!([entities]));
+    // Without notations a message carries none.
+    let plain = decrypt(&encrypt(TEXT, &[&bob.public], &alice.secret), &bob.secret, &[&alice.public]);
+    assert_eq!(plain["ok"]["notations"], json!([]));
+    // A bad notation name is refused, never sent without it.
+    let bad = json!({ "op": "encrypt", "text": "hi", "recipients": [bob.public], "secretKey": alice.secret, "notations": [{ "name": "entities", "value": "[]" }] });
+    assert_eq!(error_code(bad), "badRequest");
+
+    if !gpg_available() {
+        return;
+    }
+    // GnuPG reads the same message as the plain text it is, signature intact.
+    let gpg = Gpg::new();
+    let carol = gpg.gen_key("Carol <carol@example.org>", "", "never");
+    gpg.import(&alice.public, "");
+    let request = json!({ "op": "encrypt", "text": "😭喵喵", "recipients": [gpg.export_public(&carol)], "secretKey": alice.secret, "notations": [entities] });
+    let out = gpg.decrypt(ok(request)["message"].as_str().unwrap(), "");
+    assert!(out.success, "{}", out.stderr);
+    assert_eq!(String::from_utf8(out.stdout.clone()).unwrap(), "😭喵喵");
+    assert!(gpg_says(&out, "GOODSIG"), "{}", out.stderr);
+}

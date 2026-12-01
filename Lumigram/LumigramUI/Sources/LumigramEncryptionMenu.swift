@@ -155,7 +155,7 @@ private func encryptionActions(context: AccountContext, message: EngineRawMessag
     }
     // Their request to compare emoji: answering it is the user's choice.
     let sasText: String? = {
-        if LumigramEncryption.isMessage(message.text), case let .decrypted(text, signer) = LumigramEncryptionEngine.outcome(shown), signer.isTrusted {
+        if LumigramEncryption.isMessage(message.text), case let .decrypted(text, signer, _) = LumigramEncryptionEngine.outcome(shown), signer.isTrusted {
             return text
         }
         return message.text
@@ -173,7 +173,7 @@ private func encryptionActions(context: AccountContext, message: EngineRawMessag
         let outcome: LumigramEncryptionEngine.Outcome? = LumigramEncryption.isClearsigned(message.text) ? LumigramEncryptionEngine.clearsignedOutcome(shown) : LumigramEncryptionEngine.outcome(shown)
         // "They verified your key": one tap verifies theirs (they showed us their code).
         let noticeText: String? = {
-            if case let .decrypted(text, _)? = outcome, LumigramEncryption.isMessage(message.text) {
+            if case let .decrypted(text, _, _)? = outcome, LumigramEncryption.isMessage(message.text) {
                 return text
             }
             return LumigramEncryption.isClearsigned(message.text) ? message.text : nil
@@ -195,7 +195,7 @@ private func encryptionActions(context: AccountContext, message: EngineRawMessag
             ]
         }
         switch outcome {
-        case let .decrypted(text, signer)?:
+        case let .decrypted(text, signer, _)?:
             var items = [
                 menuItem(strings.encryptionInfo, icon: "Chat/Context Menu/Info") {
                     showInfo(context, note: signerNote(signer, strings: strings), chat: chat.toInt64(), details: LumigramEncryptionEngine.details(message.text))

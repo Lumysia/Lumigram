@@ -22,6 +22,7 @@ use pgp::{
     },
 };
 use rand::{Rng, rngs::ThreadRng, thread_rng};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
 use crate::cert::{self, CertView, Component, KeyRef};
@@ -621,8 +622,6 @@ pub struct Encrypted {
     pub quantum_safe: bool,
 }
 
-/// Encrypts `text` to every recipient and to the sender (so their other devices can read it too), signed by the
-/// sender, as one armored message. `TooLarge` if it doesn't fit one Telegram message: the app sends it as a file.
 /// The notation naming the chat a message was written for (Lumigram's own id for it), in every signature Lumigram
 /// makes there: a valid signature from one chat shown in another counts as re-sent, not as written there.
 pub const CHAT_NOTATION: &str = "chat@lumigram.lumysia.net";
@@ -654,13 +653,78 @@ pub fn bind_chat(status: SignatureStatus, sig: Option<&Signature>, chat: Option<
     }
 }
 
-pub fn encrypt(text: &str, recipients: &[String], signer: &str, chat: Option<&str>) -> Result<Encrypted> {
+/// A name and value carried in a signature (an OpenPGP notation), inside the encryption.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedValue {
+    pub name: String,
+    pub value: String,
+}
+
+/// All notations of one signature together, names and values.
+pub const MAX_NOTATIONS_BYTES: usize = 32 * 1024;
+
+/// Hashed subpackets for `notations`, each named `name@domain` (RFC 9580 5.2.3.24).
+pub fn notation_subpackets(notations: &[NamedValue]) -> Result<Vec<Subpacket>> {
+    let total: usize = notations.iter().map(|n| n.name.len() + n.value.len()).sum();
+    if total > MAX_NOTATIONS_BYTES {
+        return Err(Failure::new(Code::TooLarge, "notations too large"));
+    }
+    notations
+        .iter()
+        .map(|n| {
+            let valid = n.name.len() <= 255
+                && n.name.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty());
+            if !valid {
+                return Err(Failure::new(Code::BadRequest, "notation name must be name@domain"));
+            }
+            Subpacket::regular(SubpacketData::Notation(Notation {
+                readable: true,
+                name: n.name.clone().into_bytes().into(),
+                value: n.value.clone().into_bytes().into(),
+            }))
+            .map_err(Failure::internal)
+        })
+        .collect()
+}
+
+/// The readable notations of the signature that verified, or else of the first one (shown with a warning mark
+/// then), at most [`MAX_NOTATIONS_BYTES`] of them.
+pub fn signature_notations(message: &Message<'_>, verified: Option<usize>) -> Vec<NamedValue> {
+    let sigs = signatures(message);
+    let Some(sig) = verified.and_then(|i| sigs.get(i)).or(sigs.first()) else {
+        return Vec::new();
+    };
+    let mut total = 0;
+    sig.notations()
+        .into_iter()
+        .filter(|n| n.readable)
+        .filter_map(|n| {
+            let name = String::from_utf8(n.name.to_vec()).ok()?;
+            let value = String::from_utf8(n.value.to_vec()).ok()?;
+            total += name.len() + value.len();
+            (total <= MAX_NOTATIONS_BYTES).then_some(NamedValue { name, value })
+        })
+        .collect()
+}
+
+/// Encrypts `text` to every recipient and to the sender (so their other devices can read it too), signed by the
+/// sender, as one armored message. `TooLarge` if it doesn't fit one Telegram message: the app sends it as a file.
+/// `notations` ride in the signature, so they are encrypted and signed with the text, and other apps ignore them.
+pub fn encrypt(
+    text: &str,
+    recipients: &[String],
+    signer: &str,
+    chat: Option<&str>,
+    notations: &[NamedValue],
+) -> Result<Encrypted> {
     check_size(text, MAX_PLAINTEXT)?;
     if text.is_empty() {
         return Err(Failure::new(Code::BadRequest, "empty text"));
     }
     let setup = EncryptionSetup::new(recipients, signer)?;
-    let message = encrypt_one(text, &setup.targets(), &setup.intended, setup.signing(), chat_subpackets(chat)?)?;
+    let mut extra = chat_subpackets(chat)?;
+    extra.extend(notation_subpackets(notations)?);
+    let message = encrypt_one(text, &setup.targets(), &setup.intended, setup.signing(), extra)?;
     if message.len() > MAX_MESSAGE_CHARS {
         return Err(Failure::new(Code::TooLarge, "doesn't fit one message"));
     }
@@ -739,6 +803,7 @@ pub struct Decrypted {
     pub quantum_safe: bool,
     /// The recipients the signature names (fingerprints), when it verified: who the sender encrypted it to.
     pub recipients: Vec<String>,
+    pub notations: Vec<NamedValue>,
 }
 
 /// The Intended Recipient Fingerprints of the signature that verified.
@@ -826,8 +891,9 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String], chat: Option<&st
     let (signature, verified) = check_signatures_at(&message, &sender_certs, &[key.primary_key.fingerprint()]);
     let signature = bind_chat(signature, verified.and_then(|i| signatures(&message).get(i).copied()), chat);
     let recipients = signed_recipients(&message, verified);
+    let notations = signature_notations(&message, verified);
     let text = String::from_utf8(data).map_err(|_| Failure::new(Code::NotText, "not UTF-8 text"))?;
-    Ok(Decrypted { text, signature, quantum_safe: pq, recipients })
+    Ok(Decrypted { text, signature, quantum_safe: pq, recipients, notations })
 }
 
 pub fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {

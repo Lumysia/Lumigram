@@ -49,7 +49,7 @@ enum LumigramEncryptionSearch {
         }
         let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat, author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
         self.queue.async {
-            guard case let .decrypted(text, _) = LumigramEncryptionEngine.outcome(shown) else {
+            guard case let .decrypted(text, _, _) = LumigramEncryptionEngine.outcome(shown) else {
                 return
             }
             self.lock.lock()

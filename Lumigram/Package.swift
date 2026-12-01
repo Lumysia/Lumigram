@@ -34,6 +34,7 @@ let package = Package(
             "LumigramEncryptionSync.swift",
             "LumigramShownMessages.swift",
             "LumigramMediaDetails.swift",
+            "LumigramTextEntities.swift",
             "LumigramVerifyNote.swift",
         ]),
         .testTarget(

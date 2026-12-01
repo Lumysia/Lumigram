@@ -15,11 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use pgp::{
     composed::{DecryptionOptions, Message, MessageBuilder, TheRing},
     crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    packet::{Notation, Subpacket, SubpacketData},
     types::{Fingerprint, KeyDetails, Password, Seipdv1ReadMode},
 };
 use rand::thread_rng;
-use serde::{Deserialize, Serialize};
 
 use crate::error::{Code, Failure, Result};
 use crate::ops;
@@ -31,17 +29,10 @@ pub const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
 pub const MAX_HEADER: u64 = 512 * 1024;
 /// Signatures over one file; each one hashes the whole file again.
 pub const MAX_SIGNATURES: usize = 4;
-pub const MAX_NOTATIONS_BYTES: usize = 32 * 1024;
 /// A compressed file may expand to this much plus `MAX_EXPANSION` times its own size, never past [`MAX_FILE`]: GnuPG
 /// compresses by default, and a bomb shouldn't fill the phone.
 pub const EXPANSION_SLACK: u64 = 16 * 1024 * 1024;
 pub const MAX_EXPANSION: u64 = 64;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NamedValue {
-    pub name: String,
-    pub value: String,
-}
 
 /// Lets through at most `limit` bytes until its gate opens: everything a parser reads before the data starts.
 #[derive(Debug)]
@@ -144,45 +135,17 @@ fn open_input(path: &Path) -> Result<(File, u64)> {
     Ok((file, size))
 }
 
-fn check_notations(notations: &[NamedValue]) -> Result<()> {
-    let total: usize = notations.iter().map(|n| n.name.len() + n.value.len()).sum();
-    if total > MAX_NOTATIONS_BYTES {
-        return Err(Failure::new(Code::TooLarge, "notations too large"));
-    }
-    for n in notations {
-        // RFC 9580 5.2.3.24: names outside the IETF namespace are "name@domain".
-        let Some((local, domain)) = n.name.split_once('@') else {
-            return Err(Failure::new(Code::BadRequest, "notation name must be name@domain"));
-        };
-        if local.is_empty() || domain.is_empty() || n.name.len() > 255 {
-            return Err(Failure::new(Code::BadRequest, "notation name must be name@domain"));
-        }
-    }
-    Ok(())
-}
-
 /// Encrypts the file at `input` to `recipients` and the sender, signed with `notations`, into `output`.
 pub fn encrypt_file(
     input: &Path,
     output: &Path,
     recipients: &[String],
     signer: &str,
-    notations: &[NamedValue],
+    notations: &[ops::NamedValue],
 ) -> Result<u64> {
-    check_notations(notations)?;
+    let extra = ops::notation_subpackets(notations)?;
     let (file, _) = open_input(input)?;
     let setup = ops::EncryptionSetup::new(recipients, signer)?;
-    let mut extra = Vec::new();
-    for n in notations {
-        extra.push(
-            Subpacket::regular(SubpacketData::Notation(Notation {
-                readable: true,
-                name: n.name.clone().into_bytes().into(),
-                value: n.value.clone().into_bytes().into(),
-            }))
-            .map_err(Failure::internal)?,
-        );
-    }
 
     let mut rng = thread_rng();
     let reader = BufReader::with_capacity(256 * 1024, file);
@@ -225,7 +188,7 @@ pub struct FileDecrypted {
     pub file_name: String,
     pub size: u64,
     pub signature: ops::SignatureStatus,
-    pub notations: Vec<NamedValue>,
+    pub notations: Vec<ops::NamedValue>,
     pub quantum_safe: bool,
     pub recipients: Vec<String>,
 }
@@ -356,7 +319,7 @@ fn read_out(
         writer.write_all(&buf[..n]).map_err(Failure::internal)?;
     }
     let (signature, verified) = ops::check_signatures_at(message, senders, ours);
-    let notations = signature_notations(message, verified);
+    let notations = ops::signature_notations(message, verified);
     let recipients = ops::signed_recipients(message, verified);
     let out = FileDecrypted {
         file_name: clean_file_name(&file_name),
@@ -367,25 +330,6 @@ fn read_out(
         recipients,
     };
     Ok((out, pending, writer))
-}
-
-/// The notations of the signature that verified, or else of the first one (shown with a warning mark then).
-fn signature_notations(message: &Message<'_>, verified: Option<usize>) -> Vec<NamedValue> {
-    let sigs = ops::signatures(message);
-    let Some(sig) = verified.and_then(|i| sigs.get(i)).or(sigs.first()) else {
-        return Vec::new();
-    };
-    let mut total = 0;
-    sig.notations()
-        .into_iter()
-        .filter(|n| n.readable)
-        .filter_map(|n| {
-            let name = String::from_utf8(n.name.to_vec()).ok()?;
-            let value = String::from_utf8(n.value.to_vec()).ok()?;
-            total += name.len() + value.len();
-            (total <= MAX_NOTATIONS_BYTES).then_some(NamedValue { name, value })
-        })
-        .collect()
 }
 
 /// The embedded file name, reduced to a plain name: no folders, no control characters.
