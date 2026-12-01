@@ -75,6 +75,8 @@ What it can't do:
 | Rear Camera for Video Messages | Off |
 | Forward Without Sender Names | Off (when on, a forward starts with names hidden; you can still show them before sending) |
 
+A message's menu also has Forward to Saved Messages, which saves it there in one tap.
+
 Under Chat List, Hide Stories (off) removes the stories bar from the chat list and the swipe to the story camera. It applies after the app restarts.
 
 ## Profiles
