@@ -230,9 +230,12 @@ itself verified or trusted. The merge never makes a chat less safe: a key kept o
 later; the current key is the newest one not kept out, with copies of a key joined by `mergePublic`; verified and
 trusted hold only while the current key is the one a device marked, and a mark taken over from another device isn't
 passed on as this device's own; on/off choices go to the later one, and to on (encrypted, strict) at the same moment.
-Reset Encryption deletes every device's items and leaves a `reset` item with its time: the other devices clear their
-encryption state (not their keys) when they see it and ignore copies written before it. The search index and
-decrypted media stay on each device.
+A device's own last copy brings back an entry it lost. Reset Encryption clears the device it is pressed on and deletes
+every device's items in one step on the sync queue, leaving a `reset` item with its time. iCloud brings that item
+to the other devices late, maybe after the user has chosen something there since. So each of them, once, before
+merging anything, keeps only what was chosen after the reset (`LumigramEncryptionSync.afterReset`: those choices and
+that chat's keys; trust and verification go), records the reset as taken in, and from then on ignores copies written
+before it. Their own keys stay. The search index and decrypted media stay on each device.
 
 Lumigram's other settings sync through iCloud key-value storage (`LumigramCore/Sources/SettingsSync.swift`), each as
 its value and when it was chosen, the later choice winning, applied when iCloud says a value changed. Key-value

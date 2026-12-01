@@ -44,40 +44,30 @@ public enum LumigramSyncKeychain {
     }
 
     /// Merges the other devices' copies into the signed-in accounts' entries and sends this device's copies that are
-    /// missing or out of date there. A reset made on another device since the last look runs `reset` first, which
-    /// clears everything encryption keeps on this device. `merged` gets the accounts where something changed.
-    public static func pull(accounts: [Int64], mergeKeys: @escaping (String, String) -> String?, reset: @escaping () -> Void, merged: @escaping ([Int64]) -> Void) {
-        guard self.syncsEntries else {
+    /// missing or out of date there. A reset made on another device since the last look first clears what was chosen
+    /// here before it (`LumigramEncryptionStore.clear`), once, and `reset` then gets the peers whose entry went, by
+    /// account. `merged` gets the accounts where something changed.
+    public static func pull(accounts: [Int64], mergeKeys: @escaping (String, String) -> String?, reset: @escaping ([Int64: [Int64]]) -> Void, merged: @escaping ([Int64]) -> Void) {
+        guard self.syncsEntries, !accounts.isEmpty else {
             return
         }
         self.queue.async {
-            guard let items = self.read(self.entries) else {
+            guard let items = self.read(self.entries)?.map({ LumigramSyncItem(name: $0.name, data: $0.data, generation: $0.generation) }) else {
                 return
             }
-            if let marker = items.first(where: { $0.name == "reset" }).flatMap({ Double(String(decoding: $0.data, as: UTF8.self)) }), marker > self.generation {
-                self.generation = marker
-                reset()
-                return
+            if let time = LumigramEncryptionSync.reset(in: items, after: self.generation) {
+                guard let cleared = LumigramEncryptionStore.clear(before: time, accounts: accounts) else {
+                    return // can't be read before the first unlock: on the next look
+                }
+                self.generation = time
+                reset(cleared)
             }
-            let decoder = JSONDecoder()
             var changed: [Int64] = []
             for account in accounts {
-                var others: [Int64: [LumigramPeerKey]] = [:]
-                var mine: [Int64: LumigramPeerKey] = [:]
-                for item in items where item.generation >= self.generation {
-                    let parts = item.name.split(separator: ":")
-                    guard parts.count == 3, Int64(parts[0]) == account, let peer = Int64(parts[1]), let entry = try? decoder.decode(LumigramPeerKey.self, from: item.data) else {
-                        continue
-                    }
-                    if parts[2] == self.device {
-                        mine[peer] = entry
-                    } else {
-                        others[peer, default: []].append(entry)
-                    }
-                }
+                let (mine, others) = LumigramEncryptionSync.copies(in: items, account: account, device: self.device, generation: self.generation)
                 let store = LumigramEncryptionStore.shared(account: account)
-                let peers = Set(store.merge(others, mergeKeys: mergeKeys))
-                for (peer, entry) in store.all where !peers.contains(peer) && mine[peer] != LumigramEncryptionSync.shared(entry) {
+                let peers = Set(store.merge(others, mine: mine, mergeKeys: mergeKeys))
+                for (peer, entry) in store.unsent(mine: mine) where !peers.contains(peer) {
                     self.publish(account: account, peer: peer, entry: entry)
                 }
                 if !peers.isEmpty {
@@ -102,15 +92,19 @@ public enum LumigramSyncKeychain {
         }
     }
 
-    /// Reset Encryption: every device's copies go, and the others clear their encryption state when they see it.
-    public static func resetEverywhere() {
+    /// Reset Encryption: this device's entries (`accounts` signed in, files of others too) and every device's copies
+    /// go, in one step with the syncing so nothing from before is sent again; the others clear what was chosen before
+    /// it when they see it. `completion` runs on the main queue.
+    public static func resetEverywhere(accounts: [Int64], completion: @escaping () -> Void) {
         self.queue.async {
+            LumigramEncryptionStore.removeEverything(accounts: accounts)
             for item in self.read(self.entries) ?? [] {
                 self.delete(self.entries, item.name)
             }
             let now = Date().timeIntervalSince1970
             self.generation = now
-            let _ = self.write(self.entries, "reset", data: Data(String(now).utf8), generation: now)
+            let _ = self.write(self.entries, LumigramEncryptionSync.resetItem, data: Data(String(now).utf8), generation: now)
+            DispatchQueue.main.async(execute: completion)
         }
     }
 
