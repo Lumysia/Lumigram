@@ -120,7 +120,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             self.strings = strings
             self.context = context
             self.type = type
-            self.message = message
+            self.message = message.map { lumigramPreviewMessages([$0], context: context)[0] } // MARK: Lumigram
             self.replyForward = replyForward
             self.quote = quote
             self.innerSubject = innerSubject
@@ -510,7 +510,6 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     text = foldLineBreaks(message.text)
                     messageEntities = message.textEntitiesAttribute?.entities ?? []
                 }
-                if let shown = lumigramReplyText(message.text, account: arguments.context.account.peerId.toInt64(), chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), stableId: message.stableId, id: message.id.id, languageCode: arguments.strings.baseLanguageCode) { text = foldLineBreaks(shown); messageEntities = [] } // MARK: Lumigram
 
                 // A rich message's translation is a page, not text to show in place of the quote.
                 if let translateToLanguage = arguments.associatedData.translateToLanguage, !text.isEmpty, arguments.quote?.quote.richText == nil {

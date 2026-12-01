@@ -22,6 +22,7 @@ import AccessoryPanelNode
 import AppBundle
 import ComponentFlow
 import AlertComponent
+import LumigramCore
 
 func textStringForForwardedMessage(_ message: EngineRawMessage, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, hideCaptions: Bool) -> (text: NSAttributedString, entities: [MessageTextEntity], isMedia: Bool) {
     for attribute in message.attributes {
@@ -185,7 +186,7 @@ public final class ForwardAccessoryPanelNode: AccessoryPanelNode {
                 if messages.isEmpty {
                     strongSelf.dismiss?()
                 } else {
-                    strongSelf.messages = messages
+                    strongSelf.messages = lumigramPreviewMessages(messages, context: strongSelf.context) // MARK: Lumigram
 
                     if let (size, inset, interfaceState) = strongSelf.validLayout {
                         strongSelf.updateState(size: size, inset: inset, interfaceState: interfaceState)

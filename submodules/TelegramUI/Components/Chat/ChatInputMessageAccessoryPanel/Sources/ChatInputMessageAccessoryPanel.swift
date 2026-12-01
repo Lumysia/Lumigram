@@ -16,6 +16,7 @@ import TextFormat
 import CompositeTextNode
 import ChatInterfaceState
 import TelegramNotices
+import LumigramCore
 
 private func generateCloseIcon() -> UIImage {
     return generateImage(CGSize(width: 12.0, height: 12.0), contextGenerator: { size, context in
@@ -480,7 +481,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
                         guard let self else {
                             return
                         }
-                        self.messages = messages.compactMap { $0 }
+                        self.messages = lumigramPreviewMessages(messages.compactMap { $0 }, context: component.context) // MARK: Lumigram
                         if !self.isUpdating {
                             self.state?.updated(transition: .immediate, isLocal: true)
                         }

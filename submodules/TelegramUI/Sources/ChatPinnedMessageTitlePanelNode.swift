@@ -27,6 +27,7 @@ import UIKitRuntimeUtils
 import ShimmerEffect
 import ComponentFlow
 import EmojiStatusComponent
+import LumigramCore
 
 private enum PinnedMessageAnimation {
     case slideToTop
@@ -733,7 +734,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
     }
     
     private func enqueueTransition(width: CGFloat, panelHeight: CGFloat, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition, animation: PinnedMessageAnimation?, pinnedMessage: ChatPinnedMessage, theme: PresentationTheme, strings: PresentationStrings, nameDisplayOrder: PresentationPersonNameOrder, dateTimeFormat: PresentationDateTimeFormat, accountPeerId: EnginePeer.Id, firstTime: Bool, isReplyThread: Bool, translateToLanguage: String?, fromSkeleton: Bool) {
-        let message = pinnedMessage.message
+        let message = lumigramPreviewMessages([pinnedMessage.message], context: self.context)[0] // MARK: Lumigram
         
         var animationTransition: ContainedViewLayoutTransition = .immediate
         

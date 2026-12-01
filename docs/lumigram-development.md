@@ -153,10 +153,12 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 - `LumigramUI/Sources/LumigramEncrypt*.swift`: decrypting with an in-memory cache, transforming what is sent, the
   screens and the message menu. `LumigramEncryptedSend` turns a held-back batch into encrypted messages,
   `LumigramEncryptedMedia` encrypts and shows media, `LumigramEncryptedGroups` watches group members,
-  `LumigramEncryptionSearch` keeps the opt-in index, and `LumigramEncryptedPreview` gives the chat list row
-  (`lumigramPreviewMessages`) and the in-app banner the messages as the chat shows them, so Telegram's own row text
-  describes them. The row never decrypts while it is laid out: it uses the in-memory cache and decrypted media, decrypts
-  the rest on a queue of its own and redraws the message with `LumigramEncryptedMedia.redisplay`. A chat that encrypts
+  `LumigramEncryptionSearch` keeps the opt-in index, and `LumigramEncryptedPreview` gives the messages as the chat
+  shows them to every place Telegram describes one in a line (`lumigramPreviewMessages`: the chat list row, the
+  reply, forward and edit panels above the message field, the forward picker, the pinned message bar and a reply
+  header in a bubble) and to the in-app banner, so Telegram's own text describes them. None of them decrypts while it
+  is laid out: they use the in-memory cache and decrypted media, decrypt the rest on a queue of its own and redraw the
+  message with `LumigramEncryptedMedia.redisplay`. A chat that encrypts
   gets the secret chat's title lock (`isSecret` in `ChatListItem`). A forwarded message's signature is checked against
   the author its header names (`LumigramEncryption.Origin`, `forwardShowsLock`).
 - `LumigramBase/Sources/EncryptedChats.swift`: the chats where content may leave only encrypted, published by
