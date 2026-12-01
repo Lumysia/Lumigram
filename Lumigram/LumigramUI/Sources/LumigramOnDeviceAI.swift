@@ -394,7 +394,7 @@ func lumigramSuggestRepliesItem(context: AccountContext, message: EngineRawMessa
         return generateTintedImage(image: UIImage(systemName: "sparkles"), color: theme.contextMenu.primaryColor)
     }, action: { c, _ in
         c?.setItems(.single(ContextController.Items(content: .list([note(strings.writingReplies)]))), minHeight: nil, animated: true)
-        weak var menu = c
+        weak let menu = c
         let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
             var messages: [EngineRawMessage] = []
             transaction.scanTopMessages(peerId: message.id.peerId, namespace: Namespaces.Message.Cloud, limit: 60) { candidate in
