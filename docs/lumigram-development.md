@@ -96,8 +96,10 @@ If the generated project fails with "Telegram_xcodeproj: no such package" after 
 - On-Device AI uses only Foundation Models' `SystemLanguageModel` (`LumigramUI/Sources/LumigramOnDeviceAI.swift`),
   never `PrivateCloudComputeLanguageModel` or another `LanguageModel`, so nothing leaves the device. The setting shows
   where the device is eligible; the menu items only while the model is available. What is said to the model and how
-  its answers are read (`LumigramCore/Sources/OnDeviceAI.swift`) is plain Swift with Linux tests: long unread stretches
-  are summarized in chunks sized from `contextSize`, newest kept, then merged. Text comes as the chat shows it, so
+  its answers are read (`LumigramCore/Sources/OnDeviceAI.swift`) is plain Swift with Linux tests: the newest unread
+  messages (at most `maxSummaryMessages`) are summarized in chunks sized from `contextSize`, one request after another
+  with a new session each, then merged. Every request ends in an answer or a `Failure` the user is told, within a time
+  limit, and leaving the summary stops it. Text comes as the chat shows it, so
   encrypted chats are summarized from their decrypted text. Summarize Unread is one item in the chat list's menu
   (`lumigramSummarizeAction`), Suggest Replies one in the message menu (`lumigramMessageActions`). Telegram's own AI
   features are untouched.

@@ -7,6 +7,7 @@ import TelegramPresentationData
 import TelegramStringFormatting
 import AccountContext
 import ContextUI
+import ItemListUI
 import ChatPresentationInterfaceState
 import LumigramCore
 #if canImport(FoundationModels)
@@ -18,8 +19,45 @@ extension LumigramStrings {
     var onDeviceAIFooter: String { self.text("Summaries and reply ideas from Apple Intelligence, made on this device.", zh: "由 Apple Intelligence 在本机生成摘要和回复建议。") }
     var summary: String { self.text("Summary", zh: "摘要") }
     var summarizing: String { self.text("Summarizing…", zh: "正在总结…") }
-    var summaryFailed: String { self.text("Couldn't summarize these messages.", zh: "没能总结这些消息。") }
+    func summarizingStep(_ step: Int, of steps: Int) -> String { self.text("Summarizing… (\(step)/\(steps))", zh: "正在总结…（\(step)/\(steps)）") }
     var nothingToSummarize: String { self.text("No unread messages on this device.", zh: "本机上没有未读消息。") }
+    var aiNotReady: String { self.text("Apple Intelligence isn't ready yet. Check that it's on in Settings and its model has finished downloading, then try again.", zh: "Apple Intelligence 还没准备好。请在设置里确认它已打开、模型已下载完，再试一次。") }
+    var aiNotReadyShort: String { self.text("Apple Intelligence isn't ready yet", zh: "Apple Intelligence 还没准备好") }
+    var aiUnsupportedLanguage: String { self.text("Apple Intelligence doesn't support this language yet.", zh: "Apple Intelligence 还不支持这种语言。") }
+    var aiBusy: String { self.text("Apple Intelligence is busy. Try again in a moment.", zh: "Apple Intelligence 正忙，请稍后再试。") }
+    var summaryDeclined: String { self.text("Apple Intelligence wouldn't summarize these messages.", zh: "Apple Intelligence 不肯总结这些消息。") }
+    var summaryTimedOut: String { self.text("This took too long. Try again later.", zh: "用时太长，请稍后再试。") }
+    var summaryFailed: String { self.text("Couldn't summarize this chat.", zh: "没能总结这个聊天。") }
+
+    func summaryFailure(_ failure: LumigramOnDeviceAI.Failure) -> String {
+        switch failure {
+        case .notReady:
+            return self.aiNotReady
+        case .unsupportedLanguage:
+            return self.aiUnsupportedLanguage
+        case .declined:
+            return self.summaryDeclined
+        case .busy:
+            return self.aiBusy
+        case .timedOut:
+            return self.summaryTimedOut
+        case .tooLong, .failed:
+            return self.summaryFailed
+        }
+    }
+
+    func repliesFailure(_ failure: LumigramOnDeviceAI.Failure) -> String {
+        switch failure {
+        case .notReady:
+            return self.aiNotReadyShort
+        case .unsupportedLanguage:
+            return self.aiUnsupportedLanguage
+        case .busy:
+            return self.aiBusy
+        case .declined, .timedOut, .tooLong, .failed:
+            return self.noReplies
+        }
+    }
     var summaryFooter: String { self.text("Made on this device. It can be wrong.", zh: "在本机生成，可能有误。") }
     var markAsRead: String { self.text("Mark as Read", zh: "标为已读") }
     var suggestReplies: String { self.text("Suggest Replies", zh: "建议回复") }
@@ -66,33 +104,87 @@ enum LumigramOnDeviceModel {
         return 0
     }
 
-    /// The model's answer on the main queue, nil when it couldn't give one. `transformsText` is for summaries: the
-    /// guardrails meant for rewriting the user's own content, which refuse less of ordinary chat.
-    static func respond(instructions: String, prompt: String, transformsText: Bool, maximumTokens: Int, completion: @escaping (String?) -> Void) {
+    /// The model's answer, or why it gave none. `transformsText` is for summaries: the guardrails meant for
+    /// rewriting the user's own content, which refuse less of ordinary chat. A new session each time, since a
+    /// session answers one request at a time.
+    static func respond(instructions: String, prompt: String, transformsText: Bool, maximumTokens: Int) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            // Awaiting the model suspends; the main thread stays free while it works.
-            Task { @MainActor in
-                var answer: String?
-                do {
-                    let model = transformsText ? SystemLanguageModel(guardrails: .permissiveContentTransformations) : SystemLanguageModel.default
-                    let session = LanguageModelSession(model: model) {
-                        instructions
-                    }
-                    let options = GenerationOptions(temperature: transformsText ? 0.3 : 0.8, maximumResponseTokens: maximumTokens)
-                    let response = try await session.respond(options: options) {
-                        prompt
-                    }
-                    answer = response.content
-                } catch {
-                    answer = nil
-                }
-                completion(answer)
+            if case let .unavailable(reason) = SystemLanguageModel.default.availability {
+                Logger.shared.log("Lumigram", "on-device model unavailable: \(reason)")
+                throw LumigramOnDeviceAI.Failure.notReady
             }
-            return
+            let model = transformsText ? SystemLanguageModel(guardrails: .permissiveContentTransformations) : SystemLanguageModel.default
+            let session = LanguageModelSession(model: model) {
+                instructions
+            }
+            let options = GenerationOptions(temperature: transformsText ? 0.3 : 0.8, maximumResponseTokens: maximumTokens)
+            do {
+                return try await session.respond(options: options) {
+                    prompt
+                }.content
+            } catch let error as LanguageModelSession.GenerationError {
+                Logger.shared.log("Lumigram", "on-device model: \(error)")
+                throw self.failure(error)
+            }
         }
         #endif
-        completion(nil)
+        throw LumigramOnDeviceAI.Failure.notReady
+    }
+
+    #if canImport(FoundationModels)
+    @available(iOS 26.0, *)
+    private static func failure(_ error: LanguageModelSession.GenerationError) -> LumigramOnDeviceAI.Failure {
+        switch error {
+        case .assetsUnavailable:
+            return .notReady
+        case .unsupportedLanguageOrLocale:
+            return .unsupportedLanguage
+        case .guardrailViolation, .refusal:
+            return .declined
+        case .exceededContextWindowSize:
+            return .tooLong
+        case .rateLimited, .concurrentRequests:
+            return .busy
+        default:
+            return .failed
+        }
+    }
+    #endif
+
+    /// Runs `work` with the model. `completion` hears on the main queue exactly once what it returned, why it
+    /// failed, or `.timedOut` after `timeout` seconds; `progress` hears its steps there until then. Disposing of it
+    /// stops the work, and nothing more is heard. Call on the main queue.
+    static func run(timeout: Double, _ work: @escaping (_ progress: @escaping (Int, Int) -> Void) async throws -> [String], progress: @escaping (Int, Int) -> Void = { _, _ in }, completion: @escaping (Result<[String], LumigramOnDeviceAI.Failure>) -> Void) -> Disposable {
+        let job = LumigramModelJob(completion: completion)
+        let report: (Int, Int) -> Void = { step, steps in
+            Queue.mainQueue().async {
+                if job.isRunning {
+                    progress(step, steps)
+                }
+            }
+        }
+        job.task = Task {
+            let result: Result<[String], LumigramOnDeviceAI.Failure>
+            do {
+                result = .success(try await work(report))
+            } catch let failure as LumigramOnDeviceAI.Failure {
+                result = .failure(failure)
+            } catch {
+                result = .failure(.failed)
+            }
+            Queue.mainQueue().async {
+                job.finish(result)
+            }
+        }
+        Queue.mainQueue().after(timeout) {
+            job.finish(.failure(.timedOut))
+        }
+        return ActionDisposable {
+            Queue.mainQueue().async {
+                job.stop()
+            }
+        }
     }
 
     /// Called once at launch: Telegram's modules ask through LumigramCore.
@@ -145,21 +237,49 @@ enum LumigramOnDeviceModel {
     }
 }
 
+/// A piece of work with the model in flight; touched on the main queue only.
+private final class LumigramModelJob {
+    var task: Task<Void, Never>?
+    private var completion: ((Result<[String], LumigramOnDeviceAI.Failure>) -> Void)?
+
+    init(completion: @escaping (Result<[String], LumigramOnDeviceAI.Failure>) -> Void) {
+        self.completion = completion
+    }
+
+    var isRunning: Bool {
+        return self.completion != nil
+    }
+
+    func finish(_ result: Result<[String], LumigramOnDeviceAI.Failure>) {
+        guard let completion = self.completion else {
+            return
+        }
+        self.stop()
+        completion(result)
+    }
+
+    func stop() {
+        self.completion = nil
+        self.task?.cancel()
+        self.task = nil
+    }
+}
+
 /// The summary of a chat's unread messages: its points, and Mark as Read.
 enum LumigramSummary {
     private enum State {
-        case working
+        case working(step: Int, steps: Int)
         case done([String])
         case failed(String)
     }
 
     static func open(context: AccountContext, peerId: EnginePeer.Id) {
-        var state = State.working
+        var state = State.working(step: 1, steps: 1)
         var chatTitle: String?
         let (controller, handle) = lumigramListScreen(context: context, title: { $0.summary }) { strings, handle in
             switch state {
-            case .working:
-                return [LumigramListSection(header: chatTitle, rows: [.text(strings.summarizing)], footer: nil)]
+            case let .working(step, steps):
+                return [LumigramListSection(header: chatTitle, rows: [.text(steps > 1 ? strings.summarizingStep(step, of: steps) : strings.summarizing)], footer: nil)]
             case let .failed(text):
                 return [LumigramListSection(header: chatTitle, rows: [.text(text)], footer: nil)]
             case let .done(points):
@@ -174,6 +294,17 @@ enum LumigramSummary {
                 ]
             }
         }
+        let show = { (newState: State) in
+            state = newState
+            handle.reload()
+        }
+        let reading = MetaDisposable()
+        let summarizing = MetaDisposable()
+        // Leaving the screen stops the model.
+        controller.didDisappear = { _ in
+            reading.dispose()
+            summarizing.dispose()
+        }
         lumigramPush(context, controller)
         let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
@@ -181,34 +312,38 @@ enum LumigramSummary {
             chatTitle = peer?.compactDisplayTitle
             handle.reload()
         })
-        self.unread(context: context, peerId: peerId) { lines in
+        reading.set(self.unread(context: context, peerId: peerId).start(next: { lines in
             guard !lines.isEmpty else {
-                state = .failed(strings.nothingToSummarize)
-                handle.reload()
+                show(.failed(strings.nothingToSummarize))
                 return
             }
-            self.summarize(lines) { points in
-                if let points, !points.isEmpty {
-                    state = .done(points)
-                } else {
-                    state = .failed(strings.summaryFailed)
+            summarizing.set(LumigramOnDeviceModel.run(timeout: LumigramOnDeviceAI.summaryTimeout, { progress in
+                return try await LumigramOnDeviceAI.summary(lines, budget: LumigramOnDeviceModel.messageBudget, respond: { instructions, prompt in
+                    return try await LumigramOnDeviceModel.respond(instructions: instructions, prompt: prompt, transformsText: true, maximumTokens: LumigramOnDeviceAI.summaryAnswerTokens)
+                }, progress: progress)
+            }, progress: { step, steps in
+                show(.working(step: step, steps: steps))
+            }, completion: { result in
+                switch result {
+                case let .success(points):
+                    show(.done(points))
+                case let .failure(failure):
+                    show(.failed(strings.summaryFailure(failure)))
                 }
-                handle.reload()
-            }
-        }
+            }))
+        }))
     }
 
-    /// The chat's unread messages stored on this device and what was said since, as lines for the model.
-    private static func unread(context: AccountContext, peerId: EnginePeer.Id, completion: @escaping ([String]) -> Void) {
-        let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
+    /// The chat's newest unread messages stored on this device (at most `maxSummaryMessages`) and what was said
+    /// since, as lines for the model, on the main queue.
+    private static func unread(context: AccountContext, peerId: EnginePeer.Id) -> Signal<[String], NoError> {
+        return context.account.postbox.transaction { transaction -> [EngineRawMessage] in
             guard let readState = transaction.getCombinedPeerReadState(peerId) else {
                 return []
             }
             var messages: [EngineRawMessage] = []
-            var reachedRead = false
-            transaction.scanTopMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, limit: 500) { message in
-                if reachedRead || readState.isIncomingMessageIndexRead(message.index) {
-                    reachedRead = true
+            transaction.scanTopMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, limit: LumigramOnDeviceAI.maxSummaryMessages) { message in
+                if readState.isIncomingMessageIndexRead(message.index) {
                     return false
                 }
                 messages.append(message)
@@ -216,40 +351,11 @@ enum LumigramSummary {
             }
             return messages.reversed()
         }
-        |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { messages in
-            let lines = LumigramOnDeviceModel.lines(context: context, messages: messages)
-            Queue.mainQueue().async {
-                completion(lines)
-            }
-        })
-    }
-
-    /// Long stretches are summarized in parts (`LumigramOnDeviceAI.chunks`), then the parts into one.
-    private static func summarize(_ lines: [String], completion: @escaping ([String]?) -> Void) {
-        let chunks = LumigramOnDeviceAI.chunks(lines, budget: LumigramOnDeviceModel.messageBudget)
-        var parts: [String] = []
-        func next() {
-            guard parts.count == chunks.count else {
-                LumigramOnDeviceModel.respond(instructions: LumigramOnDeviceAI.summaryInstructions, prompt: chunks[parts.count].joined(separator: "\n"), transformsText: true, maximumTokens: 400) { answer in
-                    guard let answer else {
-                        completion(nil)
-                        return
-                    }
-                    parts.append(answer)
-                    next()
-                }
-                return
-            }
-            guard parts.count > 1 else {
-                completion(parts.first.map(LumigramOnDeviceAI.summaryPoints))
-                return
-            }
-            let prompt = parts.enumerated().map { "Part \($0.offset + 1):\n\($0.element)" }.joined(separator: "\n\n")
-            LumigramOnDeviceModel.respond(instructions: LumigramOnDeviceAI.mergeInstructions, prompt: prompt, transformsText: true, maximumTokens: 400) { answer in
-                completion(answer.map(LumigramOnDeviceAI.summaryPoints))
-            }
+        |> deliverOn(Queue.concurrentDefaultQueue())
+        |> map { messages -> [String] in
+            return LumigramOnDeviceModel.lines(context: context, messages: messages)
         }
-        next()
+        |> deliverOnMainQueue
     }
 }
 
@@ -265,10 +371,30 @@ func lumigramSuggestRepliesItem(context: AccountContext, message: EngineRawMessa
     let note = { (text: String) -> ContextMenuItem in
         return .action(ContextMenuActionItem(text: text, textColor: .disabled, icon: { _ in nil }, action: noAction))
     }
+    let replyItem = { (reply: String) -> ContextMenuItem in
+        return .action(ContextMenuActionItem(text: reply, textLayout: .multiline, icon: { _ in nil }, action: { c, _ in
+            interfaceInteraction.setupReplyMessage(message.id, nil, { transition, completed in
+                c?.dismiss(result: .custom(transition), completion: {
+                    completed()
+                    // After what is already typed, if anything.
+                    interfaceInteraction.updateTextInputStateAndMode { state, mode in
+                        let text = NSMutableAttributedString(attributedString: state.inputText)
+                        if text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            text.setAttributedString(NSAttributedString(string: reply))
+                        } else {
+                            text.append(NSAttributedString(string: " " + reply))
+                        }
+                        return (ChatTextInputState(inputText: text), mode)
+                    }
+                })
+            })
+        }))
+    }
     return .action(ContextMenuActionItem(text: strings.suggestReplies, icon: { theme in
         return generateTintedImage(image: UIImage(systemName: "sparkles"), color: theme.contextMenu.primaryColor)
     }, action: { c, _ in
         c?.setItems(.single(ContextController.Items(content: .list([note(strings.writingReplies)]))), minHeight: nil, animated: true)
+        weak var menu = c
         let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
             var messages: [EngineRawMessage] = []
             transaction.scanTopMessages(peerId: message.id.peerId, namespace: Namespaces.Message.Cloud, limit: 60) { candidate in
@@ -279,33 +405,29 @@ func lumigramSuggestRepliesItem(context: AccountContext, message: EngineRawMessa
             }
             return messages.isEmpty ? [message] : messages.reversed()
         }
-        |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { messages in
-            let prompt = LumigramOnDeviceModel.lines(context: context, messages: messages).joined(separator: "\n")
-            Queue.mainQueue().async {
-                LumigramOnDeviceModel.respond(instructions: LumigramOnDeviceAI.replyInstructions, prompt: prompt, transformsText: false, maximumTokens: 150) { answer in
-                    let replies = answer.map(LumigramOnDeviceAI.replies) ?? []
-                    let items: [ContextMenuItem] = replies.isEmpty ? [note(strings.noReplies)] : replies.map { reply -> ContextMenuItem in
-                        return .action(ContextMenuActionItem(text: reply, textLayout: .multiline, icon: { _ in nil }, action: { c, _ in
-                            interfaceInteraction.setupReplyMessage(message.id, nil, { transition, completed in
-                                c?.dismiss(result: .custom(transition), completion: {
-                                    completed()
-                                    // After what is already typed, if anything.
-                                    interfaceInteraction.updateTextInputStateAndMode { state, mode in
-                                        let text = NSMutableAttributedString(attributedString: state.inputText)
-                                        if text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                            text.setAttributedString(NSAttributedString(string: reply))
-                                        } else {
-                                            text.append(NSAttributedString(string: " " + reply))
-                                        }
-                                        return (ChatTextInputState(inputText: text), mode)
-                                    }
-                                })
-                            })
-                        }))
-                    }
-                    c?.setItems(.single(ContextController.Items(content: .list(items))), minHeight: nil, animated: true)
-                }
+        |> deliverOn(Queue.concurrentDefaultQueue())
+        |> map { messages -> String in
+            return LumigramOnDeviceAI.newest(LumigramOnDeviceModel.lines(context: context, messages: messages), budget: LumigramOnDeviceModel.messageBudget)
+        }
+        |> deliverOnMainQueue).start(next: { prompt in
+            guard menu != nil else {
+                return
             }
+            let _ = LumigramOnDeviceModel.run(timeout: LumigramOnDeviceAI.repliesTimeout, { _ in
+                guard !prompt.isEmpty else {
+                    return []
+                }
+                return LumigramOnDeviceAI.replies(try await LumigramOnDeviceModel.respond(instructions: LumigramOnDeviceAI.replyInstructions, prompt: prompt, transformsText: false, maximumTokens: 150))
+            }, completion: { result in
+                let items: [ContextMenuItem]
+                switch result {
+                case let .success(replies):
+                    items = replies.isEmpty ? [note(strings.noReplies)] : replies.map(replyItem)
+                case let .failure(failure):
+                    items = [note(strings.repliesFailure(failure))]
+                }
+                menu?.setItems(.single(ContextController.Items(content: .list(items))), minHeight: nil, animated: true)
+            })
         })
     }))
 }

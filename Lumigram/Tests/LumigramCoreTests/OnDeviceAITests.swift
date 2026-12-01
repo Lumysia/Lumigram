@@ -14,6 +14,8 @@ final class OnDeviceAITests: XCTestCase {
         // Chinese: about one token a character; Latin: about four characters a token.
         XCTAssertGreaterThanOrEqual(LumigramOnDeviceAI.estimatedTokens(String(repeating: "好", count: 300)), 300)
         XCTAssertGreaterThanOrEqual(LumigramOnDeviceAI.estimatedTokens(String(repeating: "word ", count: 100)), 125)
+        // An emoji is several tokens, not the one its four bytes would suggest.
+        XCTAssertGreaterThanOrEqual(LumigramOnDeviceAI.estimatedTokens(String(repeating: "😂", count: 100)), 300)
     }
 
     func testChunksKeepOrderAndFitBudget() {
@@ -73,5 +75,84 @@ final class OnDeviceAITests: XCTestCase {
         action?.run()
         XCTAssertEqual(opened?.0, 1)
         XCTAssertEqual(opened?.1, 2)
+    }
+
+    private func lines(_ count: Int, length: Int = 60) -> [String] {
+        return (0 ..< count).map { "P\($0): " + String(repeating: "话", count: length) }
+    }
+
+    func testShortStretchIsOneRequest() async throws {
+        var prompts: [String] = []
+        var steps: [Int] = []
+        let points = try await LumigramOnDeviceAI.summary(self.lines(5), budget: 3000, respond: { instructions, prompt in
+            XCTAssertEqual(instructions, LumigramOnDeviceAI.summaryInstructions)
+            prompts.append(prompt)
+            return "- 一\n- 二"
+        }, progress: { step, _ in steps.append(step) })
+        XCTAssertEqual(points, ["一", "二"])
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertTrue(steps.isEmpty)
+    }
+
+    func testLongStretchIsBoundedSummarizedInTurnAndMerged() async throws {
+        let all = self.lines(500)
+        var prompts: [(String, String)] = []
+        var steps: [(Int, Int)] = []
+        let points = try await LumigramOnDeviceAI.summary(all, budget: 3000, respond: { instructions, prompt in
+            prompts.append((instructions, prompt))
+            return "- part \(prompts.count)"
+        }, progress: { steps.append(($0, $1)) })
+        XCTAssertEqual(prompts.count, LumigramOnDeviceAI.maxChunks + 1)
+        XCTAssertEqual(prompts.last?.0, LumigramOnDeviceAI.mergeInstructions)
+        XCTAssertEqual(points, ["part \(prompts.count)"])
+        XCTAssertEqual(steps.map(\.0), Array(1 ... prompts.count))
+        XCTAssertTrue(steps.allSatisfy { $0.1 == prompts.count })
+        let sent = prompts.dropLast().map(\.1).joined(separator: "\n")
+        XCTAssertTrue(sent.hasSuffix(all.last!))
+        XCTAssertFalse(sent.contains(all[all.count - LumigramOnDeviceAI.maxSummaryMessages - 1] + "\n"))
+    }
+
+    func testDeclinedPartIsLeftOut() async throws {
+        var calls = 0
+        let points = try await LumigramOnDeviceAI.summary(self.lines(120), budget: 1500, respond: { instructions, prompt in
+            calls += 1
+            if calls == 1 {
+                throw LumigramOnDeviceAI.Failure.declined
+            }
+            return instructions == LumigramOnDeviceAI.mergeInstructions ? "- merged" : "- ok"
+        }, progress: { _, _ in })
+        XCTAssertGreaterThan(calls, 2)
+        XCTAssertEqual(points, ["merged"])
+    }
+
+    func testFailuresEndTheSummary() async {
+        for (failure, expected) in [(LumigramOnDeviceAI.Failure.declined, LumigramOnDeviceAI.Failure.declined), (.notReady, .notReady), (.timedOut, .timedOut)] {
+            var calls = 0
+            do {
+                _ = try await LumigramOnDeviceAI.summary(self.lines(120), budget: 1500, respond: { _, _ in
+                    calls += 1
+                    throw failure
+                }, progress: { _, _ in })
+                XCTFail("no failure")
+            } catch {
+                XCTAssertEqual(error as? LumigramOnDeviceAI.Failure, expected)
+            }
+            // A part turned down doesn't stop the others; not being ready stops at once.
+            XCTAssertEqual(calls, failure.skipsPart ? LumigramOnDeviceAI.maxChunks : 1)
+        }
+        do {
+            _ = try await LumigramOnDeviceAI.summary(self.lines(3), budget: 3000, respond: { _, _ in "  \n" }, progress: { _, _ in })
+            XCTFail("an empty answer is no summary")
+        } catch {
+            XCTAssertEqual(error as? LumigramOnDeviceAI.Failure, .failed)
+        }
+    }
+
+    func testNewestFitsTheBudget() {
+        let all = self.lines(200)
+        let prompt = LumigramOnDeviceAI.newest(all, budget: 500)
+        XCTAssertTrue(prompt.hasSuffix(all.last!))
+        XCTAssertLessThanOrEqual(LumigramOnDeviceAI.estimatedTokens(prompt), 500)
+        XCTAssertEqual(LumigramOnDeviceAI.newest([], budget: 500), "")
     }
 }
