@@ -1,15 +1,21 @@
 import Foundation
 import UIKit
+import AsyncDisplayKit
+import Display
+import SwiftSignalKit
 import TelegramPresentationData
 import TelegramCore
 import AccountContext
+import ContextUI
+import UndoUI
+import AppBundle
 import LumigramCore
 
 public struct LumigramInfoRow {
     public let label: String
     public let text: String
     public let copyable: Bool
-    let action: (() -> Void)?
+    let onTap: (() -> Void)?
 
     public init(label: String, text: String, copyable: Bool = true) {
         self.init(label: label, text: text, copyable: copyable, action: nil)
@@ -19,16 +25,74 @@ public struct LumigramInfoRow {
         self.label = label
         self.text = text
         self.copyable = copyable
-        self.action = action
+        self.onTap = action
     }
 
-    /// What a tap on the row does: its own action, else copying the text when it is copyable.
-    public var tap: (() -> Void)? {
-        if let action = self.action {
-            return action
+    /// A tap: the row's own action, else copying its text, with Telegram's "copied" note.
+    public func action(_ context: AccountContext) -> ((ASDisplayNode, Promise<Bool>?) -> Void)? {
+        if let onTap = self.onTap {
+            return { _, _ in onTap() }
+        }
+        guard self.copyable else {
+            return nil
         }
         let text = self.text
-        return self.copyable ? { UIPasteboard.general.string = text } : nil
+        return { _, _ in lumigramCopy(context, text) }
+    }
+
+    /// A long press on a row with text to copy: a menu with Copy, as Telegram's own profile rows have.
+    public func contextAction(_ context: AccountContext) -> ((ASDisplayNode, ContextGesture?, CGPoint?) -> Void)? {
+        guard self.copyable, self.onTap == nil else {
+            return nil
+        }
+        let text = self.text
+        return { node, gesture, _ in
+            guard let sourceNode = node as? ContextExtractedContentContainingNode else {
+                gesture?.cancel()
+                return
+            }
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let items: [ContextMenuItem] = [
+                .action(ContextMenuActionItem(text: presentationData.strings.Conversation_ContextMenuCopy, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
+                }, action: { c, _ in
+                    c?.dismiss(completion: {
+                        lumigramCopy(context, text)
+                    })
+                })),
+            ]
+            let controller = makeContextController(presentationData: presentationData, source: .extracted(LumigramRowContentSource(sourceNode: sourceNode)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+            context.sharedContext.mainWindow?.present(controller, on: .root)
+        }
+    }
+}
+
+/// Copies text and says so, like Telegram's own Copy actions.
+private func lumigramCopy(_ context: AccountContext, _ text: String) {
+    UIPasteboard.general.string = text
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    context.sharedContext.presentGlobalController(UndoOverlayController(presentationData: presentationData, content: .copy(text: presentationData.strings.Conversation_TextCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), nil)
+}
+
+/// The row lifted out of the list while its menu shows, as the profile's own rows are.
+private final class LumigramRowContentSource: ContextExtractedContentSource {
+    let keepInPlace: Bool = false
+    let ignoreContentTouches: Bool = true
+    let blurBackground: Bool = true
+    let actionsHorizontalAlignment: ContextActionsHorizontalAlignment = .right
+
+    private let sourceNode: ContextExtractedContentContainingNode
+
+    init(sourceNode: ContextExtractedContentContainingNode) {
+        self.sourceNode = sourceNode
+    }
+
+    func takeView() -> ContextControllerTakeViewInfo? {
+        return ContextControllerTakeViewInfo(containingItem: .node(self.sourceNode), contentAreaInScreenSpace: mainWindowScreenBounds)
+    }
+
+    func putBack() -> ContextControllerPutBackViewInfo? {
+        return ContextControllerPutBackViewInfo(contentAreaInScreenSpace: mainWindowScreenBounds)
     }
 }
 

@@ -253,7 +253,7 @@ func infoItems(
             }
             // MARK: Lumigram
             for (index, row) in lumigramUserInfoRows(context: context, peerId: user.id, userId: user.id.id._internalGetInt64Value(), datacenterId: (user.photo.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId, isMutualContact: !isMyProfile && user.id != context.account.peerId && user.flags.contains(.mutualContact), strings: presentationData.strings).enumerated() {
-                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20000 + index, label: row.label, text: row.text, action: row.tap == nil ? nil : { _, _ in row.tap?() }, requestLayout: { _ in }))
+                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20000 + index, label: row.label, text: row.text, action: row.action(context), contextAction: row.contextAction(context), requestLayout: { _ in }))
             }
             
             var hasAbout = false
@@ -925,7 +925,7 @@ func infoItems(
         }
     }
     
-    for (index, row) in lumigramGroupInfoRows(context: context, peer: data.peer, strings: presentationData.strings).enumerated() { items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20100 + index, label: row.label, text: row.text, action: row.tap == nil ? nil : { _, _ in row.tap?() }, requestLayout: { _ in })) } // MARK: Lumigram
+    for (index, row) in lumigramGroupInfoRows(context: context, peer: data.peer, strings: presentationData.strings).enumerated() { items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 20100 + index, label: row.label, text: row.text, action: row.action(context), contextAction: row.contextAction(context), requestLayout: { _ in })) } // MARK: Lumigram
     if let peer = data.peer, let members = data.members, case let .shortList(_, memberList) = members {
         var canAddMembers = false
         if case let .legacyGroup(group) = data.peer {
