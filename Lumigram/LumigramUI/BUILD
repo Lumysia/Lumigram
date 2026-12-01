@@ -28,6 +28,7 @@ swift_library(
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/QrCodeUI:QrCodeUI",
         "//submodules/UndoUI:UndoUI",
+        "//submodules/OverlayStatusController:OverlayStatusController",
         "//Lumigram/LumigramPGP:LumigramPGP",
         "//Lumigram/LumigramCore:LumigramCore",
         "//Lumigram/LumigramBase:LumigramBase",

@@ -158,7 +158,11 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   reply, forward and edit panels above the message field, the forward picker, the pinned message bar and a reply
   header in a bubble) and to the in-app banner, so Telegram's own text describes them. Lists of files (shared files,
   search results, downloads) get them through `lumigramListedMessage` in `ListMessageItem`, and the attachment menu
-  doesn't offer encrypted files to send again (`lumigramResendable`). None of them decrypts while it
+  doesn't offer encrypted files to send again (`lumigramResendable`). Every screen opens a message's media through
+  `SharedAccountContext.openChatMessage`, so `lumigramOpenChatMessage` there opens it as the chat shows it, on its own
+  (no gallery or playlist neighbours, which come from storage encrypted), and decrypts a file not decrypted yet first
+  under Telegram's loading indicator; every share sheet starts in `makeShareScreen` or `makeShareController`, where
+  `lumigramShare` hands Photos, Files and other apps the decrypted media (forwarding still goes by message id). None of them decrypts while it
   is laid out: they use the in-memory cache and decrypted media, decrypt the rest on a queue of its own and redraw the
   message with `LumigramEncryptedMedia.redisplay`. A chat that encrypts
   gets the secret chat's title lock (`isSecret` in `ChatListItem`). A forwarded message's signature is checked against

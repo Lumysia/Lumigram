@@ -23,9 +23,9 @@ public final class OpenChatMessageParams {
     public let chatLocation: ChatLocation?
     public let chatFilterTag: EngineMemoryBuffer?
     public let chatLocationContextHolder: Atomic<ChatLocationContextHolder?>?
-    public let message: EngineRawMessage
+    public var message: EngineRawMessage // MARK: Lumigram: opened as the chat shows it
     public let mediaSubject: GalleryMediaSubject?
-    public let standalone: Bool
+    public var standalone: Bool // MARK: Lumigram: opened as the chat shows it
     public let copyProtected: Bool
     public let reverseMessageGalleryOrder: Bool
     public let mode: ChatControllerInteractionOpenMessageMode
@@ -45,8 +45,8 @@ public final class OpenChatMessageParams {
     public let setupTemporaryHiddenMedia: (Signal<Any?, NoError>, Int, EngineRawMedia) -> Void
     public let chatAvatarHiddenMedia: (Signal<EngineMessage.Id?, NoError>, EngineRawMedia) -> Void
     public let actionInteraction: GalleryControllerActionInteraction?
-    public let playlistLocation: PeerMessagesPlaylistLocation?
-    public let gallerySource: GalleryControllerItemSource?
+    public var playlistLocation: PeerMessagesPlaylistLocation? // MARK: Lumigram: opened as the chat shows it
+    public var gallerySource: GalleryControllerItemSource? // MARK: Lumigram: opened as the chat shows it
     public let centralItemUpdated: ((EngineMessage.Id) -> Void)?
     public let navigateToMessageContext: ((EngineMessage) -> Void)?
     public let getSourceRect: (() -> CGRect?)?
