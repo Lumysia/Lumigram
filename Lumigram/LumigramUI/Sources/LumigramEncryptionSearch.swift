@@ -65,9 +65,16 @@ enum LumigramEncryptionSearch {
         }
     }
 
-    /// Notes a long text this device decrypted from a file.
-    static func add(account: Int64, chat: Int64, id: Int32, timestamp: Int32, text: String) {
-        guard self.isOn else {
+    /// Notes what a file this device decrypted says (`LumigramMediaDetails.searchText`), once per `version` of the
+    /// message's file.
+    static func add(account: Int64, chat: Int64, id: Int32, timestamp: Int32, version: Int64, text: String) {
+        guard self.isOn, !text.isEmpty else {
+            return
+        }
+        self.lock.lock()
+        let seen = !self.noted.insert("\(account):\(chat):\(id):\(version)").inserted
+        self.lock.unlock()
+        if seen {
             return
         }
         self.queue.async {
