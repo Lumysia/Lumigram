@@ -241,8 +241,13 @@ public func lumigramDonatesToSiri() -> Bool {
     return !LumigramSettings.shared[.keepChatsOutOfSiri]
 }
 
-/// The chat list's preview of an encrypted message or key message.
-public func lumigramChatListPreview(_ text: String, languageCode: String) -> String {
+/// The chat list's preview: in a chat with hidden previews "New message" while it is unread and nothing after (the
+/// row then has no messages to draw, `lumigramHidesPreview`); otherwise an encrypted message or key message named.
+/// A row standing for one message (a search result) shows it as it is.
+public func lumigramChatListPreview(_ text: String, languageCode: String, account: Int64, chat: Int64, unread: Bool, isMessageRow: Bool) -> String {
+    if !isMessageRow, lumigramHidesPreview(account: account, chat: chat) {
+        return unread ? lumigramNewMessageText(languageCode: languageCode) : ""
+    }
     let strings = LumigramEncryptionStrings(languageCode: languageCode)
     if LumigramEncryption.isMessage(text) || text == LumigramEncryption.mediaFileName {
         return "🔒 " + strings.encryptedMessage

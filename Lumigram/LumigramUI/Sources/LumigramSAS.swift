@@ -158,7 +158,7 @@ enum LumigramSAS {
         return chat != account && LumigramEncryptionEngine.isUserChat(chat) && self.keys(account: account, chat: chat) != nil
     }
 
-    /// The user started emoji verification on a contact's Encryption screen.
+    /// The user started emoji verification on a contact's Privacy screen.
     static func begin(context: AccountContext, chat: Int64) -> Session? {
         let account = context.account.peerId.toInt64()
         guard let keys = self.keys(account: account, chat: chat), let keyPair = try? LumigramPGP.Sas.keyPair() else {

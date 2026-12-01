@@ -1338,6 +1338,7 @@ private final class NotificationServiceHandler {
                             if lumigramSilencesNotification(payloadJson) { // MARK: Lumigram
                                 content.sound = nil
                             }
+                            if lumigramHidesPreview(account: accountPeerId.toInt64(), chat: peerId.toInt64()) { content.title = nil; content.subtitle = nil; content.isLockedMessage = lumigramNewMessageText() } // MARK: Lumigram
 
                             if let storyId {
                                 if isReaction {

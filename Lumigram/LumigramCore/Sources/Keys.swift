@@ -31,6 +31,9 @@ public extension LumigramSettings.Keys {
     /// Strict mode for chats turned on from now: only keys the user trusted get messages, and a changed key waits.
     static let encryptionStrictDefault = LumigramSettings.Key<Bool>("encryptionStrictDefault", default: false)
     static let settingsSync = LumigramSettings.Key<Bool>("settingsSync", default: true)
+    /// Per-chat switches (`LumigramChatOption`): the chats each is on for.
+    static let invisibleInkChats = LumigramSettings.Key<[String]>("invisibleInkChats", default: [])
+    static let hiddenPreviewChats = LumigramSettings.Key<[String]>("hiddenPreviewChats", default: [])
 }
 
 public extension LumigramSettings {
@@ -51,6 +54,10 @@ public extension LumigramSettings {
         }
         sync[Keys.speedBoost.name] = .iCloud
         for key in [Keys.encryptedNotificationText, .encryptionStrictDefault] as [Key<Bool>] {
+            sync[key.name] = .keychain
+        }
+        // Which chats hide their previews or messages says something about them too.
+        for key in [Keys.invisibleInkChats, .hiddenPreviewChats] as [Key<[String]>] {
             sync[key.name] = .keychain
         }
         return sync

@@ -99,7 +99,7 @@ private func showInfo(_ context: AccountContext, note: String, chat: Int64, deta
 
 /// Our items in a message's menu: for an encrypted message, copying the decrypted text and what its lock means; for
 /// encrypted media, what its lock means, or decrypting an OpenPGP file on request; for a key message, turning
-/// encryption on with it, or opening the chat's encryption screen when it changed; for a key pasted by hand, adding it.
+/// encryption on with it, or opening the chat's Privacy screen when it changed; for a key pasted by hand, adding it.
 public func lumigramMessageActions(context: AccountContext, message: EngineRawMessage) -> [ContextMenuItem] {
     let chat = message.id.peerId
     guard LumigramEncryptionEngine.isEncryptableChat(chat.toInt64()) else {
@@ -224,7 +224,7 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
                         LumigramEncryptionStore.shared(account: account).update(owner) { entry in
                             let _ = LumigramEncryptionRules.receiveKey(&entry, fingerprint: pasted.fingerprint, publicKey: pasted.publicKey, messageId: message.id.id, space: LumigramEncryptionEngine.idSpace(message.id.peerId.toInt64()))
                         }
-                        lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(owner)))
+                        lumigramPush(context, lumigramChatPrivacyScreen(context: context, peerId: EnginePeer.Id(owner)))
                     }),
                 ]), on: .root)
             },
@@ -257,7 +257,7 @@ public func lumigramMessageActions(context: AccountContext, message: EngineRawMe
         })
     }
     items.append(menuItem(strings.encryption, icon: "Chat/Context Menu/Info") {
-        lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: owner))
+        lumigramPush(context, lumigramChatPrivacyScreen(context: context, peerId: owner))
     })
     return items
 }
