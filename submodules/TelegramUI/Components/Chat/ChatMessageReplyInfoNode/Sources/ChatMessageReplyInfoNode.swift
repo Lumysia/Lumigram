@@ -523,6 +523,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     }
                 }
                     
+                if !text.isEmpty, lumigramInvisibleInk(account: arguments.context.account.peerId.toInt64(), chat: arguments.parentMessage.id.peerId.toInt64()) { messageEntities = [MessageTextEntity(range: 0 ..< (text as NSString).length, type: .Spoiler)] } // MARK: Lumigram
                 let entities = messageEntities.filter { entity in
                     if case .Strikethrough = entity.type {
                         return true

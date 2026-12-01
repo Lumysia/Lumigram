@@ -34,12 +34,12 @@ public struct LumigramInfoRow {
 
 /// Extra rows for a user's profile: the user id, the data center that holds
 /// their profile photo, the estimated registration month, mutual-contact status,
-/// and the chat's encryption.
+/// and the chat's privacy (encryption, Invisible Ink, Hide Previews).
 public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
     let lumigramStrings = LumigramStrings(strings)
-    let encryption = lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
+    let privacy = lumigramPrivacyInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
     guard LumigramSettings.shared[.showUserInfo] else {
-        return encryption
+        return privacy
     }
     var rows = [LumigramInfoRow(label: lumigramStrings.userId, text: "\(userId)")]
     if let datacenterId {
@@ -54,10 +54,10 @@ public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id,
     if isMutualContact {
         rows.append(LumigramInfoRow(label: "", text: lumigramStrings.mutualContact, copyable: false))
     }
-    return rows + encryption
+    return rows + privacy
 }
 
-/// A group's profile rows: its encryption state; a tap opens the group's encryption screen. Channels get none.
+/// A group's profile rows: its privacy; a tap opens the group's Privacy screen. Channels get none.
 public func lumigramGroupInfoRows(context: AccountContext, peer: EnginePeer?, strings: PresentationStrings) -> [LumigramInfoRow] {
     switch peer {
     case let .channel(channel)?:
@@ -72,5 +72,5 @@ public func lumigramGroupInfoRows(context: AccountContext, peer: EnginePeer?, st
     guard let peerId = peer?.id else {
         return []
     }
-    return lumigramEncryptionInfoRow(context: context, peerId: peerId, strings: LumigramStrings(strings)).map { [$0] } ?? []
+    return lumigramPrivacyInfoRow(context: context, peerId: peerId, strings: LumigramStrings(strings)).map { [$0] } ?? []
 }

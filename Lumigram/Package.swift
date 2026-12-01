@@ -37,6 +37,11 @@ let package = Package(
             "LumigramVerifyNote.swift",
         ]),
         .testTarget(
+            name: "LumigramCoreTests",
+            dependencies: ["LumigramCore", "LumigramBase"],
+            path: "Tests/LumigramCoreTests"
+        ),
+        .testTarget(
             name: "LumigramEncryptionTests",
             dependencies: ["LumigramEncryptionRules", "LumigramBase", "LumigramCore"],
             path: "Tests/LumigramEncryptionTests"

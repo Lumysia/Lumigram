@@ -168,7 +168,7 @@ public enum LumigramEncryptionRules {
     }
 
     /// A group's state: encrypted to the members who get its messages, leaving out the others (they can't read it,
-    /// and the group's Encryption screen and Encryption Info say who); someone joining never stops it. Nobody to
+    /// and the group's Privacy screen and Encryption Info say who); someone joining never stops it. Nobody to
     /// encrypt to stops it. `members` are the other members' entries, nil while the member list isn't known.
     public static func groupState(_ group: LumigramPeerKey, members: [LumigramPeerKey]?, own: LumigramOwnKeyCondition) -> LumigramEncryption.ChatState {
         if group.lost {
@@ -184,7 +184,7 @@ public enum LumigramEncryptionRules {
     }
 
     /// Who started reading a group, or can't any more, since its last encrypted send, remembered in the group's
-    /// entry. On the first send the readers are told (who can't read is on the group's Encryption screen).
+    /// entry. On the first send the readers are told (who can't read is on the group's Privacy screen).
     public static func readerChanges(_ group: inout LumigramPeerKey, reading: Set<Int64>, leftOut: Set<Int64>) -> (sharedKey: [Int64], cantRead: [Int64]) {
         let previousReaders = group.readers.map(Set.init)
         let previousLeftOut = Set(group.leftOut ?? [])

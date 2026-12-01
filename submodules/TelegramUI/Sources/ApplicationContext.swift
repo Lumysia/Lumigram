@@ -33,6 +33,7 @@ import AttachmentUI
 import MinimizedContainer
 import BrowserUI
 import NewsFeedSupport
+import LumigramCore
 
 final class UnauthorizedApplicationContext {
     let sharedContext: SharedAccountContextImpl
@@ -420,7 +421,7 @@ final class AuthorizedApplicationContext {
                                 }
                             }
                             
-                            if inAppNotificationSettings.displayPreviews {
+                            if inAppNotificationSettings.displayPreviews && !lumigramHidesPreview(account: strongSelf.context.account.peerId.toInt64(), chat: firstMessage.id.peerId.toInt64()) { // MARK: Lumigram
                                 let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
                                 strongSelf.notificationController.enqueue(ChatMessageNotificationItem(context: strongSelf.context, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, messages: messages, threadData: threadData, tapAction: {
                                     if let strongSelf = self {
