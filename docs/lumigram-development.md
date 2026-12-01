@@ -163,7 +163,7 @@ encrypted in an encrypted chat and shown as short notes. Nothing is marked verif
 
 Text is never split: `ops::encrypt` returns one armored message or `tooLarge`, and then the text goes through the
 file path below as kind `text`, shown as a text bubble (up to 64 KB, else as a file). The input panel hands such a
-text, and anything for a group, to TelegramCore as one plain piece, which the guard holds back and passes to
+text, and anything for a group, to TelegramCore as one piece with its formatting, which the guard holds back and passes to
 `LumigramEncryptedSend` (fail closed: with no one registered it is refused). What `LumigramEncryptedSend` sends in
 its place is recorded with `LumigramEncryptedChats.decide(.pass)` first, so the guard lets exactly those messages
 through once and never hands them back; a refusal ends in an alert, never in another enqueue. The one-off choices
@@ -171,6 +171,15 @@ work the same way: Send Without Encryption decides the message field's pieces wh
 Send Encrypted text that becomes a file is decided `.encryptOnce`; media prepared later takes the choice at the
 guard. A notification reply to an encrypted group is prepared by `LumigramEncryptedSend.notificationReply`, and
 the app delegate waits for it before telling iOS the reply is done.
+
+Formatting (bold, italic, underline, strikethrough, spoiler, code, pre, quotes, text links, mentions by id, dates and
+custom emoji) rides in the signature too, as the notation `entities@lumigram.lumysia.net`, for a text, a long text
+sent as a file and a caption alike (`LumigramPGP/Sources/Keys/LumigramTextEntities.swift`): a JSON array of
+`[kind, offset, length, argument?]` counted in UTF-16 units, 64-bit ids as strings, at most 16 KB. Links, usernames
+and hashtags aren't carried; the chat finds them again. Reading keeps only entries that fit the text and skips kinds
+it doesn't know, and formatting shows only under the author's signature. `lumigramShownMessage` takes away whatever
+entities the server attached to a message shown in place of its text and adds the signed ones, which the text bubble
+then lays out (our own copy right after sending too). GnuPG reads the plain text, a custom emoji as its own emoji.
 
 Media is one OpenPGP file per message, named `encrypted.pgp` with no thumbnail, so other clients show a file GnuPG
 opens. The literal data is the original file; its name, kind and size ride in signed notations

@@ -75,7 +75,8 @@ enum LumigramEncryptionEngine {
     }
 
     enum Outcome {
-        case decrypted(String, Signer)
+        /// The text, who signed it, and its formatting (only under the author's signature).
+        case decrypted(String, Signer, [MessageTextEntity])
         case failed(String)
     }
 
@@ -280,7 +281,7 @@ enum LumigramEncryptionEngine {
                     var text = message.text
                     if LumigramEncryption.isMessage(text) {
                         let shown = LumigramEncryption.Message(text: text, account: account, chat: chat, author: chat, incoming: true, trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
-                        guard case let .decrypted(decrypted, signer) = self.outcome(shown), signer.isTrusted else {
+                        guard case let .decrypted(decrypted, signer, _) = self.outcome(shown), signer.isTrusted else {
                             continue
                         }
                         text = decrypted
@@ -491,7 +492,7 @@ enum LumigramEncryptionEngine {
         }
         if LumigramEncryption.isMessage(message.text) {
             switch self.outcome(message) {
-            case let .decrypted(text, signer):
+            case let .decrypted(text, signer, _):
                 if let sas = LumigramSAS.Message.parse(text) {
                     if signer.isTrusted {
                         LumigramSAS.shown(sas, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, id: message.id)
@@ -522,6 +523,22 @@ enum LumigramEncryptionEngine {
         return self.showKeyMessage(message)
     }
 
+    /// A message shown as something else (decrypted, a key, a note) as the chat shows it: with the formatting the
+    /// signature of an encrypted one carries, never what came with it from the server, which would be laid over the
+    /// text shown in its place.
+    static func shownMessage(_ message: EngineRawMessage, account: Int64) -> EngineRawMessage {
+        guard LumigramEncryption.isShownInPlace(message.text), self.isEncryptableChat(message.id.peerId.toInt64()) else {
+            return message
+        }
+        var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+        let shown = LumigramEncryption.Message(text: message.text, account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id, timestamp: message.timestamp)
+        // Formatting belongs to the decrypted text as it is, not to a note shown in its place.
+        if LumigramEncryption.isMessage(shown.text), case let .decrypted(text, _, entities) = self.outcome(shown), !entities.isEmpty, self.show(shown)?.text == text {
+            attributes.append(TextEntitiesMessageAttribute(entities: entities))
+        }
+        return message.withUpdatedAttributes(attributes)
+    }
+
     // MARK: Verified in person
 
     static let verifiedMarker = LumigramVerifyNote.marker
@@ -550,7 +567,7 @@ enum LumigramEncryptionEngine {
             return nil
         }
         let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id, timestamp: message.timestamp)
-        guard case let .decrypted(signed, signer)? = self.clearsignedOutcome(inner), signer.isTrusted, let note = LumigramVerifyNote(signed), let own = self.ownKey(account: message.account), let theirs = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).key else {
+        guard case let .decrypted(signed, signer, _)? = self.clearsignedOutcome(inner), signer.isTrusted, let note = LumigramVerifyNote(signed), let own = self.ownKey(account: message.account), let theirs = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).key else {
             return nil
         }
         if message.incoming {
@@ -580,7 +597,7 @@ enum LumigramEncryptionEngine {
         if let notice = self.verifiedNoticeText(message.text, message: message) {
             return LumigramEncryption.Shown(text: notice, mark: LumigramEncryption.signedMark)
         }
-        guard case let .decrypted(text, signer)? = self.clearsignedOutcome(message) else {
+        guard case let .decrypted(text, signer, _)? = self.clearsignedOutcome(message) else {
             return nil
         }
         return LumigramEncryption.Shown(text: text, mark: signer.isTrusted ? LumigramEncryption.signedMark : LumigramEncryption.warningMark)
@@ -596,7 +613,7 @@ enum LumigramEncryptionEngine {
         guard let verified = try? LumigramPGP.verifyClearsigned(message.text, senders: senders.publicKeys) else {
             return nil
         }
-        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, incoming: message.incoming, senders: senders))
+        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, incoming: message.incoming, senders: senders), [])
         self.shown.setObject(ShownBox(outcome), forKey: key)
         return outcome
     }
@@ -626,7 +643,8 @@ enum LumigramEncryptionEngine {
             do {
                 let result = try LumigramPGP.decrypt(message: message.text, secretKey: secretKey, senders: senders.publicKeys, chat: self.chatName(account: message.account, chat: message.chat))
                 self.noteDetails(Details(quantumSafe: result.quantumSafe, recipients: result.recipients), text: message.text)
-                return .decrypted(result.text, self.signer(result.signature, incoming: message.incoming, senders: senders))
+                let signer = self.signer(result.signature, incoming: message.incoming, senders: senders)
+                return .decrypted(result.text, signer, signer.isTrusted ? LumigramEncryptedEntities.entities(result.notations, text: result.text) : [])
             } catch let error as LumigramPGP.Failure where error.code == .notForUs {
                 failure = error.code.rawValue
             } catch let error as LumigramPGP.Failure {
@@ -920,8 +938,9 @@ enum LumigramEncryptionEngine {
     }
 
     /// What to send for `text` in a chat: the text itself, one encrypted message (preceded by our key message after
-    /// our key changed), a file when it doesn't fit one message, or nothing and why. Never several messages.
-    static func outgoing(_ text: String, account: Int64, chat: Int64, strings: LumigramStrings, oneOff: Bool = false) -> Outgoing {
+    /// our key changed) carrying its formatting, a file when it doesn't fit one message, or nothing and why. Never
+    /// several messages.
+    static func outgoing(_ text: String, entities: [MessageTextEntity] = [], account: Int64, chat: Int64, strings: LumigramStrings, oneOff: Bool = false) -> Outgoing {
         // Already OpenPGP (a message or a bare public key pasted in): it goes as it is, never wrapped twice.
         if LumigramEncryption.isMessage(text) || LumigramArmor.isKeyBlock(text) {
             return .plain
@@ -934,7 +953,8 @@ enum LumigramEncryptionEngine {
         case let .keys(own, recipients):
             let message: String
             do {
-                let encrypted = try LumigramPGP.encrypt(text: text, recipients: recipients, secretKey: own.secretKey, chat: self.chatName(account: account, chat: chat))
+                let notations = [LumigramEncryptedEntities.notation(entities, text: text)].compactMap { $0 }
+                let encrypted = try LumigramPGP.encrypt(text: text, recipients: recipients, secretKey: own.secretKey, chat: self.chatName(account: account, chat: chat), notations: notations)
                 message = encrypted.message
             } catch let error as LumigramPGP.Failure where error.code == .tooLarge {
                 return .file
@@ -1206,10 +1226,10 @@ private func lumigramOneOffSend(account: Int64, chat: Int64, plain: Bool, send: 
     lumigramOneOffScope = nil
 }
 
-/// The pieces of a message about to be sent: unchanged, one encrypted message (formatting dropped), or none when
+/// The pieces of a message about to be sent: unchanged, one encrypted message (its formatting inside), or none when
 /// it can't be sent safely, in which case an alert says why and the text stays in the field. Text that doesn't fit
 /// one encrypted message, and anything for a group (whose members are checked again right before sending), goes on
-/// as one piece of plain text: TelegramCore holds it back and hands it to `LumigramEncryptedSend`.
+/// as one piece with its formatting: TelegramCore holds it back and hands it to `LumigramEncryptedSend`.
 private var lumigramWaitingToldOnce = Set<String>()
 
 public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entities: [MessageTextEntity])], context: AccountContext, peerId: EnginePeer.Id?) -> [(text: NSAttributedString, entities: [MessageTextEntity])] {
@@ -1230,8 +1250,8 @@ public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entitie
     }
     let oneOff = LumigramEncryptedChats.takeEncryptOnce(account: account, peerId: chat)
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
-    let text = pieces.map(\.text.string).joined()
-    let whole = [(text: NSAttributedString(string: text), entities: [MessageTextEntity]())]
+    let (text, entities) = LumigramEncryptedEntities.joined(pieces)
+    let whole = [(text: NSAttributedString(string: text), entities: entities)]
     // Waiting for their key sends plain text; the hourglass reads as "pending", so the first such send says so.
     if !oneOff, LumigramEncryptionEngine.isUserChat(chat), LumigramEncryptionEngine.lockState(account: account, chat: chat) == .waiting, lumigramWaitingToldOnce.insert("\(account):\(chat)").inserted {
         lumigramToast(context, strings.notEncryptedYet)
@@ -1239,7 +1259,7 @@ public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entitie
     if LumigramEncryptedGroups.isGroup(chat), LumigramEncryptionEngine.state(account: account, chat: chat) == .on, !LumigramEncryption.isMessage(text) {
         return whole
     }
-    switch LumigramEncryptionEngine.outgoing(text, account: account, chat: chat, strings: strings, oneOff: oneOff) {
+    switch LumigramEncryptionEngine.outgoing(text, entities: entities, account: account, chat: chat, strings: strings, oneOff: oneOff) {
     case .plain:
         return pieces
     case let .encrypted(texts):
