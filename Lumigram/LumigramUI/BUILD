@@ -22,6 +22,7 @@ swift_library(
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/TelegramStringFormatting:TelegramStringFormatting",
         "//submodules/ContextUI:ContextUI",
+        "//submodules/ChatPresentationInterfaceState:ChatPresentationInterfaceState",
         "//submodules/AppBundle:AppBundle",
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/QrCodeUI:QrCodeUI",

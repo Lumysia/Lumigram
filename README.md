@@ -81,6 +81,8 @@ A message's menu also has Forward to Saved Messages, which saves it there in one
 
 Under Chat List, Hide Stories (off) removes the stories bar from the chat list and the swipe to the story camera. It applies after the app restarts.
 
+On-Device AI (on, and only shown where the device can run Apple Intelligence): long-press a chat with 10 or more unread messages for Summarize Unread, or a message for Suggest Replies. Apple's model runs on the phone, encrypted chats included, and nothing is sent anywhere.
+
 Invisible Ink (per chat, on its Privacy screen, off) keeps the chat's messages, photos and videos blurred until you tap them.
 
 ## Profiles

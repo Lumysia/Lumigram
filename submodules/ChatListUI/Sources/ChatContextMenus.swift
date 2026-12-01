@@ -15,6 +15,7 @@ import TelegramPresentationData
 import TelegramStringFormatting
 import ChatTimerScreen
 import NotificationPeerExceptionController
+import LumigramCore
 
 func archiveContextMenuItems(context: AccountContext, group: EngineChatList.Group, chatListController: ChatListControllerImpl?) -> Signal<[ContextMenuItem], NoError> {
     let presentationData = context.sharedContext.currentPresentationData.with({ $0 })
@@ -366,6 +367,7 @@ func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id, promoI
                             }
                         }
                         
+                        if let summarize = lumigramSummarizeAction(account: context.account.peerId.toInt64(), chat: peerId.toInt64(), unread: readCounters.count, languageCode: strings.baseLanguageCode) { items.append(.action(ContextMenuActionItem(text: summarize.title, icon: { theme in generateTintedImage(image: UIImage(systemName: summarize.symbol), color: theme.contextMenu.primaryColor) }, action: { _, f in f(.dismissWithoutContent); summarize.run() }))) } // MARK: Lumigram
                         if !isCommunity {
                             if isUnread {
                                 items.append(.action(ContextMenuActionItem(text: strings.ChatList_Context_MarkAsRead, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/MarkAsRead"), color: theme.contextMenu.primaryColor) }, action: { _, f in

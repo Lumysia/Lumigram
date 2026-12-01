@@ -1644,7 +1644,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
-        actions.append(contentsOf: lumigramMessageActions(context: context, message: message)) // MARK: Lumigram
+        actions.append(contentsOf: lumigramMessageActions(context: context, message: message, interfaceInteraction: data.canReply && !isPinnedMessages ? interfaceInteraction : nil)) // MARK: Lumigram
         if data.canEdit && !isPinnedMessages && !isMigrated {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_MessageDialogEdit, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)

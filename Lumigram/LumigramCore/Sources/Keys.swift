@@ -31,6 +31,8 @@ public extension LumigramSettings.Keys {
     /// Strict mode for chats turned on from now: only keys the user trusted get messages, and a changed key waits.
     static let encryptionStrictDefault = LumigramSettings.Key<Bool>("encryptionStrictDefault", default: false)
     static let settingsSync = LumigramSettings.Key<Bool>("settingsSync", default: true)
+    /// Summaries and suggested replies from Apple's on-device model, where the device can run it.
+    static let onDeviceAI = LumigramSettings.Key<Bool>("onDeviceAI", default: true)
     /// Per-chat switches (`LumigramChatOption`): the chats each is on for.
     static let invisibleInkChats = LumigramSettings.Key<[String]>("invisibleInkChats", default: [])
     static let hiddenPreviewChats = LumigramSettings.Key<[String]>("hiddenPreviewChats", default: [])
@@ -49,7 +51,7 @@ public extension LumigramSettings {
     /// itself, Send with Return (it depends on the keyboard), the Keychain sync choice, and the search index.
     static let sync: [String: Sync] = {
         var sync: [String: Sync] = [:]
-        for key in [Keys.secondsInTimestamps, .deletionEffect, .aiButton, .hideReactions, .nextChannelSwipe, .hideChannelBar, .roundVideoRearCamera, .forwardWithoutNames, .forwardDates, .jumpToFirstMessage, .hideStories, .showUserInfo, .silentPinnedNotifications, .silentMentionNotifications, .linkPreviews, .hideInAppSwitcher, .keepChatsOutOfSiri, .stripFileMetadata, .cleanLinks, .confirmCalls] as [Key<Bool>] {
+        for key in [Keys.secondsInTimestamps, .deletionEffect, .aiButton, .hideReactions, .nextChannelSwipe, .hideChannelBar, .roundVideoRearCamera, .forwardWithoutNames, .forwardDates, .jumpToFirstMessage, .hideStories, .showUserInfo, .silentPinnedNotifications, .silentMentionNotifications, .linkPreviews, .hideInAppSwitcher, .keepChatsOutOfSiri, .stripFileMetadata, .cleanLinks, .confirmCalls, .onDeviceAI] as [Key<Bool>] {
             sync[key.name] = .iCloud
         }
         sync[Keys.speedBoost.name] = .iCloud
