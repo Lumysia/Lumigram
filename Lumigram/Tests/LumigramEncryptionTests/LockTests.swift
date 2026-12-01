@@ -90,15 +90,15 @@ final class LockTests: XCTestCase {
         XCTAssertEqual(LumigramEncryptionStrings(languageCode: "zh-Hans").lock(.encrypted), "已加密")
     }
 
-    func testInputLockOnlyWhereChatsEncrypt() {
+    func testLockOnlyWhereChatsEncrypt() {
         defer {
             LumigramEncryption.lock = nil
         }
         LumigramEncryption.lock = { _, chat in chat == 5 ? .waiting : nil }
         var refreshed = 0
-        XCTAssertEqual(lumigramInputLock(account: 1, chat: 5, isChannel: false, refresh: { refreshed += 1 }), LumigramChatLock.waiting.rawValue)
-        XCTAssertNil(lumigramInputLock(account: 1, chat: 5, isChannel: true, refresh: {}), "channels have no lock")
-        XCTAssertNil(lumigramInputLock(account: 1, chat: 6, isChannel: false, refresh: {}))
+        XCTAssertEqual(lumigramChatLock(account: 1, chat: 5, isChannel: false, refresh: { refreshed += 1 }), LumigramChatLock.waiting.rawValue)
+        XCTAssertNil(lumigramChatLock(account: 1, chat: 5, isChannel: true, refresh: {}), "channels have no lock")
+        XCTAssertNil(lumigramChatLock(account: 1, chat: 6, isChannel: false, refresh: {}))
         LumigramEncryption.lockChanged(account: 1)
         XCTAssertEqual(refreshed, 1)
         LumigramEncryption.lockChanged(account: 2)

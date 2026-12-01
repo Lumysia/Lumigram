@@ -115,8 +115,6 @@ public enum LumigramEncryption {
     /// Set by LumigramUI: whether someone's key in this chat changed and the user hasn't dealt with it yet (Verify,
     /// Trust or Keep Previous Key); the lock carries a warning while it did.
     public static var keyChanged: ((_ account: Int64, _ chat: Int64) -> Bool)?
-    /// Set by LumigramUI: the lock in the message field was tapped.
-    public static var lockTapped: ((_ account: Int64, _ chat: Int64) -> Void)?
 
     private static let refreshLock = NSLock()
     private static var refreshes: [Int64: [Int64: () -> Void]] = [:]
@@ -146,14 +144,14 @@ public enum LumigramChatLock: Int32 {
     case waiting = 1
     case encrypted = 2
 
-    /// Added to the lock's value in the message field while a key change waits for the user.
+    /// Added to the lock's value while a key change waits for the user.
     public static let keyChangedFlag: Int32 = 0x100
 }
 
-/// The lock in a chat's message field, as `ChatTextInputAccessoryItem.lumigramLock`'s value; nil where there is
-/// none (channels have none). `refresh` draws the field again (it holds the chat weakly) when the lock changes
-/// elsewhere.
-public func lumigramInputLock(account: Int64, chat: Int64?, isChannel: Bool, refresh: @escaping () -> Void) -> Int32? {
+/// A chat's lock as a `LumigramChatLock` raw value, with `keyChangedFlag` while a key change waits; nil where there
+/// is none (channels have none). `refresh` (which should hold the chat weakly) runs when the lock may have changed
+/// elsewhere; the latest caller for a chat is the one told.
+public func lumigramChatLock(account: Int64, chat: Int64?, isChannel: Bool, refresh: @escaping () -> Void) -> Int32? {
     guard let chat, !isChannel, let lock = LumigramEncryption.lock?(account, chat) else {
         return nil
     }
@@ -169,14 +167,6 @@ public func lumigramIsDecrypted(_ text: String, account: Int64, chat: Int64, id:
     }
     let message = LumigramEncryption.Message(text: text, account: account, chat: chat, author: nil, incoming: true, trustedSender: false, stableId: 0, id: id)
     return LumigramEncryption.decryptedMediaMark?(message) != nil
-}
-
-/// The lock in the message field was tapped.
-public func lumigramInputLockTapped(account: Int64?, chat: Int64?) {
-    guard let account, let chat else {
-        return
-    }
-    LumigramEncryption.lockTapped?(account, chat)
 }
 
 /// An item of the send button's long-press menu: Send Without Encryption or Send Encrypted.
@@ -231,7 +221,6 @@ public func lumigramEncryptionMark(_ message: LumigramEncryption.Message) -> Str
     return LumigramEncryption.show?(message)?.mark.map { $0 + " " }
 }
 
-/// The message field's placeholder in an encrypted chat.
 /// Whether text typed in a chat may only leave it encrypted (features that would send the draft elsewhere, such as
 /// AI Compose, are off there).
 public func lumigramChatEncrypts(account: Int64?, chat: Int64?) -> Bool {
