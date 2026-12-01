@@ -79,7 +79,7 @@ public enum LumigramArmor {
 /// Chats where text may leave only encrypted: encryption is on there, paused, or can't run right now. LumigramUI
 /// publishes the set per account; TelegramCore reads it to keep drafts on this device and to hand every other way of
 /// sending there (captions, photos and files, the share sheet, forward comments) to LumigramUI, which encrypts it.
-/// Where LumigramUI doesn't run (Siri, the share extension) such sends are refused.
+/// Where LumigramUI doesn't run (Siri, the share extension) such sends are refused; the share sheet asks first.
 public enum LumigramEncryptedChats {
     private static let key = LumigramDefaults.key("encryptedChats")
     private static let lock = NSLock()
@@ -123,6 +123,7 @@ public enum LumigramEncryptedChats {
     /// the user chose Send Encrypted for these.
     public static var encrypt: ((_ account: Int64, _ peerId: Int64, _ messages: [Any], _ oneOff: Bool) -> Void)?
 
+    /// Until when each Send Without Encryption choice holds.
     private static var plainOnce: [String: Date] = [:]
     private static var encryptOnce: [String: Date] = [:]
 
@@ -251,6 +252,8 @@ public enum LumigramEncryptedChats {
     /// harmless), Send Without Encryption doesn't.
     public static let encryptOnceLifetime: TimeInterval = 10 * 60
     public static let plainOnceLifetime: TimeInterval = 60
+    /// The share sheet prepares (converts) everything before it sends, which can take minutes for a long video.
+    public static let shareLifetime: TimeInterval = 10 * 60
 
     /// The confirmed plain send went out or didn't happen: the choice can't apply to a later message.
     public static func clearPlainOnce(account: Int64, peerId: Int64) {
@@ -285,9 +288,9 @@ public enum LumigramEncryptedChats {
     }
 
     /// The user confirmed sending the next message to this chat without encrypting it.
-    public static func allowPlainOnce(account: Int64, peerId: Int64) {
+    public static func allowPlainOnce(account: Int64, peerId: Int64, lifetime: TimeInterval = plainOnceLifetime) {
         self.lock.lock()
-        self.plainOnce["\(account):\(peerId)"] = self.now()
+        self.plainOnce["\(account):\(peerId)"] = self.now().addingTimeInterval(lifetime)
         self.lock.unlock()
     }
 
@@ -295,13 +298,13 @@ public enum LumigramEncryptedChats {
     public static func hasPlainOnce(account: Int64, peerId: Int64) -> Bool {
         self.lock.lock()
         defer { self.lock.unlock() }
-        return self.plainOnce["\(account):\(peerId)"].map { self.now().timeIntervalSince($0) < self.plainOnceLifetime } ?? false
+        return self.plainOnce["\(account):\(peerId)"].map { self.now() < $0 } ?? false
     }
 
     private static func takePlainOnce(account: Int64, peerId: Int64) -> Bool {
         self.lock.lock()
         defer { self.lock.unlock() }
-        let allowed = self.plainOnce.removeValue(forKey: "\(account):\(peerId)").map { self.now().timeIntervalSince($0) < self.plainOnceLifetime } ?? false
+        let allowed = self.plainOnce.removeValue(forKey: "\(account):\(peerId)").map { self.now() < $0 } ?? false
         return allowed
     }
 
