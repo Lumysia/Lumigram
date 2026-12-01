@@ -70,8 +70,10 @@ public enum LumigramEncryption {
         public let id: Int32
         /// When it was sent, as the server says; orders key messages when an id can't.
         public let timestamp: Int32?
+        /// Whose signature it should carry.
+        public let origin: Origin
 
-        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32, id: Int32, timestamp: Int32? = nil) {
+        public init(text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, trustedSender: Bool, stableId: UInt32, id: Int32, timestamp: Int32? = nil, origin: Origin = .author) {
             self.text = text
             self.account = account
             self.chat = chat
@@ -81,7 +83,15 @@ public enum LumigramEncryption {
             self.stableId = stableId
             self.id = id
             self.timestamp = timestamp
+            self.origin = origin
         }
+    }
+
+    public enum Origin: Hashable {
+        /// Written by its author in this chat.
+        case author
+        /// Forwarded from someone, nil when the forward hides who.
+        case forwarded(from: Int64?)
     }
 
     public enum ChatState {

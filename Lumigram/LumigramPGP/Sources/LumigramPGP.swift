@@ -53,6 +53,16 @@ public enum LumigramPGP {
         case unknownSigner(issuer: String?)
         /// Names an expected sender's key but doesn't verify.
         case bad
+
+        /// The expected sender's key that made a valid signature, wherever it was written.
+        public var fingerprint: String? {
+            switch self {
+            case let .verified(fingerprint, _), let .readdressed(fingerprint):
+                return fingerprint
+            case .unsigned, .unknownSigner, .bad:
+                return nil
+            }
+        }
     }
 
     public struct Decrypted {

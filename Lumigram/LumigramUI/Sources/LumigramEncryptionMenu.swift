@@ -41,6 +41,10 @@ private func signerNote(_ signer: LumigramEncryptionEngine.Signer, strings: Lumi
         return strings.signedByOther
     case .bad:
         return strings.badSignature
+    case .forwardedAuthor:
+        return strings.signedByForwardAuthor
+    case .forwardedUnchecked:
+        return strings.forwardUnchecked
     }
 }
 
@@ -115,13 +119,13 @@ private func encryptionActions(context: AccountContext, message: EngineRawMessag
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
     let account = context.account.peerId.toInt64()
     let incoming = message.flags.contains(.Incoming)
-    let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat.toInt64(), author: message.author?.id.toInt64(), incoming: incoming, trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id)
+    let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat.toInt64(), author: message.author?.id.toInt64(), incoming: incoming, trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id, origin: LumigramEncryptionEngine.origin(message))
     switch LumigramEncryptedMedia.status(message, context: context) {
     case let .decrypted(trusted):
         let record = LumigramEncryptedMedia.record(message, context: context)
         var items = [
             menuItem(strings.encryptionInfo, icon: "Chat/Context Menu/Info") {
-                let note = trusted ? (incoming ? strings.signedByPartner : strings.signedByYou) : strings.signedByOther
+                let note = record.map { signerNote(LumigramEncryptedMedia.signer($0, message: message, account: account), strings: strings) } ?? (trusted ? (incoming ? strings.signedByPartner : strings.signedByYou) : strings.signedByOther)
                 showInfo(context, note: note, chat: chat.toInt64(), details: record.map { LumigramEncryptionEngine.Details(quantumSafe: $0.quantumSafe ?? false, recipients: $0.recipients ?? []) })
             },
         ]

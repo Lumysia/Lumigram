@@ -326,6 +326,14 @@ public enum LumigramEncryptionRules {
         return nil
     }
 
+    /// Whether a forwarded message that decrypted carries the lock rather than the warning. Forwarding re-sends it,
+    /// so a signature naming the chat it was written in counts too. When the forward names its author and their key
+    /// is known, the signature must be theirs; when it hides them, or their key isn't known, there is nothing to check
+    /// it against and the lock stands for the encryption alone.
+    public static func forwardShowsLock(authorKeyKnown: Bool, signer: LumigramSignerKey?) -> Bool {
+        return !authorKeyKnown || signer == .theirs
+    }
+
     /// Whether a change to someone's entry changes how their messages and key messages look (lock marks, key
     /// bubbles), so the chats showing them draw them again. A newer copy of the same key doesn't.
     public static func changesShownMessages(_ before: LumigramPeerKey, _ after: LumigramPeerKey) -> Bool {

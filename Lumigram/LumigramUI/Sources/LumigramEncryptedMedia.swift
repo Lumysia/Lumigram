@@ -44,6 +44,8 @@ enum LumigramEncryptedMedia {
         var text: String?
         /// The fingerprint of the key that signed it (verified), so its mark follows that key's state later.
         var signer: String?
+        /// The signature named another chat: written there and sent on here.
+        var resent: Bool?
         /// The formatting of `text` or of the caption, as carried (`LumigramTextEntity`), shown only while the signer
         /// is the author's key.
         var entities: String?
@@ -384,20 +386,38 @@ enum LumigramEncryptedMedia {
         }
     }
 
-    /// Whether the file's signer counts as the author's key now: it follows Trust, a key change or Forget, which
-    /// redraws the message (records from before `signer` was kept use what was known when it was decrypted).
-    private static func isTrusted(_ record: Record, message: EngineRawMessage, account: Int64) -> Bool {
-        guard let signer = record.signer else {
-            return record.trusted
-        }
-        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: true, stableId: message.stableId, id: message.id.id)
+    /// Who signed the file shown in `message`, by the key that signed it now: it follows Trust, a key change or
+    /// Forget, which redraws the message (records from before `signer` was kept use what was known when it was
+    /// decrypted).
+    static func signer(_ record: Record, message: EngineRawMessage, account: Int64) -> LumigramEncryptionEngine.Signer {
+        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: true, stableId: message.stableId, id: message.id.id, origin: LumigramEncryptionEngine.origin(message))
         LumigramShownMessages.shared.note(account: account, chat: shown.chat, id: shown.id, author: shown.incoming ? shown.author : account)
-        return LumigramEncryptionEngine.senders(for: shown).match(signer) == .theirs
+        let senders = LumigramEncryptionEngine.senders(for: shown)
+        let key = record.signer.flatMap(senders.match)
+        if case .forwarded = shown.origin {
+            return LumigramEncryptionEngine.forwardedSigner(key, senders: senders)
+        }
+        if !shown.incoming {
+            return key == .theirs ? .own : .forwardedUnchecked
+        }
+        guard record.signer != nil else {
+            return record.trusted ? .partner : .other
+        }
+        switch key {
+        case .theirs?:
+            return record.resent == true ? .readdressed : .partner
+        case .newKey?:
+            return .newKey
+        case .notTrusted?:
+            return .notTrusted
+        case nil:
+            return .other
+        }
     }
 
     private static func substituted(_ message: EngineRawMessage, account: Int64, record stored: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
         var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-        let trusted = self.isTrusted(stored, message: message, account: account)
+        let trusted = self.signer(stored, message: message, account: account).isTrusted
         var record = stored
         record.details = stored.details.validated(signedByAuthor: trusted)
         if trusted, let value = stored.entities {
@@ -524,7 +544,7 @@ enum LumigramEncryptedMedia {
         let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .file, reference: reference).start(error: { _ in
             self.setState(key, .failed("fetch"))
         })
-        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
+        let shown = LumigramEncryption.Message(text: "", account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id, origin: LumigramEncryptionEngine.origin(message))
         let _ = (mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: false))
         |> filter { $0.complete }
         |> take(1)
@@ -579,10 +599,6 @@ enum LumigramEncryptedMedia {
         let described = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
             ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
         let trusted: Bool
-        var signer: String?
-        if case let .verified(fingerprint, _) = result.signature {
-            signer = fingerprint
-        }
         if case let .verified(fingerprint, _) = result.signature, senders.match(fingerprint) == .theirs {
             trusted = true
         } else {
@@ -601,7 +617,11 @@ enum LumigramEncryptedMedia {
                 details.kind = .file
             }
         }
-        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText, signer: signer, entities: notations[LumigramTextEntity.notation])
+        var resent: Bool?
+        if case .readdressed = result.signature {
+            resent = true
+        }
+        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText, signer: result.signature.fingerprint, resent: resent, entities: notations[LumigramTextEntity.notation])
         guard let recordData = try? JSONEncoder().encode(record) else {
             try? FileManager.default.removeItem(atPath: output)
             return .failure("internal")

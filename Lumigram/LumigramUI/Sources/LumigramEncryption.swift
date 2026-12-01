@@ -68,9 +68,13 @@ enum LumigramEncryptionEngine {
         /// Their key, but written for someone else and re-encrypted to us.
         case readdressed
         case unsigned, other, bad
+        /// Forwarded, signed by the key of the person it names as its author.
+        case forwardedAuthor
+        /// Forwarded from someone hidden, or whose key we don't have: nothing to check the signature against.
+        case forwardedUnchecked
 
         var isTrusted: Bool {
-            return self == .partner || self == .partnerUnaddressed || self == .own
+            return self == .partner || self == .partnerUnaddressed || self == .own || self == .forwardedAuthor || self == .forwardedUnchecked
         }
     }
 
@@ -320,6 +324,11 @@ enum LumigramEncryptionEngine {
         return own.info.pq == true ? own.info.fingerprint + "+pq" : own.info.fingerprint
     }
 
+    /// Whose signature a message should carry.
+    static func origin(_ message: EngineRawMessage) -> LumigramEncryption.Origin {
+        return message.forwardInfo.map { LumigramEncryption.Origin.forwarded(from: $0.author?.id.toInt64()) } ?? .author
+    }
+
     static func isUserChat(_ peerId: Int64) -> Bool {
         return EnginePeer.Id(peerId).namespace == Namespaces.Peer.CloudUser
     }
@@ -522,7 +531,7 @@ enum LumigramEncryptionEngine {
             return message
         }
         var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-        let shown = LumigramEncryption.Message(text: message.text, account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id, timestamp: message.timestamp)
+        let shown = LumigramEncryption.Message(text: message.text, account: account, chat: message.id.peerId.toInt64(), author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil && !message.attributes.contains(where: { $0 is InlineBotMessageAttribute }), stableId: message.stableId, id: message.id.id, timestamp: message.timestamp, origin: self.origin(message))
         // Formatting belongs to the decrypted text as it is, not to a note shown in its place.
         if LumigramEncryption.isMessage(shown.text), case let .decrypted(text, _, entities) = self.outcome(shown), !entities.isEmpty, self.show(shown)?.text == text {
             attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -557,7 +566,7 @@ enum LumigramEncryptionEngine {
         guard LumigramEncryptionEngine.isUserChat(message.chat), message.chat != message.account, LumigramEncryption.isClearsigned(text) else {
             return nil
         }
-        let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id, timestamp: message.timestamp)
+        let inner = LumigramEncryption.Message(text: text, account: message.account, chat: message.chat, author: message.author, incoming: message.incoming, trustedSender: message.trustedSender, stableId: message.stableId, id: message.id, timestamp: message.timestamp, origin: message.origin)
         guard case let .decrypted(signed, signer, _)? = self.clearsignedOutcome(inner), signer.isTrusted, let note = LumigramVerifyNote(signed), let own = self.ownKey(account: message.account), let theirs = LumigramEncryptionStore.shared(account: message.account).peer(message.chat).key else {
             return nil
         }
@@ -604,13 +613,13 @@ enum LumigramEncryptionEngine {
         guard let verified = try? LumigramPGP.verifyClearsigned(message.text, senders: senders.publicKeys) else {
             return nil
         }
-        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, incoming: message.incoming, senders: senders), [])
+        let outcome = Outcome.decrypted(verified.text, self.signer(verified.signature, message: message, senders: senders), [])
         self.shown.setObject(ShownBox(outcome), forKey: key)
         return outcome
     }
 
     private static func cacheKey(_ message: LumigramEncryption.Message) -> NSString {
-        return "\(message.account):\(message.chat):\(message.stableId):\(message.text.hashValue)" as NSString
+        return "\(message.account):\(message.chat):\(message.stableId):\(message.origin):\(message.text.hashValue)" as NSString
     }
 
     /// Decrypts once per message and keeps the result in memory only (cleared when the app goes to the background).
@@ -634,7 +643,7 @@ enum LumigramEncryptionEngine {
             do {
                 let result = try LumigramPGP.decrypt(message: message.text, secretKey: secretKey, senders: senders.publicKeys, chat: self.chatName(account: message.account, chat: message.chat))
                 self.noteDetails(Details(quantumSafe: result.quantumSafe, recipients: result.recipients), text: message.text)
-                let signer = self.signer(result.signature, incoming: message.incoming, senders: senders)
+                let signer = self.signer(result.signature, message: message, senders: senders)
                 return .decrypted(result.text, signer, signer.isTrusted ? LumigramEncryptedEntities.entities(result.notations, text: result.text) : [])
             } catch let error as LumigramPGP.Failure where error.code == .notForUs {
                 failure = error.code.rawValue
@@ -654,20 +663,30 @@ enum LumigramEncryptionEngine {
     }
 
     /// Who may have signed `message`: for their messages the author's key, whether or not the chat encrypts now,
-    /// the keys they used before and a changed key waiting for the user; ours for our own messages.
+    /// the keys they used before and a changed key waiting for the user; ours for our own messages. A forwarded
+    /// message is checked against whoever its forward header names.
     static func senders(for message: LumigramEncryption.Message) -> Senders {
-        if !message.incoming {
-            guard let own = self.ownKey(account: message.account) else {
-                return Senders(publicKeys: [], match: { _ in nil })
+        let none = Senders(publicKeys: [], match: { _ in nil })
+        let store = LumigramEncryptionStore.shared(account: message.account)
+        if case let .forwarded(from) = message.origin {
+            guard let from else {
+                return none
             }
-            let ours = Set([own.info.fingerprint] + own.older.map(\.fingerprint))
-            return Senders(publicKeys: [own.info.publicKey] + own.older.map(\.publicKey), match: { ours.contains($0) ? .theirs : nil })
+            if from == message.account {
+                return self.ownSenders(account: message.account)
+            }
+            let entry = store.peer(from)
+            return Senders(publicKeys: LumigramEncryptionRules.signatureKeys(entry).map(\.publicKey), match: { fingerprint in
+                LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: false)
+            })
+        }
+        if !message.incoming {
+            return self.ownSenders(account: message.account)
         }
         guard let author = message.author else {
-            return Senders(publicKeys: [], match: { _ in nil })
+            return none
         }
         // In a group the author's own entry holds their key; in a one-to-one chat that is the chat's entry.
-        let store = LumigramEncryptionStore.shared(account: message.account)
         let entry = store.peer(LumigramEncryptedGroups.isGroup(message.chat) ? author : message.chat)
         let strict = store.peer(message.chat).strict
         return Senders(publicKeys: LumigramEncryptionRules.signatureKeys(entry).map(\.publicKey), match: { fingerprint in
@@ -675,12 +694,30 @@ enum LumigramEncryptionEngine {
         })
     }
 
-    private static func signer(_ signature: LumigramPGP.Signature, incoming: Bool, senders: Senders) -> Signer {
+    private static func ownSenders(account: Int64) -> Senders {
+        guard let own = self.ownKey(account: account) else {
+            return Senders(publicKeys: [], match: { _ in nil })
+        }
+        let ours = Set([own.info.fingerprint] + own.older.map(\.fingerprint))
+        return Senders(publicKeys: [own.info.publicKey] + own.older.map(\.publicKey), match: { ours.contains($0) ? .theirs : nil })
+    }
+
+    private static func signer(_ signature: LumigramPGP.Signature, message: LumigramEncryption.Message, senders: Senders) -> Signer {
+        if case .forwarded = message.origin {
+            return self.forwardedSigner(signature.fingerprint.flatMap(senders.match), senders: senders)
+        }
+        if !message.incoming {
+            // What we sent: ours, or a copy of someone else's message (forwarded without their name).
+            if case .bad = signature {
+                return .bad
+            }
+            return signature.fingerprint.flatMap(senders.match) == .theirs ? .own : .forwardedUnchecked
+        }
         switch signature {
         case let .verified(fingerprint, addressed):
             switch senders.match(fingerprint) {
             case .theirs?:
-                return !incoming ? .own : (addressed ? .partner : .partnerUnaddressed)
+                return addressed ? .partner : .partnerUnaddressed
             case .notTrusted?:
                 return .notTrusted
             case .newKey?:
@@ -697,6 +734,15 @@ enum LumigramEncryptionEngine {
         case .bad:
             return .bad
         }
+    }
+
+    /// A forwarded message's signer, from the key that made a valid signature (`signerKey`), nil for none.
+    static func forwardedSigner(_ signerKey: LumigramSignerKey?, senders: Senders) -> Signer {
+        let known = !senders.publicKeys.isEmpty
+        guard LumigramEncryptionRules.forwardShowsLock(authorKeyKnown: known, signer: signerKey) else {
+            return .other
+        }
+        return known ? .forwardedAuthor : .forwardedUnchecked
     }
 
     /// The armored public key block in a message, if it has exactly one.
