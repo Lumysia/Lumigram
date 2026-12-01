@@ -137,7 +137,7 @@ enum LumigramEncryptedSend {
     }
 
     private static func encrypted(_ message: EnqueueMessage, context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings, oneOff: Bool) -> Signal<[EnqueueMessage], Refusal> {
-        guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, _, _) = message else {
+        guard case let .message(text, attributes, _, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, _) = message else {
             return .single([message])
         }
         // A formatted message, an inline bot's result (posted by the server) or a message as someone else can't be
@@ -147,53 +147,55 @@ enum LumigramEncryptedSend {
         }
         // A quote would go to the server as plain text: the reply keeps only which message it answers.
         let reply = replyToMessageId.map { EngineMessageReplySubject(messageId: $0.messageId, quote: nil, innerSubject: $0.innerSubject) }
-        let make = { (text: String, media: AnyMediaReference?) -> EnqueueMessage in
-            return .message(text: text, attributes: self.kept(attributes), inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: reply, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        // The message that stands for this one carries its correlation id: the chat waits for it to show up to run
+        // the send animation and close the sheet it was sent from (a picker, the paste preview).
+        let make = { (text: String, media: AnyMediaReference?, standsForIt: Bool) -> EnqueueMessage in
+            return .message(text: text, attributes: self.kept(attributes), inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: reply, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: standsForIt ? correlationId : nil, bubbleUpEmojiOrStickersets: [])
         }
         let account = context.account.peerId.toInt64()
-        let texts = { (text: String) -> Signal<[EnqueueMessage], Refusal> in
+        let texts = { (text: String, standsForIt: Bool) -> Signal<[EnqueueMessage], Refusal> in
             if text.isEmpty {
                 return .single([])
             }
             switch LumigramEncryptionEngine.outgoing(text, account: account, chat: peerId.toInt64(), strings: strings, oneOff: oneOff) {
             case .plain:
-                return .single([make(text, nil)])
+                return .single([make(text, nil, standsForIt)])
             case let .encrypted(texts):
-                return .single(texts.map { make($0, nil) })
+                return .single(texts.enumerated().map { make($1, nil, standsForIt && $0 == texts.count - 1) })
             case .file:
                 return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, text: text, strings: strings, oneOff: oneOff)
                 |> map { encrypted -> [EnqueueMessage] in
-                    let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
-                    return keyMessages + [make("", .standalone(media: encrypted.file))]
+                    let keyMessages = encrypted.keyMessage.map { [make($0, nil, false)] } ?? []
+                    return keyMessages + [make("", .standalone(media: encrypted.file), standsForIt)]
                 }
             case let .refused(reason):
                 return .fail(Refusal(reason: reason))
             }
         }
         guard let mediaReference else {
-            return texts(text)
+            return texts(text, true)
         }
         let media = mediaReference.media
         if let file = media as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType), self.isEncryptedContainer(file, context: context) {
             // OpenPGP already (checked by its content, not its name): the file goes as it is, and a caption as its
             // own encrypted message after it. Anything else named .pgp/.gpg/.asc is encrypted like any file.
-            return texts(text) |> map { captions in [make("", mediaReference)] + captions }
+            return texts(text, false) |> map { captions in [make("", mediaReference, true)] + captions }
         }
         if let map = media as? TelegramMediaMap {
             if map.liveBroadcastingTimeout != nil {
                 return .fail(Refusal(reason: strings.liveLocationRefused))
             }
-            return texts(self.locationText(map, caption: text))
+            return texts(self.locationText(map, caption: text), true)
         }
         if let contact = media as? TelegramMediaContact {
-            return texts(self.contactText(contact, caption: text))
+            return texts(self.contactText(contact, caption: text), true)
         }
         // A timer or view-once can't be kept: the receiving Lumigram shows its own decrypted copy.
         if (media is TelegramMediaImage || media is TelegramMediaFile) && !attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute }) {
             return LumigramEncryptedMedia.encrypt(context: context, peerId: peerId, media: mediaReference, caption: text, strings: strings, oneOff: oneOff)
             |> map { encrypted -> [EnqueueMessage] in
-                let keyMessages = encrypted.keyMessage.map { [make($0, nil)] } ?? []
-                return keyMessages + [make("", .standalone(media: encrypted.file))]
+                let keyMessages = encrypted.keyMessage.map { [make($0, nil, false)] } ?? []
+                return keyMessages + [make("", .standalone(media: encrypted.file), true)]
             }
         }
         return .fail(Refusal(reason: strings.cantEncryptThis))
