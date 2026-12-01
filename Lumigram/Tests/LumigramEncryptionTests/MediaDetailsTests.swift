@@ -98,6 +98,19 @@ final class MediaDetailsTests: XCTestCase {
         XCTAssertEqual(kept.validated(signedByAuthor: false).kind, .file)
     }
 
+    /// A decrypted file is found by what its sender wrote or named, never by the names Lumigram fills in.
+    func testSearchTextIsWhatTheSenderWroteOrNamed() {
+        let file = LumigramMediaDetails(kind: .file, mimeType: "application/pdf")
+        XCTAssertEqual(file.searchText(name: "Lease 2027.pdf", caption: "signed copy", text: nil), "signed copy\nLease 2027.pdf")
+        XCTAssertEqual(file.searchText(name: "file", caption: "", text: nil), "")
+        let song = LumigramMediaDetails(kind: .audio, mimeType: "audio/mpeg", title: "Clair de lune", performer: "Debussy")
+        XCTAssertEqual(song.searchText(name: "track01.mp3", caption: "", text: nil), "track01.mp3\nClair de lune\nDebussy")
+        XCTAssertEqual(LumigramMediaDetails(kind: .video, mimeType: "video/mp4").searchText(name: "video.mp4", caption: "", text: nil), "")
+        XCTAssertEqual(LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg").searchText(name: "IMG_0001.jpg", caption: "海边", text: nil), "海边", "a photo's name is the camera's, not the sender's")
+        XCTAssertEqual(LumigramMediaDetails(kind: .voice, mimeType: "audio/ogg").searchText(name: "voice.ogg", caption: "", text: nil), "")
+        XCTAssertEqual(LumigramMediaDetails(kind: .text, mimeType: "text/plain").searchText(name: "message.txt", caption: "", text: "a long letter"), "a long letter")
+    }
+
     /// Telegram draws any file of the animated sticker type as a sticker, so only a sticker keeps that type.
     func testOnlyAStickerIsDrawnAsASticker() {
         XCTAssertEqual(LumigramMediaDetails(kind: .file, mimeType: "application/x-tgsticker").validated(signedByAuthor: true).mimeType, "application/octet-stream")
