@@ -347,6 +347,45 @@ public enum LumigramEncryptionRules {
         return look(before) != look(after)
     }
 
+    /// How far decrypting a message's encrypted file got.
+    public enum Decryption: Equatable {
+        case notStarted
+        case working
+        case failed
+        case done(copyKept: Bool)
+    }
+
+    /// What our own message shows once it is sent, when it had a file the chat decrypted (or was decrypting) while
+    /// it was being sent.
+    public enum SentCopy: Equatable {
+        /// The copy decrypted while sending becomes the sent message's.
+        case takeOver
+        /// That decryption is still running, and shows the message again under its new id when it ends.
+        case wait
+        /// Decrypt the sent file itself, now: the earlier attempt left nothing to show.
+        case decrypt
+    }
+
+    /// Sending gives our message the server's id and the server's copy of its encrypted file: the same bytes under
+    /// another file id, so what was decrypted for the message before (`earlier`) still holds. `nil` when the message
+    /// isn't such a sent copy: it was not being sent (`wasBeingSent`, a local id), it still has the id it had then
+    /// (`sameId`), its file differs in size, or nothing was decrypted for it.
+    public static func sentCopy(wasBeingSent: Bool, sameId: Bool, sizeThen: Int64?, sizeNow: Int64?, earlier: Decryption) -> SentCopy? {
+        guard wasBeingSent, !sameId, let sizeThen, let sizeNow, sizeThen == sizeNow else {
+            return nil
+        }
+        switch earlier {
+        case .notStarted:
+            return nil
+        case .working:
+            return .wait
+        case .failed, .done(copyKept: false):
+            return .decrypt
+        case .done(copyKept: true):
+            return .takeOver
+        }
+    }
+
     /// Whether an encrypted file near the screen is decrypted without a tap: only in a chat that encrypts (or for our
     /// own file), once it is on this device, or when it fits the most generous of Telegram's automatic download limits
     /// on for this chat and network (`autoDownloadLimits`: photos, videos, files; what the file holds is hidden, and
