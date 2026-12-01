@@ -125,8 +125,8 @@ public enum LumigramEncryption {
     /// Set by LumigramUI: whether someone's key in this chat changed and the user hasn't dealt with it yet (Verify,
     /// Trust or Keep Previous Key); the lock carries a warning while it did.
     public static var keyChanged: ((_ account: Int64, _ chat: Int64) -> Bool)?
-    /// Set by LumigramUI: a chat list row's messages (Telegram's, typed `Any` here) as the chat shows them, from what
-    /// is decrypted already; the row is drawn again once the rest is.
+    /// Set by LumigramUI: messages described in a line (Telegram's, typed `Any` here) as the chat shows them, from
+    /// what is decrypted already; they are drawn again once the rest is.
     public static var preview: ((_ messages: [Any], _ context: AnyObject) -> [Any])?
 
     private static let refreshLock = NSLock()
@@ -205,8 +205,8 @@ public func lumigramSendMenuItems(account: Int64, chat: Int64?) -> [LumigramSend
     return LumigramEncryption.sendMenu?(account, chat) ?? []
 }
 
-/// A reply header's text for an encrypted message, or for a long one sent as a file: its decrypted text, nil to
-/// show the message as Telegram would.
+/// An encrypted message's text, or a long one's sent as a file, read now: its decrypted text, nil to take the
+/// message as Telegram would.
 public func lumigramReplyText(_ text: String, account: Int64, chat: Int64, author: Int64?, incoming: Bool, stableId: UInt32, id: Int32, languageCode: String) -> String? {
     let message = LumigramEncryption.Message(text: text, account: account, chat: chat, author: author, incoming: incoming, trustedSender: true, stableId: stableId, id: id)
     if LumigramEncryption.isMessage(text) || LumigramEncryption.isClearsigned(text) {
@@ -249,8 +249,9 @@ public func lumigramDonatesToSiri() -> Bool {
     return !LumigramSettings.shared[.keepChatsOutOfSiri]
 }
 
-/// A chat list row's messages as the chat shows them (`LumigramEncryption.preview`): decrypted text with its
-/// formatting and decrypted media, which Telegram's row then describes as it does any message.
+/// Messages Telegram describes in a line (a chat list row, the reply, forward and edit panels, the pinned message, a
+/// reply header) as the chat shows them (`LumigramEncryption.preview`): decrypted text with its formatting and
+/// decrypted media, which Telegram then describes as it does any message. Never decrypts on the caller's thread.
 public func lumigramPreviewMessages<T>(_ messages: [T], context: AnyObject) -> [T] {
     return LumigramEncryption.preview?(messages, context) as? [T] ?? messages
 }
