@@ -1,14 +1,12 @@
-#if canImport(UIKit)
 import Foundation
 import UIKit
+import LumigramCore
 
-// The lock in the message field (`ChatTextInputAccessoryItem.lumigramLock`): a symbol tinted like the field's
-// other buttons, which the button does with any template image.
+// The chat's lock: a template symbol the bar's button tints like its other icons.
 //
-// The field's own icons are fixed bitmaps on a 24 pt canvas with about 20 pt of ink and a 1.67 pt line. The
-// button sizes its frame from the image it showed before and only then swaps in the new one, so an image whose
-// size changes with the state gets stretched into the old one's frame. Every state is therefore drawn at its own
-// aspect ratio onto one canvas size, with the lock's body in the same place whether closed or open.
+// Every state is drawn at its own aspect ratio onto one canvas size, with the lock's body in the same place whether
+// closed or open, so switching states never moves or stretches it: the closed lock is narrower than the open one,
+// and a frame sized from one state would squeeze the other.
 
 private let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium)
 private let badgeConfiguration = UIImage.SymbolConfiguration(pointSize: 9.0, weight: .semibold)
@@ -18,7 +16,7 @@ private var lockImages: [Int32: UIImage] = [:]
 /// The lock's symbol for a `LumigramChatLock` raw value: closed when encrypted, open when not, an hourglass while
 /// waiting for their key, with a warning badge while a key change waits for the user (until Verify, Trust or Keep
 /// Previous Key).
-public func lumigramLockImage(_ value: Int32) -> UIImage? {
+func lumigramLockImage(_ value: Int32) -> UIImage? {
     if let image = lockImages[value] {
         return image
     }
@@ -64,9 +62,7 @@ public func lumigramLockImage(_ value: Int32) -> UIImage? {
 }
 
 /// What VoiceOver says for the lock.
-public func lumigramLockLabel(_ value: Int32, languageCode: String) -> String {
-    let strings = LumigramEncryptionStrings(languageCode: languageCode)
+func lumigramLockLabel(_ value: Int32, strings: LumigramEncryptionStrings) -> String {
     let text = strings.lock(LumigramChatLock(rawValue: value & ~LumigramChatLock.keyChangedFlag) ?? .notEncrypted)
     return value & LumigramChatLock.keyChangedFlag != 0 ? text + ", " + strings.keyChanged : text
 }
-#endif

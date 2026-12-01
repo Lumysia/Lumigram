@@ -372,7 +372,7 @@ func lumigramStatusLine(account: Int64, chat: Int64, strings: LumigramStrings) -
     }
 }
 
-/// The switch at the top of a chat's Privacy screen: the same as the lock in its message field.
+/// The switch at the top of a chat's Privacy screen: the same as the lock in its top bar.
 private func encryptionSwitch(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings, handle: LumigramListScreenHandle) -> LumigramListSection {
     let account = context.account.peerId.toInt64()
     let lock = LumigramEncryptionEngine.lockState(account: account, chat: peerId.toInt64()) ?? .notEncrypted

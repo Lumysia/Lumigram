@@ -138,15 +138,6 @@ enum LumigramEncryptionEngine {
                 }
             })
         }
-        LumigramEncryption.lockTapped = { account, chat in
-            let _ = (sharedContext.activeAccountContexts
-            |> take(1)
-            |> deliverOnMainQueue).start(next: { _, accounts, _ in
-                if let context = accounts.first(where: { $0.1.account.peerId.toInt64() == account })?.1 {
-                    lumigramToggleEncryption(context: context, peerId: EnginePeer.Id(chat))
-                }
-            })
-        }
         // Plaintext a decryption left in the temporary directory when the app was stopped mid-way.
         let temporary = NSTemporaryDirectory()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary)) ?? [] where name.hasPrefix("lumigram-") {
@@ -1116,7 +1107,7 @@ func lumigramAlert(_ sharedContext: SharedAccountContext, _ text: String) {
     ]), on: .root)
 }
 
-/// The lock, from the message field, the Privacy screen or a key message: Encrypted or Waiting turns off (their
+/// The lock, from the chat's top bar, the Privacy screen or a key message: Encrypted or Waiting turns off (their
 /// key and trust stay); Not encrypted turns on. Turning on sends our key unless it went there already; when their
 /// key isn't known yet that is an invitation, asked once. Without a key on this device the same question creates it.
 func lumigramToggleEncryption(context: AccountContext, peerId: EnginePeer.Id, completion: @escaping () -> Void = {}) {

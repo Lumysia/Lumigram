@@ -7315,7 +7315,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     self.interfaceInteraction?.openPremiumGift()
                 case .suggestPost:
                     self.interfaceInteraction?.openSuggestPost(nil, .default)
-                case .lumigramLock: lumigramInputLockTapped(account: self.context?.account.peerId.toInt64(), chat: self.presentationInterfaceState?.chatLocation.peerId?.toInt64()) // MARK: Lumigram
                 }
                 break
             }
