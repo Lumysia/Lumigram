@@ -239,6 +239,10 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
                 LumigramSettings.shared[.encryptionKeySync] = !value
                 let _ = LumigramEncryptionEngine.applySyncSetting(account: account)
                 lumigramAlert(context, strings.syncFailed)
+            } else if value {
+                LumigramEncryptionEngine.pullSynced(sharedContext: context.sharedContext)
+            } else {
+                LumigramSyncKeychain.removeOwn(account: nil)
             }
             handle.reload()
         }
@@ -291,37 +295,47 @@ func lumigramEncryptionKeyScreen(context: AccountContext) -> ViewController {
 
 // MARK: Reset
 
-/// Reset Encryption: asked once, then everything encryption keeps on this device goes, for every signed-in account:
-/// own keys (synced copies too, which deletes them on the user's other devices), contacts' keys and chats' states,
-/// the search index, and decrypted copies.
+/// Reset Encryption: asked once, then everything encryption keeps goes, for every signed-in account: own keys
+/// (synced copies too, which deletes them on the user's other devices), contacts' keys and chats' states, the search
+/// index, and decrypted copies. The user's other devices that sync encryption clear theirs too.
 func lumigramConfirmResetEncryption(context: AccountContext, completion: @escaping () -> Void) {
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
     confirm(context, text: strings.resetConfirm, destructive: strings.reset, action: {
-        let _ = (context.sharedContext.activeAccountContexts
-        |> take(1)
-        |> deliverOnMainQueue).start(next: { _, accounts, _ in
-            var ids: [Int64] = []
-            for (_, accountContext, _) in accounts {
-                let account = accountContext.account.peerId.toInt64()
-                ids.append(account)
-                for (peer, entry) in LumigramEncryptionStore.shared(account: account).all where entry.isGroup {
-                    LumigramEncryptedGroups.stopWatching(account: account, group: peer)
-                }
-                LumigramEncryptedMedia.remove(account: account, telegramAccount: accountContext.account)
-                LumigramShownMessages.shared.removeAccount(account)
-            }
-            LumigramEncryptionStore.removeEverything(accounts: ids)
-            LumigramEncryptionSearch.removeAll()
-            let removed = LumigramEncryptionEngine.removeAllOwnKeys()
-            LumigramEncryptionEngine.forgetDecrypted()
-            for account in ids {
-                LumigramEncryption.lockChanged(account: account)
-            }
+        LumigramSyncKeychain.resetEverywhere()
+        lumigramResetEncryption(sharedContext: context.sharedContext, ownKeys: true) { removed in
             if !removed {
                 lumigramAlert(context, strings.resetIncomplete)
             }
             completion()
-        })
+        }
+    })
+}
+
+/// Everything encryption keeps on this device goes, own keys only with `ownKeys` (a reset seen from another device
+/// leaves them: that device removed the synced ones already, and a key made there since must stay); `completion`
+/// says whether nothing that was to go is left.
+func lumigramResetEncryption(sharedContext: SharedAccountContext, ownKeys: Bool, completion: @escaping (Bool) -> Void) {
+    let _ = (sharedContext.activeAccountContexts
+    |> take(1)
+    |> deliverOnMainQueue).start(next: { _, accounts, _ in
+        var ids: [Int64] = []
+        for (_, accountContext, _) in accounts {
+            let account = accountContext.account.peerId.toInt64()
+            ids.append(account)
+            for (peer, entry) in LumigramEncryptionStore.shared(account: account).all where entry.isGroup {
+                LumigramEncryptedGroups.stopWatching(account: account, group: peer)
+            }
+            LumigramEncryptedMedia.remove(account: account, telegramAccount: accountContext.account)
+            LumigramShownMessages.shared.removeAccount(account)
+        }
+        LumigramEncryptionStore.removeEverything(accounts: ids)
+        LumigramEncryptionSearch.removeAll()
+        let removed = ownKeys ? LumigramEncryptionEngine.removeAllOwnKeys() : true
+        LumigramEncryptionEngine.forgetDecrypted()
+        for account in ids {
+            LumigramEncryption.lockChanged(account: account)
+        }
+        completion(removed)
     })
 }
 

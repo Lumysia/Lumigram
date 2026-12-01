@@ -34,12 +34,25 @@ public final class LumigramSettings {
         self.defaults = defaults
     }
 
+    /// Called after the user changed a setting here: its name and value (LumigramSettingsSync sends it on).
+    var chosen: ((String, Any) -> Void)?
+
     public subscript<Value>(key: Key<Value>) -> Value {
         get {
             return self.defaults.object(forKey: key.name) as? Value ?? key.defaultValue
         }
         set {
             self.defaults.set(newValue, forKey: key.name)
+            self.chosen?(key.name, newValue)
         }
+    }
+
+    /// A value chosen on another device, by name, without sending it back.
+    func apply(_ name: String, value: Any) {
+        self.defaults.set(value, forKey: name)
+    }
+
+    func value(_ name: String) -> Any? {
+        return self.defaults.object(forKey: name)
     }
 }

@@ -30,4 +30,29 @@ public extension LumigramSettings.Keys {
     static let encryptedSearch = LumigramSettings.Key<Bool>("encryptedSearch", default: false)
     /// Strict mode for chats turned on from now: only keys the user trusted get messages, and a changed key waits.
     static let encryptionStrictDefault = LumigramSettings.Key<Bool>("encryptionStrictDefault", default: false)
+    static let settingsSync = LumigramSettings.Key<Bool>("settingsSync", default: true)
+}
+
+public extension LumigramSettings {
+    enum Sync {
+        /// iCloud key-value storage.
+        case iCloud
+        /// iCloud Keychain: key-value storage isn't end-to-end encrypted, so settings that decide what encryption
+        /// trusts or shows go here.
+        case keychain
+    }
+
+    /// How each setting reaches the user's other devices. A setting not listed stays on its device: Sync Settings
+    /// itself, Send with Return (it depends on the keyboard), the Keychain sync choice, and the search index.
+    static let sync: [String: Sync] = {
+        var sync: [String: Sync] = [:]
+        for key in [Keys.secondsInTimestamps, .deletionEffect, .aiButton, .hideReactions, .nextChannelSwipe, .hideChannelBar, .roundVideoRearCamera, .forwardWithoutNames, .forwardDates, .jumpToFirstMessage, .hideStories, .showUserInfo, .silentPinnedNotifications, .silentMentionNotifications, .linkPreviews, .hideInAppSwitcher, .keepChatsOutOfSiri, .stripFileMetadata, .cleanLinks, .confirmCalls] as [Key<Bool>] {
+            sync[key.name] = .iCloud
+        }
+        sync[Keys.speedBoost.name] = .iCloud
+        for key in [Keys.encryptedNotificationText, .encryptionStrictDefault] as [Key<Bool>] {
+            sync[key.name] = .keychain
+        }
+        return sync
+    }()
 }

@@ -73,6 +73,8 @@ public struct LumigramStrings {
         }
     }
     public var speedBoostFooter: String { self.text("Higher speeds put more load on Telegram's servers.", zh: "速度越高，Telegram 服务器的负担越大。") }
+    public var settingsSync: String { self.text("Sync Settings with iCloud", zh: "通过 iCloud 同步设置") }
+    public var settingsSyncFooter: String { self.text("Keeps these settings the same on your devices with this Apple ID.", zh: "让使用同一 Apple ID 的设备保持相同设置。") }
     public var aboutHeader: String { self.text("About", zh: "关于") }
     public var sourceCode: String { self.text("Source Code", zh: "源代码") }
     public var aboutFooter: String { self.text("An unofficial app built on the Telegram API, free software under the GNU GPL.", zh: "基于 Telegram API 的非官方应用，以 GNU GPL 发布的自由软件。") }

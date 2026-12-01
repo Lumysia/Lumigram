@@ -61,7 +61,8 @@ For a simulator-only build add `--disableProvisioningProfiles`; no code signing 
 ### IPA
 
 Create provisioning profiles for the app and its extensions (`build-system/fake-codesigning/profiles` lists them and
-their entitlements), put them with your certificates in a codesigning folder, then run:
+their entitlements; the app's App ID also needs the iCloud capability, for settings sync), put them with your
+certificates in a codesigning folder, then run:
 
 ```
 python3 build-system/Make/Make.py \
@@ -110,7 +111,7 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   A message uses post-quantum keys only when every recipient has one, and then only those (one classic session key
   packet would make it classic); otherwise the classic subkeys, which GnuPG 2.4 reads. Signatures stay Ed25519.
 - `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
-  decrypting closures at launch (`lumigramStartEncryption`). `EncryptionMarkGlyph.swift` draws the lock or warning
+  decrypting closures at launch (`lumigramStart`). `EncryptionMarkGlyph.swift` draws the lock or warning
   before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
   text; the time string itself keeps the emoji for VoiceOver.
 - One state per chat (`LumigramChatLock`: Encrypted, Not encrypted, Waiting for their key), from the entry's
@@ -179,6 +180,26 @@ live on the person's entry, which groups share with the one-to-one chat. A key m
 second device's new key or a rotated key (Rotate My Key) arrives. Text that is already
 OpenPGP (an armored message, a cleartext signature, a `.pgp`/`.gpg`/`.asc` file) is sent as it is; a pasted public
 key is only offered, never taken as a contact's key.
+
+Encryption state syncs between the user's devices through iCloud Keychain, which is end-to-end encrypted, while Your
+Key's sync choice is on (`LumigramPGP/Sources/Keys/LumigramSyncKeychain.swift`). Each device writes only its own
+synchronizable items, one per entry (`<account>:<peer>:<device>`, the entry without what describes the device only:
+`lost`, a group's last readers), and merges the others' into its own at launch and on return to the app
+(`LumigramEncryptionSync`). The store stamps each change with what this device decided (`LumigramPeerSync`): when
+`enabled`, `strict` and `sentOwnKey` were last chosen, when a key was kept out or let back in, and which key this device
+itself verified or trusted. The merge never makes a chat less safe: a key kept out stays out unless it was let in
+later; the current key is the newest one not kept out, with copies of a key joined by `mergePublic`; verified and
+trusted hold only while the current key is the one a device marked, and a mark taken over from another device isn't
+passed on as this device's own; on/off choices go to the later one, and to on (encrypted, strict) at the same moment.
+Reset Encryption deletes every device's items and leaves a `reset` item with its time: the other devices clear their
+encryption state (not their keys) when they see it and ignore copies written before it. The search index and
+decrypted media stay on each device.
+
+Lumigram's other settings sync through iCloud key-value storage (`LumigramCore/Sources/SettingsSync.swift`), each as
+its value and when it was chosen, the later choice winning, applied when iCloud says a value changed. Key-value
+storage isn't end-to-end encrypted, so `LumigramSettings.sync` sends the settings that decide what encryption trusts
+or shows through iCloud Keychain instead, and leaves out those that only make sense on one device. Only the
+key-value storage entitlement is added (`lumigram_kvstore_fragment` in `Telegram/BUILD`), not the rest of iCloud.
 
 The search index (`index.rs`) is a file of AES-256-GCM sealed records under a key kept in the Keychain on this
 device only. It holds only messages this device decrypted and is deleted when search is turned off, the chat stops

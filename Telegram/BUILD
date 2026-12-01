@@ -519,6 +519,12 @@ icloud_fragment = "" if not telegram_enable_icloud else """
     telegram_icloud_environment="Production" if telegram_aps_environment == "production" else "Development"
 )
 
+# MARK: Lumigram: settings sync through iCloud key-value storage, the one part of iCloud other bundle IDs use.
+lumigram_kvstore_fragment = "" if telegram_enable_icloud or telegram_bundle_id in official_bundle_ids else """
+<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+<string>{}.{}</string>
+""".format(telegram_team_id, telegram_bundle_id)
+
 # MARK: Lumigram: other bundle IDs get the associated domains from the build configuration.
 configured_associated_domains_fragment = "" if not telegram_associated_domains else """
 <key>com.apple.developer.associated-domains</key>
@@ -594,6 +600,7 @@ plist_fragment(
         siri_fragment,
         associated_domains_fragment,
         icloud_fragment,
+        lumigram_kvstore_fragment, # MARK: Lumigram
         apple_pay_merchants_fragment,
         unrestricted_voip_fragment,
         carplay_fragment,
