@@ -5,13 +5,13 @@ import LumigramCore
 /// A notification's text for an encrypted message, decrypted by the notification service with the account's keys
 /// (they live in the app group's Keychain access group) and checked against the author's key from the contacts store,
 /// read as it is. Nil when it isn't one, can't be read, isn't signed by the author, or the setting is off: the
-/// notification then says "🔒 Encrypted message" (`lumigramNotificationBody`). `pushBody` is the text Telegram's
+/// notification then says "Encrypted message" (`lumigramNotificationBody`). `pushBody` is the text Telegram's
 /// server sent: without message previews (Telegram's own setting) it holds no OpenPGP text, and nothing is shown.
 ///
 /// iOS shows notification text on the lock screen only as Settings > Notifications > Show Previews allows, and keeps
 /// it until the notification is cleared, as for every other chat; the text never leaves the device.
 ///
-/// An encrypted file (media, or a long text) says "🔒 Encrypted message" here; the service then fetches a small one
+/// An encrypted file (media, or a long text) says "Encrypted message" here; the service then fetches a small one
 /// (`lumigramNotificationFetchesFile`) and `lumigramNotificationFileText` puts its text, or what it is, in place.
 /// `locKey` is the push's: with Telegram's message previews off it is a `…_NOTEXT` key, and nothing is shown.
 public func lumigramNotificationText(_ text: String, fileName: String?, locKey: String?, messageId: Int32, pushBody: String?, account: Int64, chat: Int64, author: Int64?, authorName: String?, isGroup: Bool) -> String? {
@@ -30,7 +30,7 @@ public func lumigramNotificationText(_ text: String, fileName: String?, locKey: 
             LumigramNotificationFiles.note(LumigramNotificationFiles.Pending(account: account, chat: chat, messageId: messageId, author: author, authorName: authorName, isGroup: isGroup))
         }
         let languageCode = Locale.preferredLanguages.first ?? "en"
-        return prefixed("🔒 " + LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage)
+        return prefixed(LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage)
     }
     guard LumigramSettings.shared[.encryptedNotificationText], pushBody?.contains("-----BEGIN PGP") == true else {
         return nil
@@ -130,17 +130,15 @@ public func lumigramNotificationFileText(_ data: Data, fileName: String?, accoun
           case let .verified(fingerprint, _) = result.signature, LumigramEncryptionRules.signerKey(entry, fingerprint: fingerprint, strict: strict) == .theirs else {
         return nil
     }
-    let details = result.notations.first { $0.name == "media@lumigram.lumysia.net" }.flatMap { try? JSONSerialization.jsonObject(with: Data($0.value.utf8)) as? [String: Any] }
-    let kind = details?["kind"] as? String ?? "file"
-    let strings = LumigramEncryptionStrings(languageCode: Locale.preferredLanguages.first ?? "en")
+    let details = result.notations.first { $0.name == "media@lumigram.lumysia.net" }.flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.value.utf8)) }?.validated(signedByAuthor: true)
     let shown: String
-    if kind == "text" {
+    if details?.kind == .text {
         guard result.size <= 64 * 1024, let text = try? String(contentsOfFile: directory + "/out", encoding: .utf8) else {
             return nil
         }
         shown = text
     } else {
-        shown = "🔒 " + strings.encryptedMedia(kind)
+        shown = LumigramEncryptionStrings(languageCode: Locale.preferredLanguages.first ?? "en").media(details?.kind.rawValue ?? "file", emoji: details?.emoji)
     }
     if item.isGroup, let authorName = item.authorName {
         return "\(authorName): \(shown)"
