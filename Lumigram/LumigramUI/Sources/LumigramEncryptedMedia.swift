@@ -75,16 +75,18 @@ enum LumigramEncryptedMedia {
             return nil
         }
         var details = LumigramMediaDetails(kind: .file, mimeType: file.mimeType)
-        var animated = false
+        var sticker = false, roundVideo = false, video = false, voice = false, audio = false, animated = false
         for attribute in file.attributes {
             switch attribute {
             case let .Video(duration, size, flags, _, _, _):
-                details.kind = flags.contains(.instantRoundVideo) ? .round : .video
+                video = true
+                roundVideo = flags.contains(.instantRoundVideo)
                 details.width = Int(size.width)
                 details.height = Int(size.height)
                 details.duration = duration
             case let .Audio(isVoice, duration, title, performer, waveform):
-                details.kind = isVoice ? .voice : .audio
+                voice = isVoice
+                audio = !isVoice
                 details.duration = Double(duration)
                 details.title = title
                 details.performer = performer
@@ -92,19 +94,16 @@ enum LumigramEncryptedMedia {
             case let .ImageSize(size):
                 details.width = Int(size.width)
                 details.height = Int(size.height)
+            case let .Sticker(displayText, _, _):
+                sticker = true
+                details.emoji = displayText
             case .Animated:
                 animated = true
             default:
                 break
             }
         }
-        for case let .Sticker(displayText, _, _) in file.attributes {
-            details.kind = .sticker
-            details.emoji = displayText
-        }
-        if animated && details.kind == .video {
-            details.kind = .gif
-        }
+        details.kind = LumigramMediaDetails.kind(sticker: sticker, roundVideo: roundVideo, video: video, voice: voice, audio: audio, animated: animated)
         let fallback: String
         switch details.kind {
         case .voice:
@@ -387,9 +386,11 @@ enum LumigramEncryptedMedia {
         return LumigramEncryptionEngine.senders(for: shown).match(signer) == .theirs
     }
 
-    private static func substituted(_ message: EngineRawMessage, account: Int64, record: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
+    private static func substituted(_ message: EngineRawMessage, account: Int64, record stored: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
         let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-        let trusted = self.isTrusted(record, message: message, account: account)
+        let trusted = self.isTrusted(stored, message: message, account: account)
+        var record = stored
+        record.details = stored.details.validated(signedByAuthor: trusted)
         if record.details.kind == .text, let text = record.text {
             self.lock.lock()
             self.marks[self.messageName(account, message.id.peerId.toInt64(), message.id.id)] = trusted
@@ -454,9 +455,10 @@ enum LumigramEncryptedMedia {
         return nil
     }
 
-    /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual.
+    /// The decrypted media as Telegram's own kinds, so every bubble, player and viewer shows it as usual. `record`
+    /// holds the details as shown, validated for the signer's trust now.
     private static func media(_ record: Record, id: Int64) -> EngineRawMedia {
-        let details = record.details.validated(signedByAuthor: record.trusted)
+        let details = record.details
         let resource = LocalFileMediaResource(fileId: id, size: record.size)
         let size = PixelDimensions(width: Int32(clamping: details.width ?? 0), height: Int32(clamping: details.height ?? 0))
         let duration = min(max(details.duration ?? 0.0, 0.0), LumigramMediaDetails.maxDuration)
@@ -476,9 +478,11 @@ enum LumigramEncryptedMedia {
         case .audio:
             attributes = [.Audio(isVoice: false, duration: Int(duration), title: details.title, performer: details.performer, waveform: nil), .FileName(fileName: record.name)]
         case .sticker:
-            attributes = [.Sticker(displayText: details.emoji ?? "", packReference: nil, maskData: nil), .ImageSize(size: size), .FileName(fileName: record.name)]
+            // Sticker views fit the sticker's own size, which mustn't be zero; Telegram's default is 512.
+            let stickerSize = size.width > 0 && size.height > 0 ? size : PixelDimensions(width: 512, height: 512)
+            attributes = [.Sticker(displayText: details.emoji ?? "", packReference: nil, maskData: nil), .ImageSize(size: stickerSize), .FileName(fileName: record.name)]
             if details.mimeType == "video/webm" {
-                attributes.append(.Video(duration: duration, size: size, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
+                attributes.append(.Video(duration: duration, size: stickerSize, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
             }
         case .file, .photo, .text:
             attributes = [.FileName(fileName: record.name)]
@@ -570,8 +574,9 @@ enum LumigramEncryptedMedia {
             trusted = false
         }
         // What the sender says the file is decides only how it is shown, checked first: anything out of range or
-        // that Lumigram can't show stays a file, and only the author's signature can make it more than a file.
-        var details = described.validated(signedByAuthor: trusted)
+        // that Lumigram can't show stays a file. Only the author's signature can make it more than a file, which is
+        // decided each time it is shown (`substituted`), so a key trusted later shows the sticker it signed.
+        var details = described.validated(signedByAuthor: true)
         var shownText: String?
         if details.kind == .text {
             // A long text: shown as text when it is small enough and really text, else as the file it is.

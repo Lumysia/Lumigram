@@ -178,7 +178,10 @@ images lose their location and camera metadata before encryption, as plain uploa
 packets before the data, at most four signatures, decompressed output capped at 16 MiB plus 64 times the input (and
 at `automaticMaxOutput`, four times the input up to 200 MB, without a tap), written to a `.partial` file that becomes the result only after the integrity and signature checks. The decrypted
 file goes into the media box under an id derived from the original's, and `ChatHistoryEntriesForView` shows the
-message with that media in place of the document. Nothing starts from there: `ChatHistoryListNode` passes the
+message with that media in place of the document. Stickers are drawn by a row of their own rather than a bubble,
+and a row keeps its kind for as long as its id, so `ChatHistoryEntry.stableId` marks sticker media and the
+decrypted sticker gets a new row. The kind the sender names is checked when the file is decrypted and kept; whether
+it shows as more than a file follows the signer's trust each time it is shown. Nothing starts from there: `ChatHistoryListNode` passes the
 messages on and two entries around the screen to `lumigramDecryptNearScreen`, which decrypts a file when it fits the most
 generous of Telegram's automatic download limits (photo, video, file) on for that chat type, network and author, up
 to 50 MB (`decryptsWithoutTap`), or once it is downloaded by hand; the rest waits for Decrypt. The decrypted copy is removed with the chat's encryption, the key or the account.
