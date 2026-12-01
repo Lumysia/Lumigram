@@ -1973,6 +1973,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message])
                     f(.dismissWithoutContent)
                 })))
+                actions.append(contentsOf: lumigramForwardToSavedItem(context: context, messages: selectAll || isImage ? messages : [message])) // MARK: Lumigram
             }
         }
         
