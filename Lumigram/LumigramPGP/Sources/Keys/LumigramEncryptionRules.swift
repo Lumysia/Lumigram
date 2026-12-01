@@ -1,4 +1,5 @@
 import Foundation
+import LumigramBase
 import LumigramCore
 
 // The decisions behind encrypted chats, in plain values so they are tested on Linux (Lumigram/Package.swift):
@@ -384,6 +385,31 @@ public enum LumigramEncryptionRules {
         case .done(copyKept: true):
             return .takeOver
         }
+    }
+
+    /// How a message's media opens, from any screen.
+    public enum Opening: Equatable {
+        /// As it is stored: nothing of Lumigram's to show in its place.
+        case asIs
+        /// What the chat shows in place of the encrypted file.
+        case shown
+        /// Decrypted first, then opened as the chat shows it; never as the encrypted file.
+        case decryptFirst
+    }
+
+    /// `shownDecrypted`: the chat shows decrypted media (or a long text's text file) for the message. Otherwise a file
+    /// Lumigram encrypted (`encryptedFile`, by its name on the server or `listedName`, which lists give it until it is
+    /// decrypted) in a chat that can encrypt is decrypted first; anyone else's OpenPGP file opens as the file it is,
+    /// and Decrypt in its menu stays the user's choice.
+    public static func opening(shownDecrypted: Bool, encryptedFile: (name: String?, mimeType: String)?, listedName: String, encryptableChat: Bool) -> Opening {
+        if shownDecrypted {
+            return .shown
+        }
+        guard let file = encryptedFile, encryptableChat else {
+            return .asIs
+        }
+        let name = file.name == listedName ? LumigramEncryption.mediaFileName : file.name
+        return LumigramArmor.isLumigramFile(name: name, mimeType: file.mimeType) ? .decryptFirst : .asIs
     }
 
     /// Whether an encrypted file near the screen is decrypted without a tap: only in a chat that encrypts (or for our

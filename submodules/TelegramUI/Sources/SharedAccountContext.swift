@@ -134,6 +134,7 @@ import CreateBotScreen
 import EmojiStatusSelectionComponent
 import EntityKeyboard
 import LumigramCore
+import LumigramUI
 
 private final class AccountUserInterfaceInUseContext {
     let subscribers = Bag<(Bool) -> Void>()
@@ -2030,7 +2031,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func openChatMessage(_ params: OpenChatMessageParams) -> Bool {
-        return openChatMessageImpl(params)
+        return lumigramOpenChatMessage(params, open: openChatMessageImpl) // MARK: Lumigram
     }
     
     public func navigateToCurrentCall() {
@@ -4969,6 +4970,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func makeShareScreen(context: AccountContext, params: ShareControllerParams) -> ViewController {
+        lumigramShare(params, context: context) // MARK: Lumigram
         if params.immediateExternalShare {
             return self.makeShareController(context: context, params: params)
         }
@@ -5025,6 +5027,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
 
     public func makeShareController(context: AccountContext, params: ShareControllerParams) -> ViewController {
+        lumigramShare(params, context: context) // MARK: Lumigram
         let controller = ShareController(context: context, subject: params.subject, presetText: params.presetText, preferredAction: params.preferredAction, showInChat: params.showInChat, fromForeignApp: params.fromForeignApp, segmentedValues: params.segmentedValues, externalShare: params.externalShare, immediateExternalShare: params.immediateExternalShare, immediatePeerId: params.immediatePeerId, updatedPresentationData: params.updatedPresentationData, forceTheme: params.forceTheme, forcedActionTitle: params.forcedActionTitle, shareAsLink: params.shareAsLink, collectibleItemInfo: params.collectibleItemInfo)
         controller.actionCompleted = params.actionCompleted
         controller.dismissed = params.dismissed

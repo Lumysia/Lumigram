@@ -5367,7 +5367,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     return
                 }
                 var file: TelegramMediaFile?
-                for media in message.media {
+                for media in lumigramShownMedia(message._asMessage(), context: self.context) { // MARK: Lumigram
                     if let mediaFile = media as? TelegramMediaFile, mediaFile.isMusic {
                         file = mediaFile
                     }
