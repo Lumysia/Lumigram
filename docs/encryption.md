@@ -44,4 +44,4 @@ In an encrypted chat Lumigram also keeps your draft on the phone instead of Tele
 
 ## Starting over
 
-Encryption keeps no compatibility with data from earlier test builds: an older build's keys and chat settings may not read correctly. Settings > Lumigram > Reset Encryption deletes everything encryption keeps on the device for every signed-in account (your keys, including iCloud Keychain copies, contacts' keys, each chat's state, the search index and decrypted copies), and your other devices that sync encryption clear theirs too, so a tester can start clean.
+Encryption keeps no compatibility with data from earlier test builds: an older build's keys and chat settings may not read correctly. Settings > Lumigram > Reset Encryption deletes everything encryption keeps on the device for every signed-in account (your keys, including iCloud Keychain copies, contacts' keys, each chat's state, the search index and decrypted copies), and your other devices that sync encryption clear what they had from before it too (whatever you chose there after the reset stays), so a tester can start clean.
