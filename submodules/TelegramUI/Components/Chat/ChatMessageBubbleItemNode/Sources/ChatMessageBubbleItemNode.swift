@@ -22,6 +22,7 @@ import GridMessageSelectionNode
 import AppBundle
 import Markdown
 import TelegramStringFormatting
+import LumigramCore
 import WallpaperBackgroundNode
 import ChatPresentationInterfaceState
 import ChatMessageBackground
@@ -3307,7 +3308,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 })
                 forwardSource = resolvedForwardInfo.source
                 forwardAuthorSignature = resolvedForwardInfo.authorSignature
-                let sizeAndApply = forwardInfoLayout(item.context, item.presentationData, item.presentationData.strings, .bubble(incoming: incoming), forwardSource, forwardAuthorSignature, forwardInlineBotNameString, forwardPsaType, nil, CGSize(width: maximumNodeWidth - layoutConstants.text.bubbleInsets.left - layoutConstants.text.bubbleInsets.right, height: CGFloat.greatestFiniteMagnitude))
+                let sizeAndApply = forwardInfoLayout(item.context, item.presentationData, item.presentationData.strings, .bubble(incoming: incoming), forwardSource, LumigramForwards.headerSignature(forwardAuthorSignature, date: stringForFullDate(timestamp: forwardInfo.date, strings: item.presentationData.strings, dateTimeFormat: item.presentationData.dateTimeFormat)), forwardInlineBotNameString, forwardPsaType, nil, CGSize(width: maximumNodeWidth - layoutConstants.text.bubbleInsets.left - layoutConstants.text.bubbleInsets.right, height: CGFloat.greatestFiniteMagnitude)) // MARK: Lumigram
                 forwardInfoSizeApply = (sizeAndApply.0, { width in sizeAndApply.1(width) })
                 
                 headerSize.height += 2.0
