@@ -9,6 +9,7 @@ import AccountContext
 import PresentationDataUtils
 import LumigramCore
 import LumigramBase
+import LumigramPGP
 
 private let sourceCodeUrl = "https://github.com/Lumysia/Lumigram"
 
@@ -79,6 +80,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings.speedBoostFooter),
+        Section(header: nil, rows: [.toggle(strings.settingsSync, .settingsSync)], footer: strings.settingsSyncFooter),
         Section(header: strings.aboutHeader, rows: [.link(strings.sourceCode, url: sourceCodeUrl)], footer: strings.aboutFooter),
     ]
 }
@@ -205,8 +207,8 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         }
     })
     let settingsChanged: Signal<Void, NoError> = .single(Void()) |> then(changed.signal())
-    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, settingsChanged)
-    |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, settingsChanged, lumigramSettingsSynced())
+    |> map { presentationData, _, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = LumigramStrings(presentationData.strings)
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(strings.settingsTitle), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries(sections(strings)), style: .blocks, animateChanges: false)
@@ -217,4 +219,37 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         controller?.push(viewController)
     }
     return controller
+}
+
+/// Starts syncing settings with the user's other devices; called once at launch, in the app only.
+func lumigramStartSettingsSync() {
+    LumigramSettingsSync.shared.start(remotes: [
+        .iCloud: .iCloud(changed: {
+            LumigramSettingsSync.shared.pull([.iCloud])
+        }),
+        .keychain: LumigramSyncKeychain.settings(),
+    ])
+    let _ = NotificationCenter.default.addObserver(forName: LumigramSettingsSync.applied, object: nil, queue: .main) { notification in
+        let names = notification.userInfo?["names"] as? [String] ?? []
+        if names.contains(LumigramSettings.Keys.keepChatsOutOfSiri.name) && LumigramSettings.shared[.keepChatsOutOfSiri] {
+            INInteraction.deleteAll()
+        }
+    }
+    // iCloud Keychain says nothing when an item arrives: settings that come that way are looked at on return.
+    let _ = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
+        LumigramSettingsSync.shared.pull([.keychain])
+    }
+}
+
+/// Fires now and whenever settings chosen on another device were applied here.
+private func lumigramSettingsSynced() -> Signal<Void, NoError> {
+    return Signal { subscriber in
+        subscriber.putNext(Void())
+        let observer = NotificationCenter.default.addObserver(forName: LumigramSettingsSync.applied, object: nil, queue: .main) { _ in
+            subscriber.putNext(Void())
+        }
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 }

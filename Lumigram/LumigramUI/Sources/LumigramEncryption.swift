@@ -119,6 +119,9 @@ enum LumigramEncryptionEngine {
                 LumigramEncryption.lockChanged(account: account)
             }
         }
+        LumigramEncryptionStore.published = { account, peer, entry in
+            LumigramSyncKeychain.publish(account: account, peer: peer, entry: entry)
+        }
         LumigramEncryption.lock = { account, chat in
             return self.lockState(account: account, chat: chat)
         }
@@ -151,12 +154,14 @@ enum LumigramEncryptionEngine {
         let _ = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in
             self.shown.removeAllObjects()
         }
-        // A key that arrived through iCloud Keychain, or was removed there, is picked up on return to the app.
-        let _ = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
+        // A key or a change from another device that arrived through iCloud Keychain, or was removed there, is
+        // picked up on return to the app.
+        let _ = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
             lumigramPruneAgain()
             self.lock.lock()
             self.ownInfo = [:]
             self.lock.unlock()
+            self.pullSynced(sharedContext: sharedContext)
         }
         var known = Set<Int64>()
         let _ = (sharedContext.activeAccountContexts
@@ -166,6 +171,7 @@ enum LumigramEncryptionEngine {
                 // Logged out: who it had encrypted chats with doesn't stay on the device. Its key stays in the
                 // Keychain (logging back in reads old messages again); Your Key removes it.
                 LumigramEncryptionStore.removeAccount(account)
+                LumigramSyncKeychain.removeOwn(account: account)
                 LumigramEncryptionSearch.removeAccount(account)
                 LumigramShownMessages.shared.removeAccount(account)
                 self.forgetOwnKey(account: account)
@@ -173,13 +179,48 @@ enum LumigramEncryptionEngine {
             for (_, context, _) in accounts {
                 self.upgradeOwnKeys(account: context.account.peerId.toInt64())
                 self.watchVerification(context: context)
-                // Loading publishes the account's encrypted chats for TelegramCore's guard.
-                let store = LumigramEncryptionStore.shared(account: context.account.peerId.toInt64())
-                for (peer, entry) in store.all where entry.isGroup && entry.enabled {
-                    LumigramEncryptedGroups.watch(context: context, group: EnginePeer.Id(peer))
-                }
+                self.watchGroups(context: context)
             }
             known = current
+            self.lock.lock()
+            self.accounts = current
+            self.lock.unlock()
+            self.pullSynced(sharedContext: sharedContext)
+        })
+    }
+
+    /// The signed-in accounts.
+    private static var accounts = Set<Int64>()
+
+    /// Keeps the member lists of the account's encrypted groups current. Loading the store also publishes the
+    /// account's encrypted chats for TelegramCore's guard.
+    private static func watchGroups(context: AccountContext) {
+        let store = LumigramEncryptionStore.shared(account: context.account.peerId.toInt64())
+        for (peer, entry) in store.all where entry.isGroup && entry.enabled {
+            LumigramEncryptedGroups.watch(context: context, group: EnginePeer.Id(peer))
+        }
+    }
+
+    /// Takes in what the user's other devices changed (`LumigramSyncKeychain`).
+    static func pullSynced(sharedContext: SharedAccountContext) {
+        self.lock.lock()
+        let accounts = Array(self.accounts)
+        self.lock.unlock()
+        LumigramSyncKeychain.pull(accounts: accounts, mergeKeys: { stored, incoming in
+            return try? LumigramPGP.mergePublic(stored: stored, incoming: incoming)
+        }, reset: {
+            Queue.mainQueue().async {
+                lumigramResetEncryption(sharedContext: sharedContext, ownKeys: false) { _ in }
+            }
+        }, merged: { changed in
+            // A group turned on on another device needs its member list here too.
+            let _ = (sharedContext.activeAccountContexts
+            |> take(1)
+            |> deliverOnMainQueue).start(next: { _, accounts, _ in
+                for (_, context, _) in accounts where changed.contains(context.account.peerId.toInt64()) {
+                    self.watchGroups(context: context)
+                }
+            })
         })
     }
 
@@ -1020,8 +1061,9 @@ func lumigramGroupedFingerprint(_ fingerprint: String) -> String {
 }
 
 /// Called once at launch, when the shared context exists.
-public func lumigramStartEncryption(sharedContext: SharedAccountContext) {
+public func lumigramStart(sharedContext: SharedAccountContext) {
     LumigramEncryptionEngine.start(sharedContext: sharedContext)
+    lumigramStartSettingsSync()
 }
 
 /// Decrypted text on the pasteboard: this device only (no Universal Clipboard), gone after two minutes.
