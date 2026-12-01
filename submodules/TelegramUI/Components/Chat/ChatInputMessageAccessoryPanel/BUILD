@@ -26,6 +26,7 @@ swift_library(
         "//submodules/TelegramUI/Components/CompositeTextNode",
         "//submodules/ChatInterfaceState",
         "//submodules/TelegramNotices",
+        "//Lumigram/LumigramCore:LumigramCore",
     ],
     visibility = [
         "//visibility:public",

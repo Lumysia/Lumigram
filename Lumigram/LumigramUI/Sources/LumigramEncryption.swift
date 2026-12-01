@@ -134,7 +134,13 @@ enum LumigramEncryptionEngine {
             return self.keyChangeWaiting(account: account, chat: chat)
         }
         LumigramEncryption.preview = { messages, context in
-            guard let context = context as? AccountContext, let messages = messages as? [EngineMessage] else {
+            guard let context = context as? AccountContext else {
+                return messages
+            }
+            if let messages = messages as? [EngineRawMessage] {
+                return LumigramEncryptedPreview.messages(messages, context: context, reading: .later)
+            }
+            guard let messages = messages as? [EngineMessage] else {
                 return messages
             }
             return LumigramEncryptedPreview.messages(messages.map { $0._asMessage() }, context: context, reading: .later).map { EngineMessage($0) }
