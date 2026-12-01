@@ -47,7 +47,7 @@ enum LumigramEncryptionSearch {
         if seen {
             return
         }
-        let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat, author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id)
+        let shown = LumigramEncryption.Message(text: message.text, account: account, chat: chat, author: message.author?.id.toInt64(), incoming: message.flags.contains(.Incoming), trustedSender: message.forwardInfo == nil, stableId: message.stableId, id: message.id.id, origin: LumigramEncryptionEngine.origin(message))
         self.queue.async {
             guard case let .decrypted(text, _, _) = LumigramEncryptionEngine.outcome(shown) else {
                 return
