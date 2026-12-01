@@ -48,6 +48,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
             .toggle(strings.hideChannelBar, .hideChannelBar),
             .toggle(strings.roundVideoRearCamera, .roundVideoRearCamera),
             .toggle(strings.forwardWithoutNames, .forwardWithoutNames),
+            .toggle(strings.jumpToFirstMessage, .jumpToFirstMessage),
         ], footer: nil),
         Section(header: strings.chatListHeader, rows: [.toggle(strings.hideStories, .hideStories)], footer: strings.appliesAfterRestart),
         Section(header: strings.profilesHeader, rows: [.toggle(strings.showUserInfo, .showUserInfo)], footer: strings.showUserInfoFooter),
