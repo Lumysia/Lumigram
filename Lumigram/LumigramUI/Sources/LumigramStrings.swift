@@ -31,6 +31,7 @@ public struct LumigramStrings {
     public var hideChannelBar: String { self.text("Hide Bottom Bar in Channels", zh: "隐藏频道底栏") }
     public var roundVideoRearCamera: String { self.text("Rear Camera for Video Messages", zh: "视频消息默认用后置摄像头") }
     public var forwardWithoutNames: String { self.text("Forward Without Sender Names", zh: "转发时隐藏发送者") }
+    public var forwardDates: String { self.text("Original Date on Forwards", zh: "转发消息显示原始日期") }
     public var jumpToFirstMessage: String { self.text("Jump to First Message", zh: "跳到第一条消息") }
     public func forwardToSaved(_ savedMessages: String) -> String { self.text("Forward to \(savedMessages)", zh: "转发到\(savedMessages)") }
     public var aiButton: String { self.text("AI Button in Message Field", zh: "输入框中的 AI 按钮") }
