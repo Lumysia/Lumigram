@@ -22,6 +22,7 @@ import GlassBackgroundComponent
 import ActivityIndicator
 import SearchBarNode
 import PeerMessagesMediaPlaylist
+import LumigramCore
 
 final class AttachmentFileSearchItem: ItemListControllerSearch {
     let context: AccountContext
@@ -521,7 +522,7 @@ public final class AttachmentFileSearchContainerNode: SearchDisplayControllerCon
                     context.engine.messages.searchMessages(location: .sentMedia(tags: [.file]), query: query, state: nil)
                     |> delay(0.6, queue: Queue.mainQueue())
                     |> map { result -> [EngineRawMessage]? in
-                        return result.0.messages
+                        return lumigramResendable(result.0.messages) // MARK: Lumigram
                     }
                 )
                 savedMusic = .single(nil)

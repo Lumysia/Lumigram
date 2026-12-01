@@ -128,6 +128,10 @@ public enum LumigramEncryption {
     /// Set by LumigramUI: messages described in a line (Telegram's, typed `Any` here) as the chat shows them, from
     /// what is decrypted already; they are drawn again once the rest is.
     public static var preview: ((_ messages: [Any], _ context: AnyObject) -> [Any])?
+    /// Set by LumigramUI: a message listed as a file (Telegram's, typed `Any` here) as the chat shows it.
+    public static var listed: ((_ message: Any, _ context: AnyObject) -> Any)?
+    /// Set by LumigramUI: sent files that can be offered to send again.
+    public static var resendable: ((_ messages: [Any]) -> [Any])?
 
     private static let refreshLock = NSLock()
     private static var refreshes: [Int64: [Int64: () -> Void]] = [:]
@@ -256,6 +260,18 @@ public func lumigramPreviewMessages<T>(_ messages: [T], context: AnyObject) -> [
     return LumigramEncryption.preview?(messages, context) as? [T] ?? messages
 }
 
+/// A message in a list of files (a chat's shared files, search results, downloads) as the chat shows it: an encrypted
+/// file decrypted on this device as its photo, file or voice message, one that isn't (yet) as "Encrypted file".
+public func lumigramListedMessage<T>(_ message: T, context: AnyObject) -> T {
+    return LumigramEncryption.listed?(message, context) as? T ?? message
+}
+
+/// Files sent before that the attachment menu offers to send again: not encrypted files, which only the chat they
+/// went to can read.
+public func lumigramResendable<T>(_ messages: [T]) -> [T] {
+    return LumigramEncryption.resendable?(messages) as? [T] ?? messages
+}
+
 /// The chat list's preview: in a chat with hidden previews "New message" while it is unread and nothing after (the
 /// row then has no messages to draw, `lumigramHidesPreview`); otherwise what can't be shown decrypted (yet) named in
 /// plain words. A row standing for one message (a search result) shows it as it is.
@@ -281,6 +297,8 @@ public struct LumigramEncryptionStrings {
 
     public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
     public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
+    /// An encrypted file not decrypted on this device, where a list shows file names.
+    public var encryptedFile: String { self.isChinese ? "加密文件" : "Encrypted file" }
 
     /// What a preview says for text that is OpenPGP (a message, an encrypted file's name, a key), nil for other text.
     public func named(_ text: String) -> String? {

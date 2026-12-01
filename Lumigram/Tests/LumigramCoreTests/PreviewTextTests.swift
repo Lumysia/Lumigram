@@ -36,6 +36,24 @@ final class PreviewTextTests: XCTestCase {
         XCTAssertEqual(lumigramChatListPreview(self.armored, languageCode: "en", account: 1, chat: 3, unread: false, isMessageRow: false), "")
     }
 
+    /// File lists and the attachment menu's recent files go through what LumigramUI registers, and stay as Telegram
+    /// gives them where it registered nothing (extensions, before launch finishes).
+    func testFileListsGoThroughTheRegisteredMapping() {
+        let context = NSObject()
+        XCTAssertEqual(lumigramListedMessage("encrypted.pgp", context: context), "encrypted.pgp")
+        XCTAssertEqual(lumigramResendable(["encrypted.pgp", "notes.pdf"]), ["encrypted.pgp", "notes.pdf"])
+        LumigramEncryption.listed = { message, _ in (message as? String) == LumigramEncryption.mediaFileName ? LumigramEncryptionStrings(languageCode: "en").encryptedFile : message }
+        LumigramEncryption.resendable = { messages in messages.filter { ($0 as? String) != LumigramEncryption.mediaFileName } }
+        defer {
+            LumigramEncryption.listed = nil
+            LumigramEncryption.resendable = nil
+        }
+        XCTAssertEqual(lumigramListedMessage("encrypted.pgp", context: context), "Encrypted file")
+        XCTAssertEqual(lumigramListedMessage("notes.pdf", context: context), "notes.pdf")
+        XCTAssertEqual(lumigramResendable(["encrypted.pgp", "notes.pdf"]), ["notes.pdf"])
+        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "zh-Hans").encryptedFile, "加密文件")
+    }
+
     func testMediaIsNamedInTelegramsWords() {
         let english = LumigramEncryptionStrings(languageCode: "en")
         XCTAssertEqual(english.media("photo"), "Photo")

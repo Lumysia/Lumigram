@@ -21,6 +21,7 @@ import EdgeEffect
 import SaveToCameraRoll
 import PeerMessagesMediaPlaylist
 import ContextUI
+import LumigramCore
 
 private final class AttachmentFileControllerArguments {
     let context: AccountContext
@@ -748,7 +749,7 @@ public func makeAttachmentFileControllerImpl(
         |> then(
             context.engine.messages.searchMessages(location: .sentMedia(tags: [.file]), query: "", state: nil)
             |> map { result -> [EngineRawMessage]? in
-                return result.0.messages
+                return lumigramResendable(result.0.messages) // MARK: Lumigram
             }
         )
         savedMusicContext = nil

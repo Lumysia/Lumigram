@@ -8,6 +8,7 @@ import TelegramPresentationData
 import AccountContext
 import TelegramUIPreferences
 import ItemListUI
+import LumigramCore
 
 public final class ListMessageItemInteraction {
     public let openMessage: (EngineRawMessage, ChatControllerInteractionOpenMessageMode) -> Bool
@@ -131,7 +132,7 @@ public final class ListMessageItem: ListViewItem, ItemListItem {
         self.context = context
         self.chatLocation = chatLocation
         self.interaction = interaction
-        self.message = message
+        self.message = message.map { lumigramListedMessage($0, context: context) } // MARK: Lumigram
         self.translateToLanguage = translateToLanguage
         if let header = customHeader {
             self.header = header
