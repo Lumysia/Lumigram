@@ -92,6 +92,15 @@ If Xcode waits on "build-request.json not updated yet", cancel the build and sta
 
 If the generated project fails with "Telegram_xcodeproj: no such package" after a restart, generate the project again.
 
+## Invisible Ink, Hide Previews
+
+- Per-chat switches are one setting each listing `account:chat` (`LumigramChatOption`), so the notification service
+  reads them from the app group. Invisible Ink adds a spoiler over all text where the text bubble and the reply header
+  lay it out, and `MediaSpoilerMessageAttribute` to photos and videos on the message the chat shows (never the stored
+  one); turning it on rewrites the messages recently shown in that chat unchanged so they are drawn again. Hide
+  Previews gives the chat list row no messages and "New message" while unread, makes the notification service drop the
+  title and use Telegram's locked-app body (no text, media or sender avatar), and skips the in-app banner.
+
 ## Encrypted messages
 
 Encrypted chats (people, bots, small groups, and Saved Messages to one's own key) are the one feature that hooks many places in Telegram's code (the exception is recorded
@@ -117,7 +126,7 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
 - One state per chat (`LumigramChatLock`: Encrypted, Not encrypted, Waiting for their key), from the entry's
   `enabled` and whether their key is known (`LumigramEncryptionRules.lock`, `groupLock`). The lock in the message
   field is a `ChatTextInputAccessoryItem.lumigramLock` that Telegram lays out with its other field buttons; its tap
-  and the Encryption screen's switch both call `lumigramToggleEncryption`. Turning on creates the account's key when
+  and the Privacy screen's encryption switch both call `lumigramToggleEncryption`. Turning on creates the account's key when
   it has none (`turnOnAction`) and sends ours unless it went there already (`sentOwnKey`, `turnsOnWithoutSending`);
   turning off only clears `enabled`. Any change to an entry that changes how messages look redraws the messages
   shown for that person (`LumigramShownMessages`) and the lock (`LumigramEncryption.lockChanged`).

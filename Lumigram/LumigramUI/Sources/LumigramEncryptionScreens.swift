@@ -372,7 +372,7 @@ func lumigramStatusLine(account: Int64, chat: Int64, strings: LumigramStrings) -
     }
 }
 
-/// The switch at the top of a chat's Encryption screen: the same as the lock in its message field.
+/// The switch at the top of a chat's Privacy screen: the same as the lock in its message field.
 private func encryptionSwitch(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings, handle: LumigramListScreenHandle) -> LumigramListSection {
     let account = context.account.peerId.toInt64()
     let lock = LumigramEncryptionEngine.lockState(account: account, chat: peerId.toInt64()) ?? .notEncrypted
@@ -580,7 +580,7 @@ private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer
             sections.append(LumigramListSection(header: strings.canReadHeader, rows: readers.map { member -> LumigramListSection.Row in
                 let memberEntry = store.peer(member)
                 return .disclosure(names[member] ?? "", label: memberEntry.verified ? strings.verified : "", {
-                    handle.push(lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(member)))
+                    handle.push(lumigramChatPrivacyScreen(context: context, peerId: EnginePeer.Id(member)))
                 })
             }, footer: nil))
         }
@@ -595,7 +595,7 @@ private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer
                     })
                 }
                 return .disclosure(names[member] ?? "", label: "", {
-                    handle.push(lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(member)))
+                    handle.push(lumigramChatPrivacyScreen(context: context, peerId: EnginePeer.Id(member)))
                 })
             }, footer: nil))
         }
@@ -608,15 +608,17 @@ private func groupEncryptionSections(context: AccountContext, peerId: EnginePeer
     return sections
 }
 
-func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id) -> ViewController {
+/// A chat's Privacy screen: its encryption (the switch, Verify, Advanced; for a group who can read it), then Invisible
+/// Ink and Hide Previews.
+func lumigramChatPrivacyScreen(context: AccountContext, peerId: EnginePeer.Id) -> ViewController {
     let account = context.account.peerId.toInt64()
     let peer = peerId.toInt64()
     let ownChat = peer == account
     let store = LumigramEncryptionStore.shared(account: account)
     var names: [Int64: String] = [:]
-    let (controller, handle) = lumigramListScreen(context: context, title: { $0.encryption }) { strings, handle in
+    let (controller, handle) = lumigramListScreen(context: context, title: { $0.privacyHeader }) { strings, handle in
         if LumigramEncryptedGroups.isGroup(peer) {
-            return groupEncryptionSections(context: context, peerId: peerId, strings: strings, handle: handle, names: names)
+            return groupEncryptionSections(context: context, peerId: peerId, strings: strings, handle: handle, names: names) + lumigramChatOptionsSections(context: context, peerId: peerId, strings: strings, handle: handle)
         }
         let entry = store.peer(peer)
         var sections = [encryptionSwitch(context: context, peerId: peerId, strings: strings, handle: handle)]
@@ -631,6 +633,7 @@ func lumigramChatEncryptionScreen(context: AccountContext, peerId: EnginePeer.Id
             handle.push(lumigramEncryptionAdvancedScreen(context: context, peerId: peerId, changed: { handle.reload() }))
         }))
         sections.append(LumigramListSection(header: nil, rows: rows, footer: nil))
+        sections += lumigramChatOptionsSections(context: context, peerId: peerId, strings: strings, handle: handle)
         return sections
     }
     if LumigramEncryptedGroups.isGroup(peer) {
@@ -665,7 +668,7 @@ func lumigramEncryptionContactsScreen(context: AccountContext) -> ViewController
         return [LumigramListSection(header: nil, rows: peers.map { peer, entry -> LumigramListSection.Row in
             let label = entry.pending != nil ? strings.keyChanged : (entry.verified ? strings.verified : strings.unverified)
             return .disclosure(names[peer] ?? "\(EnginePeer.Id(peer).id._internalGetInt64Value())", label: label, {
-                handle.push(lumigramChatEncryptionScreen(context: context, peerId: EnginePeer.Id(peer)))
+                handle.push(lumigramChatPrivacyScreen(context: context, peerId: EnginePeer.Id(peer)))
             })
         }, footer: nil)]
     }
@@ -684,13 +687,15 @@ func lumigramEncryptionContactsScreen(context: AccountContext) -> ViewController
 
 // MARK: Profile row
 
-/// The Encryption row on a user's profile: its state, and a tap opens the chat's encryption screen.
-func lumigramEncryptionInfoRow(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings) -> LumigramInfoRow? {
+/// The Privacy row on a profile: the chat's encryption and the per-chat switches that are on; a tap opens its Privacy
+/// screen.
+func lumigramPrivacyInfoRow(context: AccountContext, peerId: EnginePeer.Id, strings: LumigramStrings) -> LumigramInfoRow? {
     let account = context.account.peerId.toInt64()
     guard LumigramEncryptionEngine.lockState(account: account, chat: peerId.toInt64()) != nil else {
         return nil
     }
-    return LumigramInfoRow(label: strings.encryption, text: lumigramStatusLine(account: account, chat: peerId.toInt64(), strings: strings), copyable: false, action: {
-        lumigramPush(context, lumigramChatEncryptionScreen(context: context, peerId: peerId))
+    let text = ([lumigramStatusLine(account: account, chat: peerId.toInt64(), strings: strings)] + lumigramChatOptionNames(account: account, chat: peerId.toInt64(), strings: strings)).joined(separator: " · ")
+    return LumigramInfoRow(label: strings.privacyHeader, text: text, copyable: false, action: {
+        lumigramPush(context, lumigramChatPrivacyScreen(context: context, peerId: peerId))
     })
 }

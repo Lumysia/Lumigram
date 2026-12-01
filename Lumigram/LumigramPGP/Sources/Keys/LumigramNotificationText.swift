@@ -15,6 +15,10 @@ import LumigramCore
 /// (`lumigramNotificationFetchesFile`) and `lumigramNotificationFileText` puts its text, or what it is, in place.
 /// `locKey` is the push's: with Telegram's message previews off it is a `…_NOTEXT` key, and nothing is shown.
 public func lumigramNotificationText(_ text: String, fileName: String?, locKey: String?, messageId: Int32, pushBody: String?, account: Int64, chat: Int64, author: Int64?, authorName: String?, isGroup: Bool) -> String? {
+    // The notification says only "New message" there; nothing is decrypted or fetched for it.
+    guard !lumigramHidesPreview(account: account, chat: chat) else {
+        return nil
+    }
     let prefixed = { (shown: String) -> String in
         if isGroup, let authorName {
             return "\(authorName): \(shown)"

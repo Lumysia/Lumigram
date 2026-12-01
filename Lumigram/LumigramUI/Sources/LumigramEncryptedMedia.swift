@@ -608,10 +608,7 @@ enum LumigramEncryptedMedia {
             for id in ids where transaction.messageExists(id: id) {
                 transaction.updateMessage(id, update: { current in
                     // The same message stored again (written with inferred types: LumigramUI doesn't import Postbox).
-                    guard current.forwardInfo == nil else {
-                        return .skip
-                    }
-                    return .update(.init(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: .init(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: nil, authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
+                    return .update(.init(id: current.id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: .init(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: current.forwardInfo.map { .init($0) }, authorId: current.author?.id, text: current.text, attributes: current.attributes, media: current.media))
                 })
             }
         }.start()
@@ -770,11 +767,12 @@ enum LumigramEncryptedMedia {
 }
 
 /// The message as the chat shows it: with decrypted media in place of an encrypted file (see
-/// `LumigramEncryptedMedia`), and its decrypted text noted for search when that is on.
+/// `LumigramEncryptedMedia`), its photo or video under dust with Invisible Ink on, and its decrypted text noted for
+/// search when that is on.
 public func lumigramShownMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
     lumigramPruneOnce(context: context)
     LumigramEncryptionSearch.note(message, context: context)
-    return LumigramEncryptedMedia.shownMessage(message, context: context)
+    return LumigramInvisibleInk.shownMessage(LumigramEncryptedMedia.shownMessage(message, context: context), context: context)
 }
 
 /// Called with the messages on and just around the screen: decrypts their encrypted files when they fit the most
