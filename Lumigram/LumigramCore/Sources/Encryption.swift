@@ -288,6 +288,11 @@ public func lumigramNotificationBody(_ body: String) -> String {
     return LumigramStrings.app.named(body) ?? body
 }
 
+/// A notification's text in a chat with hidden previews, in the language the app last showed.
+public func lumigramNewMessageText() -> String {
+    return LumigramStrings.app[.newMessage]
+}
+
 /// The texts Telegram's own modules show, which have a language code but no LumigramStrings of their own.
 extension LumigramStrings {
     /// What a preview says for text that is OpenPGP (a message, an encrypted file's name, a key), nil for other text.
