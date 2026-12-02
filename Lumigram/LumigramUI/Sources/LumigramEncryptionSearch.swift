@@ -7,6 +7,7 @@ import TelegramStringFormatting
 import LumigramBase
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// Search in encrypted messages, opt-in. Telegram searches on its servers, which only hold OpenPGP text, so this
 /// device keeps its own index of the messages it decrypted: a file of records sealed with a key that stays in this
@@ -195,7 +196,7 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
     func messageId(_ hit: LumigramPGP.Index.Hit) -> EngineMessage.Id {
         return EngineMessage.Id(peerId: EnginePeer.Id(hit.chat), namespace: Namespaces.Message.Cloud, id: hit.id)
     }
-    let (controller, handle) = lumigramListScreen(context: context, title: { $0.searchEncrypted }) { strings, handle in
+    let (controller, handle) = lumigramListScreen(context: context, title: { $0[.searchEncrypted] }) { strings, handle in
         func show(_ found: [LumigramPGP.Index.Hit], _ current: String) {
             hits = found
             searched = current
@@ -214,7 +215,7 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
             handle.reload()
         }
         var sections = [LumigramListSection(header: nil, rows: [
-            .input(strings.searchPlaceholder, query, { text in
+            .input(strings[.searchPlaceholder], query, { text in
                 query = text
                 let current = text
                 LumigramEncryptionSearch.search(text, account: account, chat: chat?.toInt64()) { found in
@@ -235,7 +236,7 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
                     })
                 }
             }),
-        ], footer: LumigramEncryptionSearch.isOn ? nil : strings.searchIsOff)]
+        ], footer: LumigramEncryptionSearch.isOn ? nil : strings[.searchIsOff])]
         if !hits.isEmpty {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             sections.append(LumigramListSection(header: nil, rows: hits.map { hit -> LumigramListSection.Row in
@@ -247,7 +248,7 @@ func lumigramEncryptionSearchScreen(context: AccountContext, chat: EnginePeer.Id
                 })
             }, footer: nil))
         } else if !searched.isEmpty && searched == query {
-            sections.append(LumigramListSection(header: nil, rows: [], footer: strings.searchNoResults))
+            sections.append(LumigramListSection(header: nil, rows: [], footer: strings[.searchNoResults]))
         }
         return sections
     }

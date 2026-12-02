@@ -3,6 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import LumigramCore
+import LumigramText
 
 /// Encrypted messages where Telegram describes a message in a line (a chat list row, its search results, the in-app
 /// banner) are given to it as the chat shows them, so it reads as for any chat: the decrypted text with its
@@ -31,18 +32,18 @@ enum LumigramEncryptedPreview {
             return message
         }
         let account = context.account.peerId.toInt64()
-        let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).core
+        let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
         let named = { (text: String) -> EngineRawMessage in
             return message.withUpdatedMedia([]).withUpdatedText(text).withUpdatedAttributes(message.attributes.filter { !($0 is TextEntitiesMessageAttribute) })
         }
         // An encrypted file shows as its decrypted media or long text once decrypted (when its chat shows it).
         let shownMessage = reading == .never ? message : LumigramEncryptedMedia.shownMessage(message, context: context)
         if shownMessage.media.contains(where: { ($0 as? TelegramMediaFile)?.fileName == LumigramEncryption.mediaFileName }) {
-            return named(strings.encryptedMessage)
+            return named(strings[.encryptedMessage])
         }
         let text = shownMessage.text
         if LumigramEncryption.isKeyMessage(text) {
-            return named(strings.encryptionKey)
+            return named(strings[.encryptionKey])
         }
         guard LumigramEncryption.isMessage(text) || LumigramEncryption.isClearsigned(text) else {
             return shownMessage
@@ -52,10 +53,10 @@ enum LumigramEncryptedPreview {
             if reading == .later {
                 self.readLater(shown, id: message.id, context: context)
             }
-            return named(strings.encryptedMessage)
+            return named(strings[.encryptedMessage])
         }
         guard let readable = LumigramEncryptionEngine.readText(shown) else {
-            return named(strings.encryptedMessage)
+            return named(strings[.encryptedMessage])
         }
         return LumigramEncryptionEngine.shownMessage(message, account: account).withUpdatedText(readable)
     }

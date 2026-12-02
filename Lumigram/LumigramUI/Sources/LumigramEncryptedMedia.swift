@@ -10,6 +10,7 @@ import TelegramUIPreferences
 import LumigramBase
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// What an encrypted media file is, besides its bytes. It travels in a notation of the file's signature, inside the
 /// encryption, so Telegram's servers see one file named `encrypted.pgp` and nothing about what it holds.
@@ -167,7 +168,7 @@ enum LumigramEncryptedMedia {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
             try Data(text.utf8).write(to: URL(fileURLWithPath: path), options: [.atomic, .completeFileProtection])
         } catch {
-            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings[.cantEncrypt]))
         }
         let details = LumigramMediaDetails(kind: .text, mimeType: "text/plain")
         return self.seal(context: context, peerId: peerId, input: .single(path), details: details, name: "message.txt", caption: "", formatting: LumigramEncryptedEntities.notation(entities, text: text), strings: strings, oneOff: oneOff)
@@ -180,7 +181,7 @@ enum LumigramEncryptedMedia {
     /// go first.
     static func encrypt(context: AccountContext, peerId: EnginePeer.Id, media: AnyMediaReference, caption: String, entities: [MessageTextEntity], strings: LumigramStrings, oneOff: Bool) -> Signal<(file: TelegramMediaFile, keyMessage: String?), LumigramEncryptedSend.Refusal> {
         guard let (resource, details, name) = self.source(media.media) else {
-            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncryptThis))
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings[.cantEncryptThis]))
         }
         let input = self.localPath(context: context, peerId: peerId, reference: media.resourceReference(resource))
         return self.seal(context: context, peerId: peerId, input: input, details: details, name: name, caption: caption, formatting: LumigramEncryptedEntities.notation(entities, text: caption), strings: strings, oneOff: oneOff)
@@ -196,10 +197,10 @@ enum LumigramEncryptedMedia {
             if case let .refused(reason) = targets {
                 return .fail(LumigramEncryptedSend.Refusal(reason: reason))
             }
-            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncrypt))
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings[.cantEncrypt]))
         }
         guard let detailsJSON = try? String(data: JSONEncoder().encode(details), encoding: .utf8) else {
-            return .fail(LumigramEncryptedSend.Refusal(reason: strings.cantEncryptThis))
+            return .fail(LumigramEncryptedSend.Refusal(reason: strings[.cantEncryptThis]))
         }
         let mediaBox = context.account.postbox.mediaBox
         return input
@@ -235,13 +236,13 @@ enum LumigramEncryptedMedia {
                         let written = LumigramPGP.Notation(name: self.chatNotation, value: LumigramEncryptionEngine.chatName(account: account, chat: chat))
                         try LumigramPGP.encryptFile(input: input, output: output, recipients: recipients, secretKey: own.secretKey, notations: notations + [written])
                     } catch let error as LumigramPGP.Failure where error.code == .expired || error.code == .revoked {
-                        failed(strings.theirKeyExpiredAlert)
+                        failed(strings[.theirKeyExpiredAlert])
                         return
                     } catch let error as LumigramPGP.Failure where error.code == .tooLarge {
-                        failed(strings.fileTooLarge)
+                        failed(strings[.fileTooLarge])
                         return
                     } catch {
-                        failed(strings.cantEncrypt)
+                        failed(strings[.cantEncrypt])
                         return
                     }
                     let size = ((try? FileManager.default.attributesOfItem(atPath: output))?[.size] as? NSNumber)?.int64Value ?? 0
@@ -592,7 +593,7 @@ enum LumigramEncryptedMedia {
 
     /// What lists call a file Lumigram encrypted that isn't decrypted on this device.
     private static func listedName(_ context: AccountContext) -> String {
-        return LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings).core.encryptedFile
+        return LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)[.encryptedFile]
     }
 
     /// A shown message whose decrypted long text the chat shows as text, with that text as its file. `nil`: it isn't

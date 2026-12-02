@@ -6,6 +6,7 @@ import TelegramPresentationData
 import ItemListUI
 import AccountContext
 import TextFormat
+import LumigramText
 
 /// A settings-style screen built from sections of rows, rebuilt whenever `reload` is called. The encryption screens
 /// use it; each describes its rows from current state, so there is no state to keep in sync.

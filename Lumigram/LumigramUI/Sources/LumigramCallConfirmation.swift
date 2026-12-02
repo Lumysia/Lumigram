@@ -3,6 +3,7 @@ import Display
 import AccountContext
 import PresentationDataUtils
 import LumigramCore
+import LumigramText
 
 private var callConfirmed = false
 
@@ -18,9 +19,9 @@ public func lumigramAsksBeforeCalling(context: AccountContext, isVideo: Bool, ca
     }
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let strings = LumigramStrings(presentationData.strings)
-    context.sharedContext.mainWindow?.present(textAlertController(context: context, title: nil, text: isVideo ? strings.confirmVideoCall : strings.confirmCall, actions: [
+    context.sharedContext.mainWindow?.present(textAlertController(context: context, title: nil, text: isVideo ? strings[.confirmVideoCall] : strings[.confirmCall], actions: [
         TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
-        TextAlertAction(type: .defaultAction, title: strings.call, action: {
+        TextAlertAction(type: .defaultAction, title: strings[.call], action: {
             callConfirmed = true
             call()
         })

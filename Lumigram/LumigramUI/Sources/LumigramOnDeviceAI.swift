@@ -10,59 +10,41 @@ import ContextUI
 import ItemListUI
 import ChatPresentationInterfaceState
 import LumigramCore
+import LumigramText
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 extension LumigramStrings {
-    var onDeviceAI: String { self.text("On-Device AI", zh: "本机 AI") }
-    var onDeviceAIFooter: String { self.text("Summaries and reply ideas from Apple Intelligence, made on this device.", zh: "由 Apple Intelligence 在本机生成摘要和回复建议。") }
-    var summary: String { self.text("Summary", zh: "摘要") }
-    var summarizing: String { self.text("Summarizing…", zh: "正在总结…") }
-    func summarizingStep(_ step: Int, of steps: Int) -> String { self.text("Summarizing… (\(step)/\(steps))", zh: "正在总结…（\(step)/\(steps)）") }
-    var nothingToSummarize: String { self.text("No unread messages on this device.", zh: "本机上没有未读消息。") }
-    var aiNotReady: String { self.text("Apple Intelligence isn't ready yet. Check that it's on in Settings and its model has finished downloading, then try again.", zh: "Apple Intelligence 还没准备好。请在设置里确认它已打开、模型已下载完，再试一次。") }
-    var aiNotReadyShort: String { self.text("Apple Intelligence isn't ready yet", zh: "Apple Intelligence 还没准备好") }
-    var aiUnsupportedLanguage: String { self.text("Apple Intelligence doesn't support this language yet.", zh: "Apple Intelligence 还不支持这种语言。") }
-    var aiBusy: String { self.text("Apple Intelligence is busy. Try again in a moment.", zh: "Apple Intelligence 正忙，请稍后再试。") }
-    var summaryDeclined: String { self.text("Apple Intelligence wouldn't summarize these messages.", zh: "Apple Intelligence 不肯总结这些消息。") }
-    var summaryTimedOut: String { self.text("This took too long. Try again later.", zh: "用时太长，请稍后再试。") }
-    var summaryFailed: String { self.text("Couldn't summarize this chat.", zh: "没能总结这个聊天。") }
-
     func summaryFailure(_ failure: LumigramOnDeviceAI.Failure) -> String {
         switch failure {
         case .notReady:
-            return self.aiNotReady
+            return self[.aiNotReady]
         case .unsupportedLanguage:
-            return self.aiUnsupportedLanguage
+            return self[.aiUnsupportedLanguage]
         case .declined:
-            return self.summaryDeclined
+            return self[.summaryDeclined]
         case .busy:
-            return self.aiBusy
+            return self[.aiBusy]
         case .timedOut:
-            return self.summaryTimedOut
+            return self[.summaryTimedOut]
         case .tooLong, .failed:
-            return self.summaryFailed
+            return self[.summaryFailed]
         }
     }
 
     func repliesFailure(_ failure: LumigramOnDeviceAI.Failure) -> String {
         switch failure {
         case .notReady:
-            return self.aiNotReadyShort
+            return self[.aiNotReadyShort]
         case .unsupportedLanguage:
-            return self.aiUnsupportedLanguage
+            return self[.aiUnsupportedLanguage]
         case .busy:
-            return self.aiBusy
+            return self[.aiBusy]
         case .declined, .timedOut, .tooLong, .failed:
-            return self.noReplies
+            return self[.noReplies]
         }
     }
-    var summaryFooter: String { self.text("Made on this device. It can be wrong.", zh: "在本机生成，可能有误。") }
-    var markAsRead: String { self.text("Mark as Read", zh: "标为已读") }
-    var suggestReplies: String { self.text("Suggest Replies", zh: "建议回复") }
-    var writingReplies: String { self.text("Writing…", zh: "正在生成…") }
-    var noReplies: String { self.text("No suggestions", zh: "没有建议") }
 }
 
 /// Apple's on-device model, Foundation Models' `SystemLanguageModel`, and never Private Cloud Compute or any other
@@ -276,17 +258,17 @@ enum LumigramSummary {
     static func open(context: AccountContext, peerId: EnginePeer.Id) {
         var state = State.working(step: 1, steps: 1)
         var chatTitle: String?
-        let (controller, handle) = lumigramListScreen(context: context, title: { $0.summary }) { strings, handle in
+        let (controller, handle) = lumigramListScreen(context: context, title: { $0[.summary] }) { strings, handle in
             switch state {
             case let .working(step, steps):
-                return [LumigramListSection(header: chatTitle, rows: [.text(steps > 1 ? strings.summarizingStep(step, of: steps) : strings.summarizing)], footer: nil)]
+                return [LumigramListSection(header: chatTitle, rows: [.text(steps > 1 ? strings[.summarizingStep, ["step": "\(step)", "steps": "\(steps)"]] : strings[.summarizing])], footer: nil)]
             case let .failed(text):
                 return [LumigramListSection(header: chatTitle, rows: [.text(text)], footer: nil)]
             case let .done(points):
                 return [
-                    LumigramListSection(header: chatTitle, rows: points.map { .text("• " + $0) }, footer: strings.summaryFooter),
+                    LumigramListSection(header: chatTitle, rows: points.map { .text("• " + $0) }, footer: strings[.summaryFooter]),
                     LumigramListSection(header: nil, rows: [
-                        .button(strings.markAsRead, destructive: false, {
+                        .button(strings[.markAsRead], destructive: false, {
                             let _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).startStandalone()
                             handle.controller?.dismiss()
                         }),
@@ -314,7 +296,7 @@ enum LumigramSummary {
         })
         reading.set(self.unread(context: context, peerId: peerId).start(next: { lines in
             guard !lines.isEmpty else {
-                show(.failed(strings.nothingToSummarize))
+                show(.failed(strings[.nothingToSummarize]))
                 return
             }
             summarizing.set(LumigramOnDeviceModel.run(timeout: LumigramOnDeviceAI.summaryTimeout, { progress in
@@ -390,10 +372,10 @@ func lumigramSuggestRepliesItem(context: AccountContext, message: EngineRawMessa
             })
         }))
     }
-    return .action(ContextMenuActionItem(text: strings.suggestReplies, icon: { theme in
+    return .action(ContextMenuActionItem(text: strings[.suggestReplies], icon: { theme in
         return generateTintedImage(image: UIImage(systemName: "sparkles"), color: theme.contextMenu.primaryColor)
     }, action: { c, _ in
-        c?.setItems(.single(ContextController.Items(content: .list([note(strings.writingReplies)]))), minHeight: nil, animated: true)
+        c?.setItems(.single(ContextController.Items(content: .list([note(strings[.writingReplies])]))), minHeight: nil, animated: true)
         weak let menu = c
         let _ = (context.account.postbox.transaction { transaction -> [EngineRawMessage] in
             var messages: [EngineRawMessage] = []
@@ -422,7 +404,7 @@ func lumigramSuggestRepliesItem(context: AccountContext, message: EngineRawMessa
                 let items: [ContextMenuItem]
                 switch result {
                 case let .success(replies):
-                    items = replies.isEmpty ? [note(strings.noReplies)] : replies.map(replyItem)
+                    items = replies.isEmpty ? [note(strings[.noReplies])] : replies.map(replyItem)
                 case let .failure(failure):
                     items = [note(strings.repliesFailure(failure))]
                 }

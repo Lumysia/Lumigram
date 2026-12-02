@@ -5,6 +5,7 @@ import AccountContext
 import LumigramBase
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// Everything TelegramCore held back on its way into an encrypted chat (see `LumigramEncryptedChats`): captions,
 /// photos, videos, files, voice and round messages, stickers and GIFs, locations, contacts, text typed outside the
@@ -53,14 +54,14 @@ enum LumigramEncryptedSend {
     /// caller to send and wait for. Who can read isn't told (nobody sees it), so it's told at the next send instead.
     static func notificationReply(account: Account, peerId: EnginePeer.Id, messages: [EnqueueMessage], strings: LumigramStrings) -> Signal<[EnqueueMessage], Refusal> {
         guard let sharedContext = self.sharedContext else {
-            return .fail(Refusal(reason: strings.cantEncrypt))
+            return .fail(Refusal(reason: strings[.cantEncrypt]))
         }
         return sharedContext.activeAccountContexts
         |> take(1)
         |> castError(Refusal.self)
         |> mapToSignal { _, accounts, _ -> Signal<[EnqueueMessage], Refusal> in
             guard let context = accounts.first(where: { $0.1.account.peerId == account.peerId })?.1 else {
-                return .fail(Refusal(reason: strings.cantEncrypt))
+                return .fail(Refusal(reason: strings[.cantEncrypt]))
             }
             return self.prepared(context: context, peerId: peerId, messages: messages, oneOff: false, strings: strings)
         }
@@ -85,7 +86,7 @@ enum LumigramEncryptedSend {
             |> castError(Refusal.self)
             |> mapToSignal { someoneElse -> Signal<Void, Refusal> in
                 if someoneElse {
-                    return .fail(Refusal(reason: strings.sentAsGroupRefused))
+                    return .fail(Refusal(reason: strings[.sentAsGroupRefused]))
                 }
                 return LumigramEncryptedGroups.refresh(context: context, group: peerId) |> castError(Refusal.self)
             }
@@ -120,10 +121,10 @@ enum LumigramEncryptedSend {
             }
             var lines: [String] = []
             if !changes.cantRead.isEmpty {
-                lines.append(strings.cantReadToast(names(changes.cantRead)))
+                lines.append(strings[.cantReadToast, ["names": names(changes.cantRead)]])
             }
             if !changes.sharedKey.isEmpty {
-                lines.append(strings.sharedKeyToast(names(changes.sharedKey)))
+                lines.append(strings[.sharedKeyToast, ["names": names(changes.sharedKey)]])
             }
             lumigramToast(context, lines.joined(separator: "\n"))
         })
@@ -144,7 +145,7 @@ enum LumigramEncryptedSend {
         // A formatted message, an inline bot's result (posted by the server) or a message as someone else can't be
         // encrypted here: refused, never sent as it is.
         if attributes.contains(where: { $0 is RichTextMessageAttribute || $0 is OutgoingChatContextResultMessageAttribute || LumigramEncryptedChats.sendsAsSomeoneElse(sendAs: ($0 as? SendAsMessageAttribute)?.peerId.toInt64(), account: context.account.peerId.toInt64()) }) {
-            return .fail(Refusal(reason: strings.contentRefused))
+            return .fail(Refusal(reason: strings[.contentRefused]))
         }
         // A quote would go to the server as plain text: the reply keeps only which message it answers.
         let reply = replyToMessageId.map { EngineMessageReplySubject(messageId: $0.messageId, quote: nil, innerSubject: $0.innerSubject) }
@@ -186,7 +187,7 @@ enum LumigramEncryptedSend {
         }
         if let map = media as? TelegramMediaMap {
             if map.liveBroadcastingTimeout != nil {
-                return .fail(Refusal(reason: strings.liveLocationRefused))
+                return .fail(Refusal(reason: strings[.liveLocationRefused]))
             }
             return texts(self.locationText(map, caption: text), [], true)
         }
@@ -201,7 +202,7 @@ enum LumigramEncryptedSend {
                 return keyMessages + [make("", .standalone(media: encrypted.file), true)]
             }
         }
-        return .fail(Refusal(reason: strings.cantEncryptThis))
+        return .fail(Refusal(reason: strings[.cantEncryptThis]))
     }
 
     /// Whether a file on this device starts like an encrypted OpenPGP message; false when it can't be read here.

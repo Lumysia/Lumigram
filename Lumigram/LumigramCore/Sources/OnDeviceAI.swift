@@ -1,5 +1,6 @@
 import Foundation
 import LumigramBase
+import LumigramText
 
 /// Summaries of unread messages and suggested replies from Apple's on-device model (Foundation Models), the private
 /// alternative to Telegram's cloud AI: nothing is sent anywhere. LumigramUI runs the model and registers the
@@ -231,7 +232,7 @@ public func lumigramSummarizeAction(account: Int64, chat: Int64, unread: Int32, 
     guard unread >= LumigramOnDeviceAI.summaryThreshold, LumigramOnDeviceAI.isReady?() == true, let summarize = LumigramOnDeviceAI.summarize else {
         return nil
     }
-    return LumigramMenuAction(title: languageCode.hasPrefix("zh") ? "总结未读消息" : "Summarize Unread", symbol: "sparkles", run: {
+    return LumigramMenuAction(title: LumigramStrings(languageCode: languageCode)[.summarizeUnread], symbol: "sparkles", run: {
         summarize(account, chat)
     })
 }

@@ -8,9 +8,10 @@ root `CLAUDE.md` for how Telegram's code is built and organised.
   module rebuilds everything that imports it:
   - `LumigramBase` has no dependencies and almost never changes: where settings are stored (`LumigramDefaults`) and
     the few values `TelegramCore` reads (`LumigramSpeedBoost`). It is the only one of ours `TelegramCore` may import.
-  - `LumigramCore` depends only on `LumigramBase`: the settings store `LumigramSettings` (one UserDefaults key per
-    setting, in the app group; nothing in Postbox), its keys and small pure helpers. Telegram's UI modules and the
-    notification service import it, so it changes only when a setting is added.
+  - `LumigramText` has no dependencies: every text a user sees, one table per language.
+  - `LumigramCore` depends only on `LumigramBase` and `LumigramText`: the settings store `LumigramSettings` (one
+    UserDefaults key per setting, in the app group; nothing in Postbox), its keys and small pure helpers.
+    Telegram's UI modules and the notification service import it, so it changes only when a setting is added.
   - `LumigramUI` holds everything that needs Telegram's modules; only `TelegramUI` and `PeerInfoScreen` import it.
   - `LumigramPGP` is the OpenPGP core (Rust) with its Swift wrapper, and the encryption keys and rules in plain
     Swift. It depends on `LumigramBase` and `LumigramCore` and nothing of Telegram's; `LumigramUI` and the
@@ -30,7 +31,8 @@ root `CLAUDE.md` for how Telegram's code is built and organised.
 - A new setting is a `LumigramSettings.Key` plus a row (a toggle or a choice) in `LumigramUI`'s section list, and an
   entry in `LumigramSettings.sync` unless it only makes sense on one device. Every option does something; no
   placeholders.
-- Text a user sees goes through `LumigramStrings` with English and Chinese.
+- Text a user sees is a `LumigramStrings.Key` with its text in every language table of `LumigramText` (how: "Interface
+  text" in `docs/lumigram-development.md`).
 - Telegram's API terms apply: no ghost mode or read-state tampering, nothing that keeps self-destructing or deleted
   content, sponsored messages stay, no Telegram logo, no "Telegram" in the app name.
 - One feature per commit, Conventional Commits, English. Before pushing, check every changed call site against the

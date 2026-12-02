@@ -3,6 +3,7 @@ import XCTest
 import LumigramBase
 import LumigramCore
 @testable import LumigramEncryptionRules
+import LumigramText
 
 /// One state per chat, the same three words everywhere: Encrypted, Not encrypted, Waiting for their key.
 final class LockTests: XCTestCase {
@@ -84,10 +85,10 @@ final class LockTests: XCTestCase {
     }
 
     func testLockWords() {
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "en").lock(.encrypted), "Encrypted")
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "en").lock(.notEncrypted), "Not encrypted")
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "en").lock(.waiting), "Waiting for their key")
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "zh-Hans").lock(.encrypted), "已加密")
+        XCTAssertEqual(LumigramStrings(languageCode: "en").lock(.encrypted), "Encrypted")
+        XCTAssertEqual(LumigramStrings(languageCode: "en").lock(.notEncrypted), "Not encrypted")
+        XCTAssertEqual(LumigramStrings(languageCode: "en").lock(.waiting), "Waiting for their key")
+        XCTAssertEqual(LumigramStrings(languageCode: "zh-Hans").lock(.encrypted), "已加密")
     }
 
     func testLockOnlyWhereChatsEncrypt() {

@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import LumigramCore
+import LumigramText
 
 // The chat's lock: a template symbol the bar's button tints like its other icons.
 //
@@ -62,7 +63,7 @@ func lumigramLockImage(_ value: Int32) -> UIImage? {
 }
 
 /// What VoiceOver says for the lock.
-func lumigramLockLabel(_ value: Int32, strings: LumigramEncryptionStrings) -> String {
+func lumigramLockLabel(_ value: Int32, strings: LumigramStrings) -> String {
     let text = strings.lock(LumigramChatLock(rawValue: value & ~LumigramChatLock.keyChangedFlag) ?? .notEncrypted)
-    return value & LumigramChatLock.keyChangedFlag != 0 ? text + ", " + strings.keyChanged : text
+    return value & LumigramChatLock.keyChangedFlag != 0 ? text + ", " + strings[.theirKeyChanged] : text
 }

@@ -1,6 +1,7 @@
 import Foundation
 import LumigramBase
 import LumigramCore
+import LumigramText
 
 /// A notification's text for an encrypted message, decrypted by the notification service with the account's keys
 /// (they live in the app group's Keychain access group) and checked against the author's key from the contacts store,
@@ -29,8 +30,7 @@ public func lumigramNotificationText(_ text: String, fileName: String?, locKey: 
         if LumigramSettings.shared[.encryptedNotificationText], let locKey, !locKey.contains("NOTEXT"), let author {
             LumigramNotificationFiles.note(LumigramNotificationFiles.Pending(account: account, chat: chat, messageId: messageId, author: author, authorName: authorName, isGroup: isGroup))
         }
-        let languageCode = Locale.preferredLanguages.first ?? "en"
-        return prefixed(LumigramEncryptionStrings(languageCode: languageCode).encryptedMessage)
+        return prefixed(LumigramStrings.app[.encryptedMessage])
     }
     guard LumigramSettings.shared[.encryptedNotificationText], pushBody?.contains("-----BEGIN PGP") == true else {
         return nil
@@ -138,7 +138,7 @@ public func lumigramNotificationFileText(_ data: Data, fileName: String?, accoun
         }
         shown = text
     } else {
-        shown = LumigramEncryptionStrings(languageCode: Locale.preferredLanguages.first ?? "en").media(details?.kind.rawValue ?? "file", emoji: details?.emoji)
+        shown = LumigramStrings.app.media(details?.kind.rawValue ?? "file", emoji: details?.emoji)
     }
     if item.isGroup, let authorName = item.authorName {
         return "\(authorName): \(shown)"

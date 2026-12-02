@@ -26,9 +26,10 @@ let package = Package(
             "LumigramBase/Sources/SpeedBoost.swift",
             "Tests/Shims/Metadata.swift",
         ]),
-        target("LumigramCore", dependencies: ["LumigramBase"], path: "LumigramCore", sources: ["Sources"]),
+        .target(name: "LumigramText", path: "LumigramText/Sources"),
+        target("LumigramCore", dependencies: ["LumigramBase", "LumigramText"], path: "LumigramCore", sources: ["Sources"]),
         // The parts of LumigramPGP without the Rust core: rules, own keys, the contacts store and how devices sync it.
-        target("LumigramEncryptionRules", dependencies: ["LumigramBase", "LumigramCore"], path: "LumigramPGP/Sources/Keys", sources: [
+        target("LumigramEncryptionRules", dependencies: ["LumigramBase", "LumigramText", "LumigramCore"], path: "LumigramPGP/Sources/Keys", sources: [
             "LumigramEncryptionRules.swift",
             "LumigramEncryptionContacts.swift",
             "LumigramEncryptionSync.swift",
@@ -38,13 +39,18 @@ let package = Package(
             "LumigramVerifyNote.swift",
         ]),
         .testTarget(
+            name: "LumigramTextTests",
+            dependencies: ["LumigramText"],
+            path: "Tests/LumigramTextTests"
+        ),
+        .testTarget(
             name: "LumigramCoreTests",
-            dependencies: ["LumigramCore", "LumigramBase"],
+            dependencies: ["LumigramCore", "LumigramBase", "LumigramText"],
             path: "Tests/LumigramCoreTests"
         ),
         .testTarget(
             name: "LumigramEncryptionTests",
-            dependencies: ["LumigramEncryptionRules", "LumigramBase", "LumigramCore"],
+            dependencies: ["LumigramEncryptionRules", "LumigramBase", "LumigramText", "LumigramCore"],
             path: "Tests/LumigramEncryptionTests"
         ),
     ]
