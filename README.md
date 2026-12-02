@@ -42,7 +42,7 @@ Open it from the chat's profile, or by holding the lock.
 ## More
 
 - **On-Device AI**, where Apple Intelligence is available: Summarize Unread for a chat with 10 or more unread messages, and Suggest Replies on a message. Apple's model runs on the phone and nothing is sent anywhere.
-- **Translation and transcription** on the device with Apple's frameworks, without Premium.
+- **Translation** on the device with Apple's Translation framework, without Premium.
 - **Forward to Saved Messages** in every message's menu.
 - **User Info** on profiles: ID, data center, mutual contact, and an estimated registration month.
 - **Nine app icons**, and Lumigram's settings in English and Chinese.
