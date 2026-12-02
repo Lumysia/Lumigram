@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Koptelefoon",
         .emojiFolder: "Map",
         .emojiPin: "Duimspijker",
+        // Backup
+        .backup: "Back-up",
+        .backUpNow: "Nu back-up maken",
+        .autoBackup: "Automatische back-up",
+        .backupSaveTo: "Bewaren in",
+        .backupFiles: "Bestanden",
+        .lastBackup: "Laatste back-up",
+        .backupFooter: "Versleuteld met je sleutel, die zelf nooit in de back-up zit.",
+        .restore: "Herstel",
+        .restoreFromFile: "Herstel uit bestand",
+        .restoreSettings: "Lumigram-instellingen",
+        .restoreFooter: "Verwijder Lumigram eerst op het oude apparaat: Telegram meldt een sessie af die op twee apparaten draait.",
+        .backupSaved: "Back-up bewaard.",
+        .backupFailed: "Kan geen back-up maken.",
+        .restored: "Hersteld.",
+        .restoreCantOpen: "Geen van je sleutels op dit apparaat opent deze back-up.",
+        .unlockToRestore: "Ontgrendel om de back-up te herstellen",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "ہیڈ فون",
         .emojiFolder: "فولڈر",
         .emojiPin: "پن",
+        // Backup
+        .backup: "بیک اپ",
+        .backUpNow: "ابھی بیک اپ لیں",
+        .autoBackup: "خودکار بیک اپ",
+        .backupSaveTo: "محفوظ کریں میں",
+        .backupFiles: "فائلیں",
+        .lastBackup: "آخری بیک اپ",
+        .backupFooter: "آپ کی کلید سے خفیہ کیا گیا؛ کلید خود کبھی بیک اپ میں نہیں ہوتی۔",
+        .restore: "بحال کریں",
+        .restoreFromFile: "فائل سے بحال کریں",
+        .restoreSettings: "Lumigram ترتیبات",
+        .restoreFooter: "پہلے پرانے آلے سے Lumigram حذف کریں: دو آلات پر چلنے والے سیشن کو Telegram سائن آؤٹ کر دیتا ہے۔",
+        .backupSaved: "بیک اپ محفوظ ہو گیا۔",
+        .backupFailed: "بیک اپ نہیں بن سکا۔",
+        .restored: "بحال ہو گیا۔",
+        .restoreCantOpen: "اس آلے پر آپ کی کوئی کلید یہ بیک اپ نہیں کھولتی۔",
+        .unlockToRestore: "بیک اپ بحال کرنے کے لیے ان لاک کریں",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "หูฟัง",
         .emojiFolder: "โฟลเดอร์",
         .emojiPin: "หมุด",
+        // Backup
+        .backup: "ข้อมูลสำรอง",
+        .backUpNow: "สำรองข้อมูลตอนนี้",
+        .autoBackup: "สำรองข้อมูลอัตโนมัติ",
+        .backupSaveTo: "บันทึกไปที่",
+        .backupFiles: "ไฟล์",
+        .lastBackup: "ข้อมูลสำรองล่าสุด",
+        .backupFooter: "เข้ารหัสด้วยกุญแจของคุณ และตัวกุญแจไม่เคยอยู่ในข้อมูลสำรอง",
+        .restore: "กู้คืน",
+        .restoreFromFile: "กู้คืนจากไฟล์",
+        .restoreSettings: "การตั้งค่า Lumigram",
+        .restoreFooter: "ลบ Lumigram ในอุปกรณ์เครื่องเก่าก่อน: Telegram จะออกจากเซสชันที่ใช้บนสองอุปกรณ์",
+        .backupSaved: "บันทึกข้อมูลสำรองแล้ว",
+        .backupFailed: "สำรองข้อมูลไม่ได้",
+        .restored: "กู้คืนแล้ว",
+        .restoreCantOpen: "ไม่มีกุญแจของคุณในอุปกรณ์นี้ที่เปิดข้อมูลสำรองนี้ได้",
+        .unlockToRestore: "ปลดล็อกเพื่อกู้คืนข้อมูลสำรอง",
     ]
 }

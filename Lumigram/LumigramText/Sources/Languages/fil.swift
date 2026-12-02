@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Headphones",
         .emojiFolder: "Folder",
         .emojiPin: "Pin",
+        // Backup
+        .backup: "Backup",
+        .backUpNow: "Mag-back Up Ngayon",
+        .autoBackup: "Awtomatikong Backup",
+        .backupSaveTo: "I-save Sa",
+        .backupFiles: "Files",
+        .lastBackup: "Huling Backup",
+        .backupFooter: "Naka-encrypt gamit ang iyong key, na hindi kailanman kasama sa backup.",
+        .restore: "I-restore",
+        .restoreFromFile: "I-restore mula sa File",
+        .restoreSettings: "Settings ng Lumigram",
+        .restoreFooter: "Burahin muna ang Lumigram sa lumang device: sina-sign out ng Telegram ang session na ginagamit sa dalawang device.",
+        .backupSaved: "Na-save ang backup.",
+        .backupFailed: "Hindi nagawa ang backup.",
+        .restored: "Na-restore.",
+        .restoreCantOpen: "Walang key mo sa device na ito ang nakakabukas sa backup na ito.",
+        .unlockToRestore: "I-unlock para i-restore ang backup",
     ]
 }

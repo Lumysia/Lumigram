@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Ακουστικά",
         .emojiFolder: "Φάκελος",
         .emojiPin: "Πινέζα",
+        // Backup
+        .backup: "Αντίγραφο ασφαλείας",
+        .backUpNow: "Δημιουργία αντιγράφου τώρα",
+        .autoBackup: "Αυτόματο αντίγραφο",
+        .backupSaveTo: "Αποθήκευση σε",
+        .backupFiles: "Αρχεία",
+        .lastBackup: "Τελευταίο αντίγραφο",
+        .backupFooter: "Κρυπτογραφημένο με το κλειδί σας, που δεν μπαίνει ποτέ στο αντίγραφο.",
+        .restore: "Επαναφορά",
+        .restoreFromFile: "Επαναφορά από αρχείο",
+        .restoreSettings: "Ρυθμίσεις Lumigram",
+        .restoreFooter: "Διαγράψτε πρώτα το Lumigram από την παλιά συσκευή: το Telegram αποσυνδέει μια συνεδρία που χρησιμοποιείται σε δύο συσκευές.",
+        .backupSaved: "Το αντίγραφο αποθηκεύτηκε.",
+        .backupFailed: "Δεν ήταν δυνατή η δημιουργία αντιγράφου.",
+        .restored: "Έγινε επαναφορά.",
+        .restoreCantOpen: "Κανένα κλειδί σας σε αυτή τη συσκευή δεν ανοίγει αυτό το αντίγραφο.",
+        .unlockToRestore: "Ξεκλειδώστε για επαναφορά του αντιγράφου",
     ]
 }

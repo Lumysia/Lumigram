@@ -314,6 +314,24 @@ Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp
 `Cargo.lock`. When MODULE.bazel moves to a new Rust version, change the `llvm-tools` version and checksums in
 `crates.MODULE.bazel` to match.
 
+## Backups
+
+`LumigramUI/Sources/LumigramBackup.swift` writes one JSON document (`LumigramBackup.Contents`: per signed-in account
+its Telegram session as `AccountBackupData`, its encryption entries as they sync, and `LumigramSettings.backup()`)
+and encrypts it with `encryptFile` to the own keys of every account, signed by the current one. Own secret keys are
+never in it. The file goes to the account's Saved Messages or to a folder chosen in Files (a security-scoped bookmark),
+named `Lumigram Backup <UTC time>.pgp` (`LumigramCore/Sources/Backups.swift`), and each place keeps the newest three.
+Automatic Backup runs when the app comes to the front and the last backup is a week old.
+
+Restoring asks for Face ID or the passcode, then opens the file with any own key on the device and takes it only if
+one of those keys signed it: anyone can encrypt to a public key, and a planted backup could sign in to someone else's
+account or trust their keys. A session is restored as a new account record with the backup data, which Telegram's
+`accountWithId` already turns into a signed-in account; accounts signed in here keep their session. Encryption
+entries go through `LumigramEncryptionStore.merge` like another device's copies, so nothing becomes less safe, and
+settings are applied as chosen now. The restored session is the same one as on the old device, and Telegram ends a
+session used on two devices at once (`AUTH_KEY_DUPLICATED`), so the restore screen says to delete Lumigram there
+first. Backups are never decrypted into a chat's media (`encryptedFile` skips them). No hooks in Telegram's code.
+
 ## License
 
 Telegram for iOS is licensed under the GNU General Public License v2.0 or later, and so is Lumigram. See [LICENSE](../LICENSE). Bundled third-party libraries keep their own licenses.

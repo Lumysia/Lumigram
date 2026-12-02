@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Құлаққап",
         .emojiFolder: "Папка",
         .emojiPin: "Түйреуіш",
+        // Backup
+        .backup: "Сақтық көшірме",
+        .backUpNow: "Қазір көшірме жасау",
+        .autoBackup: "Автоматты көшірме",
+        .backupSaveTo: "Сақтау орны",
+        .backupFiles: "Файлдар",
+        .lastBackup: "Соңғы көшірме",
+        .backupFooter: "Кілтіңізбен шифрланған, кілттің өзі көшірмеге ешқашан кірмейді.",
+        .restore: "Қалпына келтіру",
+        .restoreFromFile: "Файлдан қалпына келтіру",
+        .restoreSettings: "Lumigram баптаулары",
+        .restoreFooter: "Алдымен ескі құрылғыдан Lumigram-ды жойыңыз: Telegram екі құрылғыда қолданылған сеансты жабады.",
+        .backupSaved: "Көшірме сақталды.",
+        .backupFailed: "Көшірме жасалмады.",
+        .restored: "Қалпына келтірілді.",
+        .restoreCantOpen: "Бұл құрылғыдағы кілттеріңіздің ешқайсысы бұл көшірмені ашпайды.",
+        .unlockToRestore: "Көшірмені қалпына келтіру үшін құлыпты ашыңыз",
     ]
 }

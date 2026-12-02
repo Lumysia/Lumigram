@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "နားကြပ်",
         .emojiFolder: "ဖိုင်တွဲ",
         .emojiPin: "ပင်အပ်",
+        // Backup
+        .backup: "အရန်သိမ်းခြင်း",
+        .backUpNow: "ယခု အရန်သိမ်းရန်",
+        .autoBackup: "အလိုအလျောက် အရန်သိမ်းခြင်း",
+        .backupSaveTo: "သိမ်းမည့်နေရာ",
+        .backupFiles: "ဖိုင်များ",
+        .lastBackup: "နောက်ဆုံး အရန်",
+        .backupFooter: "သင့်ကီးဖြင့် စာဝှက်ထားပြီး ကီးကိုယ်တိုင်ကို အရန်ထဲ ဘယ်တော့မှ မထည့်ပါ။",
+        .restore: "ပြန်ယူရန်",
+        .restoreFromFile: "ဖိုင်မှ ပြန်ယူရန်",
+        .restoreSettings: "Lumigram ဆက်တင်များ",
+        .restoreFooter: "ဟောင်းသော စက်ပေါ်မှ Lumigram ကို အရင်ဖျက်ပါ။ စက်နှစ်လုံးတွင် သုံးသော ဆက်ရှင်ကို Telegram က ထွက်စေသည်။",
+        .backupSaved: "အရန်ကို သိမ်းပြီးပါပြီ။",
+        .backupFailed: "အရန် မပြုလုပ်နိုင်ပါ။",
+        .restored: "ပြန်ယူပြီးပါပြီ။",
+        .restoreCantOpen: "ဤစက်ပေါ်ရှိ သင့်ကီးများထဲမှ မည်သည့်ကီးကမျှ ဤအရန်ကို မဖွင့်နိုင်ပါ။",
+        .unlockToRestore: "အရန်ကို ပြန်ယူရန် လော့ခ်ဖွင့်ပါ",
     ]
 }

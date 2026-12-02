@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "헤드폰",
         .emojiFolder: "폴더",
         .emojiPin: "핀",
+        // Backup
+        .backup: "백업",
+        .backUpNow: "지금 백업",
+        .autoBackup: "자동 백업",
+        .backupSaveTo: "저장 위치",
+        .backupFiles: "파일",
+        .lastBackup: "마지막 백업",
+        .backupFooter: "내 키로 암호화되며, 키 자체는 백업에 들어가지 않습니다.",
+        .restore: "복원",
+        .restoreFromFile: "파일에서 복원",
+        .restoreSettings: "Lumigram 설정",
+        .restoreFooter: "먼저 이전 기기에서 Lumigram을 삭제하세요. 두 기기에서 쓰인 세션은 Telegram이 로그아웃시킵니다.",
+        .backupSaved: "백업을 저장했습니다.",
+        .backupFailed: "백업을 만들 수 없습니다.",
+        .restored: "복원했습니다.",
+        .restoreCantOpen: "이 기기에 있는 내 키로는 이 백업을 열 수 없습니다.",
+        .unlockToRestore: "백업을 복원하려면 잠금 해제",
     ]
 }

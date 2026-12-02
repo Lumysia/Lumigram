@@ -36,6 +36,9 @@ public extension LumigramSettings.Keys {
     /// Per-chat switches (`LumigramChatOption`): the chats each is on for.
     static let invisibleInkChats = LumigramSettings.Key<[String]>("invisibleInkChats", default: [])
     static let hiddenPreviewChats = LumigramSettings.Key<[String]>("hiddenPreviewChats", default: [])
+    /// A backup every week, to the folder chosen in Files when `backupToFiles`, else to Saved Messages.
+    static let autoBackup = LumigramSettings.Key<Bool>("autoBackup", default: false)
+    static let backupToFiles = LumigramSettings.Key<Bool>("backupToFiles", default: false)
 }
 
 public extension LumigramSettings {
@@ -48,7 +51,8 @@ public extension LumigramSettings {
     }
 
     /// How each setting reaches the user's other devices. A setting not listed stays on its device: Sync Settings
-    /// itself, Send with Return (it depends on the keyboard), the Keychain sync choice, and the search index.
+    /// itself, Send with Return (it depends on the keyboard), the Keychain sync choice, the search index, and backups
+    /// (where they go is a folder on this device).
     static let sync: [String: Sync] = {
         var sync: [String: Sync] = [:]
         for key in [Keys.secondsInTimestamps, .deletionEffect, .aiButton, .hideReactions, .nextChannelSwipe, .hideChannelBar, .roundVideoRearCamera, .forwardWithoutNames, .forwardDates, .jumpToFirstMessage, .hideStories, .showUserInfo, .silentPinnedNotifications, .silentMentionNotifications, .linkPreviews, .hideInAppSwitcher, .keepChatsOutOfSiri, .stripFileMetadata, .cleanLinks, .confirmCalls, .onDeviceAI] as [Key<Bool>] {

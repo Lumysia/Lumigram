@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Kuulokkeet",
         .emojiFolder: "Kansio",
         .emojiPin: "Nuppineula",
+        // Backup
+        .backup: "Varmuuskopio",
+        .backUpNow: "Varmuuskopioi nyt",
+        .autoBackup: "Automaattinen varmuuskopio",
+        .backupSaveTo: "Tallenna kohteeseen",
+        .backupFiles: "Tiedostot",
+        .lastBackup: "Viimeisin varmuuskopio",
+        .backupFooter: "Salattu avaimellasi, joka ei koskaan ole varmuuskopiossa.",
+        .restore: "Palauta",
+        .restoreFromFile: "Palauta tiedostosta",
+        .restoreSettings: "Lumigramin asetukset",
+        .restoreFooter: "Poista Lumigram ensin vanhasta laitteesta: Telegram kirjaa ulos istunnon, jota käytetään kahdella laitteella.",
+        .backupSaved: "Varmuuskopio tallennettu.",
+        .backupFailed: "Varmuuskopiota ei voitu tehdä.",
+        .restored: "Palautettu.",
+        .restoreCantOpen: "Mikään tämän laitteen avaimistasi ei avaa tätä varmuuskopiota.",
+        .unlockToRestore: "Avaa lukitus palauttaaksesi varmuuskopion",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Cluasáin",
         .emojiFolder: "Fillteán",
         .emojiPin: "Biorán",
+        // Backup
+        .backup: "Cúltaca",
+        .backUpNow: "Déan Cúltaca Anois",
+        .autoBackup: "Cúltaca Uathoibríoch",
+        .backupSaveTo: "Sábháil i",
+        .backupFiles: "Comhaid",
+        .lastBackup: "An Cúltaca Deireanach",
+        .backupFooter: "Criptithe le d'eochair, nach mbíonn riamh sa chúltaca.",
+        .restore: "Athchóirigh",
+        .restoreFromFile: "Athchóirigh ó Chomhad",
+        .restoreSettings: "Socruithe Lumigram",
+        .restoreFooter: "Scrios Lumigram ón seanghléas ar dtús: logálann Telegram amach seisiún a úsáidtear ar dhá ghléas.",
+        .backupSaved: "Sábháladh an cúltaca.",
+        .backupFailed: "Níorbh fhéidir an cúltaca a dhéanamh.",
+        .restored: "Athchóirithe.",
+        .restoreCantOpen: "Ní osclaíonn aon cheann de d'eochracha ar an ngléas seo an cúltaca seo.",
+        .unlockToRestore: "Díghlasáil chun an cúltaca a athchóiriú",
     ]
 }

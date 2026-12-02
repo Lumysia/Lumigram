@@ -364,5 +364,22 @@ extension LumigramStrings {
         case emojiHeadphones
         case emojiFolder
         case emojiPin
+        // MARK: Backup
+        case backup
+        case backUpNow
+        case autoBackup
+        case backupSaveTo
+        case backupFiles
+        case lastBackup
+        case backupFooter
+        case restore
+        case restoreFromFile
+        case restoreSettings
+        case restoreFooter
+        case backupSaved
+        case backupFailed
+        case restored
+        case restoreCantOpen
+        case unlockToRestore
     }
 }

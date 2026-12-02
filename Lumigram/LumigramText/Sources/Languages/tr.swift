@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Kulaklık",
         .emojiFolder: "Klasör",
         .emojiPin: "Raptiye",
+        // Backup
+        .backup: "Yedek",
+        .backUpNow: "Şimdi Yedekle",
+        .autoBackup: "Otomatik Yedekleme",
+        .backupSaveTo: "Kaydetme Yeri",
+        .backupFiles: "Dosyalar",
+        .lastBackup: "Son Yedek",
+        .backupFooter: "Anahtarınla şifrelenir; anahtarın kendisi asla yedekte olmaz.",
+        .restore: "Geri Yükle",
+        .restoreFromFile: "Dosyadan Geri Yükle",
+        .restoreSettings: "Lumigram Ayarları",
+        .restoreFooter: "Önce eski cihazdan Lumigram'ı sil: Telegram iki cihazda kullanılan bir oturumu kapatır.",
+        .backupSaved: "Yedek kaydedildi.",
+        .backupFailed: "Yedek oluşturulamadı.",
+        .restored: "Geri yüklendi.",
+        .restoreCantOpen: "Bu cihazdaki anahtarlarının hiçbiri bu yedeği açamıyor.",
+        .unlockToRestore: "Yedeği geri yüklemek için kilidi aç",
     ]
 }

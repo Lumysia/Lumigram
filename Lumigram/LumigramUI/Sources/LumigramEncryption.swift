@@ -1163,6 +1163,7 @@ public func lumigramStart(sharedContext: SharedAccountContext) {
     LumigramEncryptionEngine.start(sharedContext: sharedContext)
     lumigramStartSettingsSync()
     LumigramOnDeviceModel.start(sharedContext: sharedContext)
+    LumigramBackup.start(sharedContext: sharedContext)
 }
 
 /// Decrypted text on the pasteboard: this device only (no Universal Clipboard), gone after two minutes.

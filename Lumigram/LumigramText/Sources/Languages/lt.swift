@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Ausinės",
         .emojiFolder: "Aplankas",
         .emojiPin: "Smeigtukas",
+        // Backup
+        .backup: "Atsarginė kopija",
+        .backUpNow: "Kurti kopiją dabar",
+        .autoBackup: "Automatinė kopija",
+        .backupSaveTo: "Saugoti į",
+        .backupFiles: "Failai",
+        .lastBackup: "Paskutinė kopija",
+        .backupFooter: "Užšifruota jūsų raktu, o pats raktas niekada nebūna kopijoje.",
+        .restore: "Atkurti",
+        .restoreFromFile: "Atkurti iš failo",
+        .restoreSettings: "Lumigram nustatymai",
+        .restoreFooter: "Pirmiausia ištrinkite Lumigram iš senojo įrenginio: Telegram atjungia seansą, naudojamą dviejuose įrenginiuose.",
+        .backupSaved: "Kopija išsaugota.",
+        .backupFailed: "Nepavyko sukurti kopijos.",
+        .restored: "Atkurta.",
+        .restoreCantOpen: "Nė vienas jūsų raktas šiame įrenginyje neatidaro šios kopijos.",
+        .unlockToRestore: "Atrakinkite, kad atkurtumėte kopiją",
     ]
 }

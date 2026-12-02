@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "هدفون",
         .emojiFolder: "پوشه",
         .emojiPin: "سنجاق",
+        // Backup
+        .backup: "پشتیبان",
+        .backUpNow: "پشتیبان‌گیری اکنون",
+        .autoBackup: "پشتیبان‌گیری خودکار",
+        .backupSaveTo: "ذخیره در",
+        .backupFiles: "فایل‌ها",
+        .lastBackup: "آخرین پشتیبان",
+        .backupFooter: "با کلید شما رمزگذاری شده و خود کلید هرگز در پشتیبان نیست.",
+        .restore: "بازیابی",
+        .restoreFromFile: "بازیابی از فایل",
+        .restoreSettings: "تنظیمات Lumigram",
+        .restoreFooter: "اول Lumigram را از دستگاه قبلی پاک کنید: Telegram نشستی را که روی دو دستگاه استفاده شود خارج می‌کند.",
+        .backupSaved: "پشتیبان ذخیره شد.",
+        .backupFailed: "ساخت پشتیبان ممکن نشد.",
+        .restored: "بازیابی شد.",
+        .restoreCantOpen: "هیچ‌کدام از کلیدهای شما در این دستگاه این پشتیبان را باز نمی‌کند.",
+        .unlockToRestore: "برای بازیابی پشتیبان قفل را باز کنید",
     ]
 }

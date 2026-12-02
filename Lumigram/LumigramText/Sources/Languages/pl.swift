@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Słuchawki",
         .emojiFolder: "Folder",
         .emojiPin: "Pinezka",
+        // Backup
+        .backup: "Kopia zapasowa",
+        .backUpNow: "Utwórz kopię teraz",
+        .autoBackup: "Automatyczna kopia",
+        .backupSaveTo: "Zapisuj w",
+        .backupFiles: "Pliki",
+        .lastBackup: "Ostatnia kopia",
+        .backupFooter: "Zaszyfrowana Twoim kluczem, który nigdy nie trafia do kopii.",
+        .restore: "Przywróć",
+        .restoreFromFile: "Przywróć z pliku",
+        .restoreSettings: "Ustawienia Lumigrama",
+        .restoreFooter: "Najpierw usuń Lumigram ze starego urządzenia: Telegram wylogowuje sesję używaną na dwóch urządzeniach.",
+        .backupSaved: "Kopia zapisana.",
+        .backupFailed: "Nie udało się utworzyć kopii.",
+        .restored: "Przywrócono.",
+        .restoreCantOpen: "Żaden z Twoich kluczy na tym urządzeniu nie otwiera tej kopii.",
+        .unlockToRestore: "Odblokuj, aby przywrócić kopię",
     ]
 }

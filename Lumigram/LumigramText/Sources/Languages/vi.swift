@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Tai nghe",
         .emojiFolder: "Thư mục",
         .emojiPin: "Ghim",
+        // Backup
+        .backup: "Sao lưu",
+        .backUpNow: "Sao lưu ngay",
+        .autoBackup: "Tự động sao lưu",
+        .backupSaveTo: "Lưu vào",
+        .backupFiles: "Tệp",
+        .lastBackup: "Bản sao lưu gần nhất",
+        .backupFooter: "Được mã hóa bằng khóa của bạn, và khóa không bao giờ nằm trong bản sao lưu.",
+        .restore: "Khôi phục",
+        .restoreFromFile: "Khôi phục từ tệp",
+        .restoreSettings: "Cài đặt Lumigram",
+        .restoreFooter: "Hãy xóa Lumigram trên thiết bị cũ trước: Telegram sẽ đăng xuất phiên được dùng trên hai thiết bị.",
+        .backupSaved: "Đã lưu bản sao lưu.",
+        .backupFailed: "Không thể sao lưu.",
+        .restored: "Đã khôi phục.",
+        .restoreCantOpen: "Không khóa nào của bạn trên thiết bị này mở được bản sao lưu này.",
+        .unlockToRestore: "Mở khóa để khôi phục bản sao lưu",
     ]
 }

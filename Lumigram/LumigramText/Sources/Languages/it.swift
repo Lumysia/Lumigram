@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Cuffie",
         .emojiFolder: "Cartella",
         .emojiPin: "Puntina",
+        // Backup
+        .backup: "Backup",
+        .backUpNow: "Esegui backup ora",
+        .autoBackup: "Backup automatico",
+        .backupSaveTo: "Salva in",
+        .backupFiles: "File",
+        .lastBackup: "Ultimo backup",
+        .backupFooter: "Cifrato con la tua chiave, che non è mai nel backup.",
+        .restore: "Ripristina",
+        .restoreFromFile: "Ripristina da file",
+        .restoreSettings: "Impostazioni di Lumigram",
+        .restoreFooter: "Elimina prima Lumigram dal vecchio dispositivo: Telegram disconnette una sessione usata su due dispositivi.",
+        .backupSaved: "Backup salvato.",
+        .backupFailed: "Impossibile eseguire il backup.",
+        .restored: "Ripristinato.",
+        .restoreCantOpen: "Nessuna delle tue chiavi su questo dispositivo apre questo backup.",
+        .unlockToRestore: "Sblocca per ripristinare il backup",
     ]
 }

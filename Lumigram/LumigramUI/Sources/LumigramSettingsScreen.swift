@@ -17,6 +17,7 @@ private let sourceCodeUrl = "https://github.com/Lumysia/Lumigram"
 /// Screens a settings row opens.
 private enum Screen: Equatable {
     case privacyCheckup
+    case backup
     case encryptionKey
     case encryptionContacts
     case encryptionSearch
@@ -84,6 +85,7 @@ private func sections(_ strings: LumigramStrings) -> [Section] {
         Section(header: strings[.speedBoostHeader], rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
         }, footer: strings[.speedBoostFooter]),
+        Section(header: nil, rows: [.screen(strings[.backup], .backup)], footer: nil),
         Section(header: nil, rows: [.toggle(strings[.settingsSync], .settingsSync)], footer: strings[.settingsSyncFooter]),
         Section(header: strings[.aboutHeader], rows: [.link(strings[.sourceCode], url: sourceCodeUrl)], footer: strings[.aboutFooter]),
     ]
@@ -198,6 +200,8 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
         switch screen {
         case .privacyCheckup:
             pushImpl?(lumigramPrivacyCheckupScreen(context: context))
+        case .backup:
+            pushImpl?(lumigramBackupScreen(context: context))
         case .encryptionKey:
             pushImpl?(lumigramEncryptionKeyScreen(context: context))
         case .encryptionContacts:

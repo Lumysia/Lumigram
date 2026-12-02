@@ -47,6 +47,7 @@ Open it from the chat's profile, or by holding the lock.
 - **User Info** on profiles: ID, data center, mutual contact, and an estimated registration month.
 - **Nine app icons**, and Lumigram's own screens in every language Telegram offers.
 - **Settings sync** to your other Apple devices through iCloud.
+- **Encrypted backup** of your accounts, settings and encryption state to Saved Messages or Files, by hand or weekly. Only your own key opens it, and the key is never inside.
 
 Switches in Settings > Lumigram, off unless marked:
 

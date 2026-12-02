@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Auriculars",
         .emojiFolder: "Carpeta",
         .emojiPin: "Xinxeta",
+        // Backup
+        .backup: "Còpia de seguretat",
+        .backUpNow: "Fes una còpia ara",
+        .autoBackup: "Còpia automàtica",
+        .backupSaveTo: "Desa a",
+        .backupFiles: "Fitxers",
+        .lastBackup: "Última còpia",
+        .backupFooter: "Xifrada amb la teva clau, que mai no és dins la còpia.",
+        .restore: "Restaura",
+        .restoreFromFile: "Restaura des d'un fitxer",
+        .restoreSettings: "Configuració de Lumigram",
+        .restoreFooter: "Primer esborra Lumigram del dispositiu antic: Telegram tanca una sessió usada en dos dispositius.",
+        .backupSaved: "Còpia desada.",
+        .backupFailed: "No s'ha pogut fer la còpia.",
+        .restored: "Restaurat.",
+        .restoreCantOpen: "Cap de les teves claus d'aquest dispositiu obre aquesta còpia.",
+        .unlockToRestore: "Desbloqueja per restaurar la còpia",
     ]
 }

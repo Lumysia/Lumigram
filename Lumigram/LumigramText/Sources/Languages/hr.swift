@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Slušalice",
         .emojiFolder: "Mapa",
         .emojiPin: "Pribadača",
+        // Backup
+        .backup: "Sigurnosna kopija",
+        .backUpNow: "Napravi kopiju sada",
+        .autoBackup: "Automatska kopija",
+        .backupSaveTo: "Spremi u",
+        .backupFiles: "Datoteke",
+        .lastBackup: "Posljednja kopija",
+        .backupFooter: "Šifrirano vašim ključem, koji nikad nije u kopiji.",
+        .restore: "Vrati",
+        .restoreFromFile: "Vrati iz datoteke",
+        .restoreSettings: "Postavke Lumigrama",
+        .restoreFooter: "Najprije izbrišite Lumigram sa starog uređaja: Telegram odjavljuje sesiju korištenu na dva uređaja.",
+        .backupSaved: "Kopija je spremljena.",
+        .backupFailed: "Kopiju nije moguće napraviti.",
+        .restored: "Vraćeno.",
+        .restoreCantOpen: "Nijedan vaš ključ na ovom uređaju ne otvara ovu kopiju.",
+        .unlockToRestore: "Otključajte za vraćanje kopije",
     ]
 }
