@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Hodetelefoner",
         .emojiFolder: "Mappe",
         .emojiPin: "Tegnestift",
+        // Backup
+        .backup: "Sikkerhetskopi",
+        .backUpNow: "Sikkerhetskopier nå",
+        .autoBackup: "Automatisk sikkerhetskopi",
+        .backupSaveTo: "Lagre i",
+        .backupFiles: "Filer",
+        .lastBackup: "Siste sikkerhetskopi",
+        .backupFooter: "Kryptert med nøkkelen din, som aldri er med i kopien.",
+        .restore: "Gjenopprett",
+        .restoreFromFile: "Gjenopprett fra fil",
+        .restoreSettings: "Lumigram-innstillinger",
+        .restoreFooter: "Slett Lumigram på den gamle enheten først: Telegram logger ut en økt som brukes på to enheter.",
+        .backupSaved: "Sikkerhetskopi lagret.",
+        .backupFailed: "Kunne ikke lage sikkerhetskopi.",
+        .restored: "Gjenopprettet.",
+        .restoreCantOpen: "Ingen av nøklene dine på denne enheten åpner denne kopien.",
+        .unlockToRestore: "Lås opp for å gjenopprette kopien",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "የጆሮ ማዳመጫ",
         .emojiFolder: "አቃፊ",
         .emojiPin: "ፒን",
+        // Backup
+        .backup: "ምትኬ",
+        .backUpNow: "አሁን ምትኬ አስቀምጥ",
+        .autoBackup: "ራስ-ሰር ምትኬ",
+        .backupSaveTo: "አስቀምጥ በ",
+        .backupFiles: "ፋይሎች",
+        .lastBackup: "የመጨረሻ ምትኬ",
+        .backupFooter: "በቁልፍዎ የተመሰጠረ ነው፤ ቁልፉ ራሱ በምትኬው ውስጥ የለም።",
+        .restore: "መልስ",
+        .restoreFromFile: "ከፋይል መልስ",
+        .restoreSettings: "የLumigram ቅንብሮች",
+        .restoreFooter: "መጀመሪያ Lumigramን ከቀድሞው መሣሪያ ይሰርዙ፤ Telegram በሁለት መሣሪያዎች የሚሠራ ክፍለ ጊዜን ያስወጣል።",
+        .backupSaved: "ምትኬ ተቀምጧል።",
+        .backupFailed: "ምትኬውን መፍጠር አልተቻለም።",
+        .restored: "ተመልሷል።",
+        .restoreCantOpen: "በዚህ መሣሪያ ላይ ያሉ ቁልፎችዎ ይህን ምትኬ አይከፍቱትም።",
+        .unlockToRestore: "ምትኬውን ለመመለስ ይክፈቱ",
     ]
 }

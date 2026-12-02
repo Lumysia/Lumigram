@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Sluchátka",
         .emojiFolder: "Složka",
         .emojiPin: "Špendlík",
+        // Backup
+        .backup: "Záloha",
+        .backUpNow: "Zálohovat nyní",
+        .autoBackup: "Automatická záloha",
+        .backupSaveTo: "Ukládat do",
+        .backupFiles: "Soubory",
+        .lastBackup: "Poslední záloha",
+        .backupFooter: "Zašifrováno vaším klíčem, který v záloze nikdy není.",
+        .restore: "Obnovit",
+        .restoreFromFile: "Obnovit ze souboru",
+        .restoreSettings: "Nastavení Lumigramu",
+        .restoreFooter: "Nejdřív smažte Lumigram ze starého zařízení: Telegram odhlásí relaci používanou na dvou zařízeních.",
+        .backupSaved: "Záloha uložena.",
+        .backupFailed: "Zálohu se nepodařilo vytvořit.",
+        .restored: "Obnoveno.",
+        .restoreCantOpen: "Žádný z vašich klíčů v tomto zařízení tuto zálohu neotevře.",
+        .unlockToRestore: "Odemkněte pro obnovení zálohy",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "سماعة رأس",
         .emojiFolder: "مجلد",
         .emojiPin: "دبوس",
+        // Backup
+        .backup: "النسخ الاحتياطي",
+        .backUpNow: "نسخ احتياطي الآن",
+        .autoBackup: "نسخ احتياطي تلقائي",
+        .backupSaveTo: "الحفظ في",
+        .backupFiles: "الملفات",
+        .lastBackup: "آخر نسخة احتياطية",
+        .backupFooter: "مشفّرة بمفتاحك، والمفتاح نفسه ليس ضمن النسخة.",
+        .restore: "استعادة",
+        .restoreFromFile: "استعادة من ملف",
+        .restoreSettings: "إعدادات Lumigram",
+        .restoreFooter: "احذف Lumigram من الجهاز القديم أولًا: يُخرج Telegram الجلسة المستخدمة على جهازين.",
+        .backupSaved: "تم حفظ النسخة الاحتياطية.",
+        .backupFailed: "تعذّر إنشاء النسخة الاحتياطية.",
+        .restored: "تمت الاستعادة.",
+        .restoreCantOpen: "لا يفتح أيٌّ من مفاتيحك على هذا الجهاز هذه النسخة.",
+        .unlockToRestore: "افتح القفل لاستعادة النسخة",
     ]
 }

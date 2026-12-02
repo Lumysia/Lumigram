@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Fon Kepala",
         .emojiFolder: "Folder",
         .emojiPin: "Pin Tekan",
+        // Backup
+        .backup: "Sandaran",
+        .backUpNow: "Sandarkan Sekarang",
+        .autoBackup: "Sandaran Automatik",
+        .backupSaveTo: "Simpan Ke",
+        .backupFiles: "Fail",
+        .lastBackup: "Sandaran Terakhir",
+        .backupFooter: "Disulitkan dengan kunci anda, dan kunci itu sendiri tidak pernah ada dalam sandaran.",
+        .restore: "Pulihkan",
+        .restoreFromFile: "Pulihkan daripada Fail",
+        .restoreSettings: "Tetapan Lumigram",
+        .restoreFooter: "Padam Lumigram pada peranti lama dahulu: Telegram mendaftar keluar sesi yang digunakan pada dua peranti.",
+        .backupSaved: "Sandaran disimpan.",
+        .backupFailed: "Tidak dapat membuat sandaran.",
+        .restored: "Dipulihkan.",
+        .restoreCantOpen: "Tiada kunci anda pada peranti ini yang boleh membuka sandaran ini.",
+        .unlockToRestore: "Buka kunci untuk memulihkan sandaran",
     ]
 }

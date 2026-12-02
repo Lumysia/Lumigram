@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Fejhallgató",
         .emojiFolder: "Mappa",
         .emojiPin: "Rajzszög",
+        // Backup
+        .backup: "Biztonsági mentés",
+        .backUpNow: "Mentés most",
+        .autoBackup: "Automatikus mentés",
+        .backupSaveTo: "Mentés ide",
+        .backupFiles: "Fájlok",
+        .lastBackup: "Legutóbbi mentés",
+        .backupFooter: "A kulcsoddal titkosítva; maga a kulcs sosem kerül a mentésbe.",
+        .restore: "Visszaállítás",
+        .restoreFromFile: "Visszaállítás fájlból",
+        .restoreSettings: "Lumigram-beállítások",
+        .restoreFooter: "Előbb töröld a Lumigramot a régi eszközről: a Telegram kijelentkeztet egy két eszközön használt munkamenetet.",
+        .backupSaved: "Mentés elmentve.",
+        .backupFailed: "Nem sikerült a mentés.",
+        .restored: "Visszaállítva.",
+        .restoreCantOpen: "Egyik kulcsod sem nyitja meg ezen az eszközön ezt a mentést.",
+        .unlockToRestore: "Oldd fel a mentés visszaállításához",
     ]
 }

@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Quloqchin",
         .emojiFolder: "Jild",
         .emojiPin: "Knopka",
+        // Backup
+        .backup: "Zaxira nusxa",
+        .backUpNow: "Hozir zaxiralash",
+        .autoBackup: "Avtomatik zaxira",
+        .backupSaveTo: "Saqlash joyi",
+        .backupFiles: "Fayllar",
+        .lastBackup: "Oxirgi zaxira",
+        .backupFooter: "Kalitingiz bilan shifrlangan, kalitning o‘zi zaxiraga hech qachon kirmaydi.",
+        .restore: "Tiklash",
+        .restoreFromFile: "Fayldan tiklash",
+        .restoreSettings: "Lumigram sozlamalari",
+        .restoreFooter: "Avval eski qurilmadan Lumigram’ni o‘chiring: Telegram ikki qurilmada ishlatilgan seansni yopadi.",
+        .backupSaved: "Zaxira saqlandi.",
+        .backupFailed: "Zaxira yaratib bo‘lmadi.",
+        .restored: "Tiklandi.",
+        .restoreCantOpen: "Bu qurilmadagi kalitlaringizdan hech biri bu zaxirani ochmaydi.",
+        .unlockToRestore: "Zaxirani tiklash uchun qulfni oching",
     ]
 }

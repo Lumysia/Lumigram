@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "耳机",
         .emojiFolder: "文件夹",
         .emojiPin: "图钉",
+        // Backup
+        .backup: "备份",
+        .backUpNow: "立即备份",
+        .autoBackup: "自动备份",
+        .backupSaveTo: "存到",
+        .backupFiles: "文件",
+        .lastBackup: "上次备份",
+        .backupFooter: "用你的密钥加密，密钥本身从不放进备份。",
+        .restore: "恢复",
+        .restoreFromFile: "从文件恢复",
+        .restoreSettings: "Lumigram 设置",
+        .restoreFooter: "请先删除旧设备上的 Lumigram：同一登录在两台设备上使用时，Telegram 会把它退出。",
+        .backupSaved: "备份已保存。",
+        .backupFailed: "无法备份。",
+        .restored: "已恢复。",
+        .restoreCantOpen: "这台设备上的密钥都打不开这份备份。",
+        .unlockToRestore: "解锁以恢复备份",
     ]
 }

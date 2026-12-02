@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "កាស",
         .emojiFolder: "ថតឯកសារ",
         .emojiPin: "ម្ជុលខ្ទាស់",
+        // Backup
+        .backup: "ការបម្រុងទុក",
+        .backUpNow: "បម្រុងទុកឥឡូវ",
+        .autoBackup: "ការបម្រុងទុកស្វ័យប្រវត្តិ",
+        .backupSaveTo: "រក្សាទុកក្នុង",
+        .backupFiles: "ឯកសារ",
+        .lastBackup: "ការបម្រុងទុកចុងក្រោយ",
+        .backupFooter: "បានអ៊ិនគ្រីបដោយសោរបស់អ្នក ហើយសោខ្លួនឯងមិនដែលនៅក្នុងការបម្រុងទុកទេ។",
+        .restore: "ស្តារ",
+        .restoreFromFile: "ស្តារពីឯកសារ",
+        .restoreSettings: "ការកំណត់ Lumigram",
+        .restoreFooter: "លុប Lumigram ពីឧបករណ៍ចាស់ជាមុនសិន៖ Telegram ចាកចេញពីវគ្គដែលប្រើលើឧបករណ៍ពីរ។",
+        .backupSaved: "បានរក្សាទុកការបម្រុងទុក។",
+        .backupFailed: "មិនអាចបម្រុងទុកបានទេ។",
+        .restored: "បានស្តារ។",
+        .restoreCantOpen: "គ្មានសោរបស់អ្នកនៅលើឧបករណ៍នេះអាចបើកការបម្រុងទុកនេះបានទេ។",
+        .unlockToRestore: "ដោះសោដើម្បីស្តារការបម្រុងទុក",
     ]
 }

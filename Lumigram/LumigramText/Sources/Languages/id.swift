@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Headphone",
         .emojiFolder: "Map",
         .emojiPin: "Pin",
+        // Backup
+        .backup: "Cadangan",
+        .backUpNow: "Cadangkan Sekarang",
+        .autoBackup: "Cadangan Otomatis",
+        .backupSaveTo: "Simpan Ke",
+        .backupFiles: "File",
+        .lastBackup: "Cadangan Terakhir",
+        .backupFooter: "Dienkripsi dengan kunci Anda, dan kuncinya tidak pernah ada di cadangan.",
+        .restore: "Pulihkan",
+        .restoreFromFile: "Pulihkan dari File",
+        .restoreSettings: "Pengaturan Lumigram",
+        .restoreFooter: "Hapus Lumigram di perangkat lama dulu: Telegram mengeluarkan sesi yang dipakai di dua perangkat.",
+        .backupSaved: "Cadangan disimpan.",
+        .backupFailed: "Tidak dapat membuat cadangan.",
+        .restored: "Dipulihkan.",
+        .restoreCantOpen: "Tidak ada kunci Anda di perangkat ini yang dapat membuka cadangan ini.",
+        .unlockToRestore: "Buka kunci untuk memulihkan cadangan",
     ]
 }

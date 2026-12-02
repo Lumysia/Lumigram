@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Căști",
         .emojiFolder: "Dosar",
         .emojiPin: "Pioneză",
+        // Backup
+        .backup: "Backup",
+        .backUpNow: "Fă backup acum",
+        .autoBackup: "Backup automat",
+        .backupSaveTo: "Salvează în",
+        .backupFiles: "Fișiere",
+        .lastBackup: "Ultimul backup",
+        .backupFooter: "Criptat cu cheia ta, care nu este niciodată în backup.",
+        .restore: "Restaurează",
+        .restoreFromFile: "Restaurează din fișier",
+        .restoreSettings: "Setări Lumigram",
+        .restoreFooter: "Șterge mai întâi Lumigram de pe dispozitivul vechi: Telegram deconectează o sesiune folosită pe două dispozitive.",
+        .backupSaved: "Backup salvat.",
+        .backupFailed: "Backupul nu a putut fi făcut.",
+        .restored: "Restaurat.",
+        .restoreCantOpen: "Niciuna dintre cheile tale de pe acest dispozitiv nu deschide acest backup.",
+        .unlockToRestore: "Deblochează pentru a restaura backupul",
     ]
 }

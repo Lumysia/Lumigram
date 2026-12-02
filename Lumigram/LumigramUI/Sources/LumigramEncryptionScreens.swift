@@ -69,7 +69,7 @@ private func share(_ context: AccountContext, items: [Any], completion: @escapin
     context.sharedContext.mainWindow?.presentNative(controller)
 }
 
-private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
+final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
     static var current: DocumentPickerDelegate?
     let completion: (URL) -> Void
 

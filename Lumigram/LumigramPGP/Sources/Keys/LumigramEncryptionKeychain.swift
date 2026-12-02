@@ -46,6 +46,15 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
     }
 
     public func keys(account: Int64) -> [LumigramStoredKey]? {
+        return self.keys(prefix: "\(account):")
+    }
+
+    /// The secret keys of every account, for a backup opened before its accounts are signed in here.
+    public func allSecretKeys() -> [String] {
+        return self.keys(prefix: "")?.map(\.secretKey) ?? []
+    }
+
+    private func keys(prefix: String) -> [LumigramStoredKey]? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
@@ -65,7 +74,6 @@ public struct LumigramKeychainBackend: LumigramKeyBackend {
         guard status == errSecSuccess, let items = result as? [[String: Any]] else {
             return nil
         }
-        let prefix = "\(account):"
         return items.compactMap { item -> LumigramStoredKey? in
             guard let name = item[kSecAttrAccount as String] as? String, name.hasPrefix(prefix), let data = item[kSecValueData as String] as? Data, let secretKey = String(data: data, encoding: .utf8) else {
                 return nil

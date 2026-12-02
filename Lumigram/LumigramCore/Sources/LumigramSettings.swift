@@ -55,4 +55,19 @@ public final class LumigramSettings {
     func value(_ name: String) -> Any? {
         return self.defaults.object(forKey: name)
     }
+
+    /// What a backup carries: the settings that sync, by name.
+    public func backup() -> [String: Any] {
+        return LumigramSettings.sync.keys.reduce(into: [:]) { values, name in
+            values[name] = self.value(name)
+        }
+    }
+
+    /// Takes a backup's settings as chosen here now, so they reach the user's other devices too.
+    public func restore(_ values: [String: Any]) {
+        for (name, value) in values where LumigramSettings.sync[name] != nil {
+            self.defaults.set(value, forKey: name)
+            self.chosen?(name, value)
+        }
+    }
 }

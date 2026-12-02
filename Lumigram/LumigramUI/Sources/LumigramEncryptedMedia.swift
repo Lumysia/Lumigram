@@ -280,7 +280,8 @@ enum LumigramEncryptedMedia {
     }
 
     private static func encryptedFile(_ message: EngineRawMessage) -> TelegramMediaFile? {
-        guard message.media.count == 1, let file = message.media.first as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType) else {
+        // A backup holds sessions: it is opened only by Restore, never decrypted into the chat's media.
+        guard message.media.count == 1, let file = message.media.first as? TelegramMediaFile, LumigramArmor.isFile(name: file.fileName, mimeType: file.mimeType), !(file.fileName.map(LumigramBackups.isBackup) ?? false) else {
             return nil
         }
         return file

@@ -539,5 +539,29 @@ extension Table {
         .emojiFolder: "Folder",
         // Name of the emoji 📌 in emoji verification (Matrix SAS). Short noun, title case where the language capitalizes nouns in labels.
         .emojiPin: "Pin",
+        // Backup screen
+        // Settings row and screen title: encrypted backup of accounts, settings and encryption state.
+        .backup: "Backup",
+        .backUpNow: "Back Up Now",
+        .autoBackup: "Automatic Backup",
+        // Row: where backups go; its value is Saved Messages or Files (Apple's Files app).
+        .backupSaveTo: "Save To",
+        // Apple's Files app, by the name iOS gives it in this language.
+        .backupFiles: "Files",
+        .lastBackup: "Last Backup",
+        // Footer under the backup rows.
+        .backupFooter: "Encrypted with your key, which is never in the backup.",
+        .restore: "Restore",
+        .restoreFromFile: "Restore from File",
+        // Switch on the restore screen: restore Lumigram's own settings.
+        .restoreSettings: "Lumigram Settings",
+        // Footer on the restore screen: a restored sign-in must not stay in use on the old device.
+        .restoreFooter: "Delete Lumigram on the old device first: Telegram signs out a session used on two devices.",
+        .backupSaved: "Backup saved.",
+        .backupFailed: "Couldn't make the backup.",
+        .restored: "Restored.",
+        .restoreCantOpen: "None of your keys on this device opens this backup.",
+        // Face ID / passcode prompt reason.
+        .unlockToRestore: "Unlock to restore the backup",
     ]
 }

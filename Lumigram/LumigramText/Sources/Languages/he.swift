@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "אוזניות",
         .emojiFolder: "תיקייה",
         .emojiPin: "נעץ",
+        // Backup
+        .backup: "גיבוי",
+        .backUpNow: "גבה עכשיו",
+        .autoBackup: "גיבוי אוטומטי",
+        .backupSaveTo: "שמירה ב",
+        .backupFiles: "קבצים",
+        .lastBackup: "גיבוי אחרון",
+        .backupFooter: "מוצפן במפתח שלך, והמפתח עצמו אף פעם לא בגיבוי.",
+        .restore: "שחזור",
+        .restoreFromFile: "שחזור מקובץ",
+        .restoreSettings: "הגדרות Lumigram",
+        .restoreFooter: "מחקו קודם את Lumigram מהמכשיר הישן: Telegram מנתק סשן שמשמש בשני מכשירים.",
+        .backupSaved: "הגיבוי נשמר.",
+        .backupFailed: "לא ניתן ליצור את הגיבוי.",
+        .restored: "שוחזר.",
+        .restoreCantOpen: "אף אחד מהמפתחות שלך במכשיר הזה לא פותח את הגיבוי הזה.",
+        .unlockToRestore: "בטלו נעילה כדי לשחזר את הגיבוי",
     ]
 }

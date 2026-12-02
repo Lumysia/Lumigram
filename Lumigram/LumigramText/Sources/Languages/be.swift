@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "Навушнікі",
         .emojiFolder: "Папка",
         .emojiPin: "Шпілька",
+        // Backup
+        .backup: "Рэзервовая копія",
+        .backUpNow: "Стварыць копію зараз",
+        .autoBackup: "Аўтаматычная копія",
+        .backupSaveTo: "Захоўваць у",
+        .backupFiles: "Файлы",
+        .lastBackup: "Апошняя копія",
+        .backupFooter: "Зашыфравана вашым ключом, а сам ключ у копію не трапляе.",
+        .restore: "Аднавіць",
+        .restoreFromFile: "Аднавіць з файла",
+        .restoreSettings: "Налады Lumigram",
+        .restoreFooter: "Спачатку выдаліце Lumigram на старой прыладзе: Telegram завяршае сеанс, які працуе на дзвюх прыладах.",
+        .backupSaved: "Копія захавана.",
+        .backupFailed: "Не ўдалося стварыць копію.",
+        .restored: "Адноўлена.",
+        .restoreCantOpen: "Ніводзін ваш ключ на гэтай прыладзе не адкрывае гэтую копію.",
+        .unlockToRestore: "Разблакіруйце, каб аднавіць копію",
     ]
 }

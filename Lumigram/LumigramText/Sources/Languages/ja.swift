@@ -363,5 +363,22 @@ extension Table {
         .emojiHeadphones: "ヘッドホン",
         .emojiFolder: "フォルダー",
         .emojiPin: "ピン",
+        // Backup
+        .backup: "バックアップ",
+        .backUpNow: "今すぐバックアップ",
+        .autoBackup: "自動バックアップ",
+        .backupSaveTo: "保存先",
+        .backupFiles: "ファイル",
+        .lastBackup: "前回のバックアップ",
+        .backupFooter: "あなたのキーで暗号化されます。キー自体はバックアップに含まれません。",
+        .restore: "復元",
+        .restoreFromFile: "ファイルから復元",
+        .restoreSettings: "Lumigramの設定",
+        .restoreFooter: "先に古いデバイスのLumigramを削除してください。2台で使われたセッションはTelegramがログアウトさせます。",
+        .backupSaved: "バックアップを保存しました。",
+        .backupFailed: "バックアップを作成できませんでした。",
+        .restored: "復元しました。",
+        .restoreCantOpen: "このデバイスのどのキーでもこのバックアップを開けません。",
+        .unlockToRestore: "バックアップを復元するにはロックを解除",
     ]
 }
