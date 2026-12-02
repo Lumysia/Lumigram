@@ -1,5 +1,6 @@
 import Foundation
 import LumigramBase
+import LumigramText
 
 /// What Telegram's modules need to know about encrypted messages, in plain types. The work happens in LumigramUI,
 /// which registers the closures below at launch; until then (and in extensions) every helper falls back to text
@@ -217,7 +218,7 @@ public func lumigramReplyText(_ text: String, account: Int64, chat: Int64, autho
         return LumigramEncryption.show?(message)?.text
     }
     if LumigramEncryption.isKeyMessage(text) {
-        return LumigramEncryptionStrings(languageCode: languageCode).encryptionKey
+        return LumigramStrings(languageCode: languageCode)[.encryptionKey]
     }
     return LumigramEncryption.decryptedFileText?(account, chat, id)
 }
@@ -277,73 +278,60 @@ public func lumigramResendable<T>(_ messages: [T]) -> [T] {
 /// plain words. A row standing for one message (a search result) shows it as it is.
 public func lumigramChatListPreview(_ text: String, languageCode: String, account: Int64, chat: Int64, unread: Bool, isMessageRow: Bool) -> String {
     if !isMessageRow, lumigramHidesPreview(account: account, chat: chat) {
-        return unread ? lumigramNewMessageText(languageCode: languageCode) : ""
+        return unread ? LumigramStrings(languageCode: languageCode)[.newMessage] : ""
     }
-    return LumigramEncryptionStrings(languageCode: languageCode).named(text) ?? text
+    return LumigramStrings(languageCode: languageCode).named(text) ?? text
 }
 
 /// A notification's text when the notification service didn't decrypt it (`lumigramNotificationText`).
 public func lumigramNotificationBody(_ body: String) -> String {
-    return LumigramEncryptionStrings(languageCode: Locale.preferredLanguages.first ?? "en").named(body) ?? body
+    return LumigramStrings.app.named(body) ?? body
 }
 
-/// The few texts shown by Telegram's own modules, which have a language code but no LumigramStrings.
-public struct LumigramEncryptionStrings {
-    private let isChinese: Bool
-
-    public init(languageCode: String) {
-        self.isChinese = languageCode.hasPrefix("zh")
-    }
-
-    public var encryptedMessage: String { self.isChinese ? "加密消息" : "Encrypted message" }
-    public var encryptionKey: String { self.isChinese ? "加密密钥" : "Encryption key" }
-    /// An encrypted file not decrypted on this device, where a list shows file names.
-    public var encryptedFile: String { self.isChinese ? "加密文件" : "Encrypted file" }
-
+/// The texts Telegram's own modules show, which have a language code but no LumigramStrings of their own.
+extension LumigramStrings {
     /// What a preview says for text that is OpenPGP (a message, an encrypted file's name, a key), nil for other text.
     public func named(_ text: String) -> String? {
         if text.contains(LumigramEncryption.messageHeader) || text == LumigramEncryption.mediaFileName {
-            return self.encryptedMessage
+            return self[.encryptedMessage]
         } else if LumigramEncryption.isKeyMessage(text) {
-            return self.encryptionKey
+            return self[.encryptionKey]
         }
         return nil
     }
-    /// The share sheet can't encrypt: what it says before sending to an encrypted chat.
-    public var shareNotEncrypted: String { self.isChinese ? "这个聊天已加密。要加密发送，请在 Lumigram 里发。" : "This chat is encrypted. Open Lumigram to send it encrypted." }
+
     /// What a decrypted file holds, in Telegram's words, by the kind in its details (`LumigramMediaDetails.Kind`); a
     /// sticker with its emoji.
     public func media(_ kind: String, emoji: String? = nil) -> String {
         switch kind {
         case "photo":
-            return self.isChinese ? "图片" : "Photo"
+            return self[.mediaPhoto]
         case "video":
-            return self.isChinese ? "视频" : "Video"
+            return self[.mediaVideo]
         case "round":
-            return self.isChinese ? "视频消息" : "Video Message"
+            return self[.mediaRound]
         case "gif":
             return "GIF"
         case "voice":
-            return self.isChinese ? "语音消息" : "Voice Message"
+            return self[.mediaVoice]
         case "audio":
-            return self.isChinese ? "音频" : "Audio"
+            return self[.mediaAudio]
         case "sticker":
-            return [self.isChinese ? "贴纸" : "Sticker", emoji ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+            return [self[.mediaSticker], emoji ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
         default:
-            return self.isChinese ? "文件" : "File"
+            return self[.mediaFile]
         }
     }
-    public var sendWithoutEncrypting: String { self.isChinese ? "不加密发送" : "Send Without Encryption" }
+
     /// The lock's three states, the same words everywhere.
-    public var keyChanged: String { self.isChinese ? "对方的密钥变了" : "their key changed" }
     public func lock(_ lock: LumigramChatLock) -> String {
         switch lock {
         case .encrypted:
-            return self.isChinese ? "已加密" : "Encrypted"
+            return self[.lockEncrypted]
         case .notEncrypted:
-            return self.isChinese ? "未加密" : "Not encrypted"
+            return self[.lockNotEncrypted]
         case .waiting:
-            return self.isChinese ? "等待对方的密钥" : "Waiting for their key"
+            return self[.lockWaiting]
         }
     }
 }
@@ -362,8 +350,8 @@ public struct LumigramShareConfirmation {
         guard !chats.isEmpty else {
             return nil
         }
-        let strings = LumigramEncryptionStrings(languageCode: languageCode)
-        return LumigramShareConfirmation(text: strings.shareNotEncrypted, sendWithoutEncrypting: strings.sendWithoutEncrypting, account: account, chats: chats)
+        let strings = LumigramStrings(languageCode: languageCode)
+        return LumigramShareConfirmation(text: strings[.shareNotEncrypted], sendWithoutEncrypting: strings[.sendWithoutEncrypting], account: account, chats: chats)
     }
 
     public func confirm() {

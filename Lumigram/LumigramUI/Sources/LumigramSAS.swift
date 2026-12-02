@@ -9,6 +9,7 @@ import TelegramPresentationData
 import AccountContext
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// Comparing emoji to verify a contact's key from afar (see `rust/src/sas.rs`). The exchange runs over ordinary
 /// messages in the chat (encrypted in an encrypted chat), each a marker line and one line of JSON; Lumigram shows
@@ -292,35 +293,35 @@ enum LumigramSAS {
     static func shownText(_ message: Message, incoming: Bool, strings: LumigramStrings) -> String {
         switch message.kind {
         case .start:
-            return incoming ? strings.sasRequested : strings.sasStarted
+            return incoming ? strings[.sasRequested] : strings[.sasStarted]
         case .accept, .key:
-            return strings.sasRunning
+            return strings[.sasRunning]
         case .mac:
-            return strings.sasConfirmed
+            return strings[.sasConfirmed]
         case .cancel:
-            return strings.sasStopped
+            return strings[.sasStopped]
         }
     }
 }
 
 /// The 64 emoji Matrix uses for short authentication strings, with their names.
-let lumigramSasEmoji: [(String, String, String)] = [
-    ("🐶", "Dog", "狗"), ("🐱", "Cat", "猫"), ("🦁", "Lion", "狮子"), ("🐎", "Horse", "马"),
-    ("🦄", "Unicorn", "独角兽"), ("🐷", "Pig", "猪"), ("🐘", "Elephant", "大象"), ("🐰", "Rabbit", "兔子"),
-    ("🐼", "Panda", "熊猫"), ("🐓", "Rooster", "公鸡"), ("🐧", "Penguin", "企鹅"), ("🐢", "Turtle", "乌龟"),
-    ("🐟", "Fish", "鱼"), ("🐙", "Octopus", "章鱼"), ("🦋", "Butterfly", "蝴蝶"), ("🌷", "Flower", "花"),
-    ("🌳", "Tree", "树"), ("🌵", "Cactus", "仙人掌"), ("🍄", "Mushroom", "蘑菇"), ("🌏", "Globe", "地球"),
-    ("🌙", "Moon", "月亮"), ("☁️", "Cloud", "云"), ("🔥", "Fire", "火"), ("🍌", "Banana", "香蕉"),
-    ("🍎", "Apple", "苹果"), ("🍓", "Strawberry", "草莓"), ("🌽", "Corn", "玉米"), ("🍕", "Pizza", "披萨"),
-    ("🎂", "Cake", "蛋糕"), ("❤️", "Heart", "心"), ("😀", "Smiley", "笑脸"), ("🤖", "Robot", "机器人"),
-    ("🎩", "Hat", "帽子"), ("👓", "Glasses", "眼镜"), ("🔧", "Spanner", "扳手"), ("🎅", "Santa", "圣诞老人"),
-    ("👍", "Thumbs Up", "赞"), ("☂️", "Umbrella", "伞"), ("⌛", "Hourglass", "沙漏"), ("⏰", "Clock", "时钟"),
-    ("🎁", "Gift", "礼物"), ("💡", "Light Bulb", "灯泡"), ("📕", "Book", "书"), ("✏️", "Pencil", "铅笔"),
-    ("📎", "Paperclip", "回形针"), ("✂️", "Scissors", "剪刀"), ("🔒", "Lock", "锁"), ("🔑", "Key", "钥匙"),
-    ("🔨", "Hammer", "锤子"), ("☎️", "Telephone", "电话"), ("🏁", "Flag", "旗帜"), ("🚂", "Train", "火车"),
-    ("🚲", "Bicycle", "自行车"), ("✈️", "Aeroplane", "飞机"), ("🚀", "Rocket", "火箭"), ("🏆", "Trophy", "奖杯"),
-    ("⚽", "Ball", "球"), ("🎸", "Guitar", "吉他"), ("🎺", "Trumpet", "喇叭"), ("🔔", "Bell", "铃铛"),
-    ("⚓", "Anchor", "锚"), ("🎧", "Headphones", "耳机"), ("📁", "Folder", "文件夹"), ("📌", "Pin", "图钉"),
+let lumigramSasEmoji: [(String, LumigramStrings.Key)] = [
+    ("🐶", .emojiDog), ("🐱", .emojiCat), ("🦁", .emojiLion), ("🐎", .emojiHorse),
+    ("🦄", .emojiUnicorn), ("🐷", .emojiPig), ("🐘", .emojiElephant), ("🐰", .emojiRabbit),
+    ("🐼", .emojiPanda), ("🐓", .emojiRooster), ("🐧", .emojiPenguin), ("🐢", .emojiTurtle),
+    ("🐟", .emojiFish), ("🐙", .emojiOctopus), ("🦋", .emojiButterfly), ("🌷", .emojiFlower),
+    ("🌳", .emojiTree), ("🌵", .emojiCactus), ("🍄", .emojiMushroom), ("🌏", .emojiGlobe),
+    ("🌙", .emojiMoon), ("☁️", .emojiCloud), ("🔥", .emojiFire), ("🍌", .emojiBanana),
+    ("🍎", .emojiApple), ("🍓", .emojiStrawberry), ("🌽", .emojiCorn), ("🍕", .emojiPizza),
+    ("🎂", .emojiCake), ("❤️", .emojiHeart), ("😀", .emojiSmiley), ("🤖", .emojiRobot),
+    ("🎩", .emojiHat), ("👓", .emojiGlasses), ("🔧", .emojiSpanner), ("🎅", .emojiSanta),
+    ("👍", .emojiThumbsUp), ("☂️", .emojiUmbrella), ("⌛", .emojiHourglass), ("⏰", .emojiClock),
+    ("🎁", .emojiGift), ("💡", .emojiLightBulb), ("📕", .emojiBook), ("✏️", .emojiPencil),
+    ("📎", .emojiPaperclip), ("✂️", .emojiScissors), ("🔒", .emojiLock), ("🔑", .emojiKey),
+    ("🔨", .emojiHammer), ("☎️", .emojiTelephone), ("🏁", .emojiFlag), ("🚂", .emojiTrain),
+    ("🚲", .emojiBicycle), ("✈️", .emojiAeroplane), ("🚀", .emojiRocket), ("🏆", .emojiTrophy),
+    ("⚽", .emojiBall), ("🎸", .emojiGuitar), ("🎺", .emojiTrumpet), ("🔔", .emojiBell),
+    ("⚓", .emojiAnchor), ("🎧", .emojiHeadphones), ("📁", .emojiFolder), ("📌", .emojiPin),
 ]
 
 /// The emoji to compare, with They Match and They Don't Match.
@@ -341,7 +342,7 @@ final class LumigramSasScreen: ViewController {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.strings = LumigramStrings(presentationData.strings)
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: presentationData))
-        self.title = self.strings.compareEmoji
+        self.title = self.strings[.compareEmoji]
         session.changed = { [weak self] status in
             Queue.mainQueue().async {
                 self?.update(status)
@@ -366,8 +367,8 @@ final class LumigramSasScreen: ViewController {
         self.emojiLabel.font = UIFont.systemFont(ofSize: 40.0)
         self.namesLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         self.namesLabel.textColor = .secondaryLabel
-        self.matchButton.setTitle(self.strings.theyMatch, for: .normal)
-        self.differButton.setTitle(self.strings.theyDontMatch, for: .normal)
+        self.matchButton.setTitle(self.strings[.theyMatch], for: .normal)
+        self.differButton.setTitle(self.strings[.theyDontMatch], for: .normal)
         self.differButton.setTitleColor(.systemRed, for: .normal)
         self.matchButton.addTarget(self, action: #selector(self.matchPressed), for: .touchUpInside)
         self.differButton.addTarget(self, action: #selector(self.differPressed), for: .touchUpInside)
@@ -381,23 +382,23 @@ final class LumigramSasScreen: ViewController {
         var emoji: [Int] = []
         switch status {
         case .waiting:
-            self.statusLabel.text = self.strings.sasWaiting
+            self.statusLabel.text = self.strings[.sasWaiting]
         case let .compare(indices):
-            self.statusLabel.text = self.strings.sasCompare
+            self.statusLabel.text = self.strings[.sasCompare]
             emoji = indices
         case let .confirmed(indices):
-            self.statusLabel.text = self.strings.sasWaitingForThem
+            self.statusLabel.text = self.strings[.sasWaitingForThem]
             emoji = indices
         case .verified:
-            self.statusLabel.text = self.strings.codesMatch
+            self.statusLabel.text = self.strings[.codesMatch]
         case .cancelled:
-            self.statusLabel.text = self.strings.sasStopped
+            self.statusLabel.text = self.strings[.sasStopped]
         case .mismatch:
-            self.statusLabel.text = self.strings.codesDiffer
+            self.statusLabel.text = self.strings[.codesDiffer]
         }
         let shown = emoji.compactMap { $0 < lumigramSasEmoji.count ? lumigramSasEmoji[$0] : nil }
         self.emojiLabel.text = shown.map(\.0).joined(separator: " ")
-        self.namesLabel.text = shown.map { self.strings.text($0.1, zh: $0.2) }.joined(separator: " · ")
+        self.namesLabel.text = shown.map { self.strings[$0.1] }.joined(separator: " · ")
         let comparing: Bool
         if case .compare = status {
             comparing = true

@@ -11,6 +11,7 @@ swift_library(
     ],
     deps = [
         "//Lumigram/LumigramBase:LumigramBase",
+        "//Lumigram/LumigramText:LumigramText",
     ],
     visibility = [
         "//visibility:public",

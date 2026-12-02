@@ -282,7 +282,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         interaction.openSettings(.appearance)
     }))
     // MARK: Lumigram
-    items[.lumigram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: LumigramStrings(presentationData.strings).settingsTitle, icon: lumigramSettingsIcon, action: {
+    items[.lumigram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: lumigramSettingsTitle, icon: lumigramSettingsIcon, action: {
         interaction.openSettings(.lumigram)
     }))
     

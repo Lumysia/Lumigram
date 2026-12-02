@@ -11,6 +11,7 @@ import AccountContext
 import ChatPresentationInterfaceState
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// The chat's encryption lock for its top bar, to go before (inside) the chat's own right buttons: a round glass
 /// button of its own between the title and the avatar. A tap switches encryption, a long press opens the chat's
@@ -29,7 +30,7 @@ public func lumigramChatLockItems(controller: ViewController, context: AccountCo
         objc_setAssociatedObject(controller, &lumigramChatLockButtonKey, button, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
     button.relayout = relayout
-    button.update(color: state.theme.chat.inputPanel.panelControlColor, strings: LumigramStrings(state.strings).core)
+    button.update(color: state.theme.chat.inputPanel.panelControlColor, strings: LumigramStrings(state.strings))
     return button.isShown ? [button.item] : []
 }
 
@@ -71,7 +72,7 @@ private final class LumigramChatLockButton {
     private let checksSize: Bool
     /// A supergroup's member count; nil until known.
     private var memberCount: Int?
-    private var strings: LumigramEncryptionStrings?
+    private var strings: LumigramStrings?
     private var countDisposable: Disposable?
 
     init(context: AccountContext, peerId: EnginePeer.Id, checksSize: Bool) {
@@ -123,7 +124,7 @@ private final class LumigramChatLockButton {
 
     /// Called with the chat's own update of its buttons, which then reads `isShown`. Reading the lock again also
     /// makes this chat the one told about changes, should another screen of the same chat have been told last.
-    func update(color: UIColor, strings: LumigramEncryptionStrings) {
+    func update(color: UIColor, strings: LumigramStrings) {
         self.strings = strings
         self.readLock()
         self.node.update(lock: self.lock, color: color, strings: strings)
@@ -182,7 +183,7 @@ private final class LumigramChatLockNode: ASDisplayNode, NavigationButtonCustomD
         self.imageView.frame = self.bounds
     }
 
-    func update(lock: Int32?, color: UIColor?, strings: LumigramEncryptionStrings) {
+    func update(lock: Int32?, color: UIColor?, strings: LumigramStrings) {
         if let color {
             self.imageView.tintColor = color
         }

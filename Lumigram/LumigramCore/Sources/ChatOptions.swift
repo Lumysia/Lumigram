@@ -48,7 +48,3 @@ public func lumigramHidesPreview(account: Int64, chat: Int64) -> Bool {
     return LumigramSettings.shared.isOn(.hidePreviews, account: account, chat: chat)
 }
 
-/// What a notification or the chat list says in place of a hidden message.
-public func lumigramNewMessageText(languageCode: String = Locale.preferredLanguages.first ?? "en") -> String {
-    return languageCode.hasPrefix("zh") ? "新消息" : "New message"
-}

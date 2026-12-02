@@ -9,6 +9,7 @@ import ContextUI
 import AppBundle
 import UndoUI
 import LumigramCore
+import LumigramText
 
 /// Whether a forward of these messages starts with sender names hidden. Hiding names on a rich-text message takes
 /// Premium, as in the forward options menu.
@@ -25,7 +26,7 @@ public func lumigramForwardToSavedItem(context: AccountContext, messages: [Engin
     }
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let strings = LumigramStrings(presentationData.strings)
-    return [.action(ContextMenuActionItem(text: strings.forwardToSaved(presentationData.strings.DialogList_SavedMessages), icon: { theme in
+    return [.action(ContextMenuActionItem(text: strings[.forwardToSaved, ["chat": presentationData.strings.DialogList_SavedMessages]], icon: { theme in
         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
     }, action: { _, f in
         f(.dismissWithoutContent)
@@ -56,7 +57,7 @@ public func lumigramJumpToFirstMessageItem(context: AccountContext, jump: @escap
         return []
     }
     let strings = LumigramStrings(context.sharedContext.currentPresentationData.with { $0 }.strings)
-    return [.action(ContextMenuActionItem(text: strings.jumpToFirstMessage, icon: { theme in
+    return [.action(ContextMenuActionItem(text: strings[.jumpToFirstMessage], icon: { theme in
         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/GoToMessage"), color: theme.actionSheet.primaryTextColor)
     }, action: { _, f in
         f(.dismissWithoutContent)

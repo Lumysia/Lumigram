@@ -10,6 +10,7 @@ import AccountContext
 import QrCodeUI
 import LumigramCore
 import LumigramPGP
+import LumigramText
 
 /// What the QR code holds: the safety code, marked so a scan of anything else is ignored. The code is the same on
 /// both phones (it is made from both fingerprints), so scanning theirs and finding ours verifies both keys at once.
@@ -52,8 +53,8 @@ final class LumigramVerifyScreen: ViewController {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.strings = LumigramStrings(presentationData.strings)
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: presentationData))
-        self.title = self.strings.qrCode
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: self.strings.scanTheirCode, style: .plain, target: self, action: #selector(self.scanPressed))
+        self.title = self.strings[.qrCode]
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: self.strings[.scanTheirCode], style: .plain, target: self, action: #selector(self.scanPressed))
     }
 
     required init(coder aDecoder: NSCoder) {
@@ -71,7 +72,7 @@ final class LumigramVerifyScreen: ViewController {
         self.label.numberOfLines = 0
         self.label.textAlignment = .center
         self.label.font = UIFont.monospacedDigitSystemFont(ofSize: 17.0, weight: .regular)
-        self.captionLabel.text = self.strings.letThemScan
+        self.captionLabel.text = self.strings[.letThemScan]
         self.captionLabel.textColor = .darkGray
         self.captionLabel.textAlignment = .center
         self.captionLabel.font = UIFont.systemFont(ofSize: 15.0)
@@ -94,7 +95,7 @@ final class LumigramVerifyScreen: ViewController {
 
     @objc private func scanPressed() {
         let expected = qrPrefix + self.code.filter(\.isNumber)
-        let scanner = QrCodeScanScreen(context: self.context, subject: .customValidated(info: self.strings.scanTheirQrCode, validate: { scanned in
+        let scanner = QrCodeScanScreen(context: self.context, subject: .customValidated(info: self.strings[.scanTheirQrCode], validate: { scanned in
             return scanned.hasPrefix(qrPrefix)
         }))
         scanner.completion = { [weak self, weak scanner] scanned in
@@ -106,9 +107,9 @@ final class LumigramVerifyScreen: ViewController {
             let parts = scanned.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
             if parts.count >= 2, qrPrefix + parts[1] == expected {
                 self.verified(parts.count == 3 && parts[2].count == 64 ? parts[2] : nil)
-                lumigramAlert(self.context, self.strings.codesMatch)
+                lumigramAlert(self.context, self.strings[.codesMatch])
             } else {
-                lumigramAlert(self.context, self.strings.codesDiffer)
+                lumigramAlert(self.context, self.strings[.codesDiffer])
             }
         }
         self.push(scanner)

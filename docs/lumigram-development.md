@@ -91,6 +91,31 @@ If Xcode waits on "build-request.json not updated yet", cancel the build and sta
 
 If the generated project fails with "Telegram_xcodeproj: no such package" after a restart, generate the project again.
 
+## Interface text
+
+Telegram's own text comes from its server language packs, which know nothing of Lumigram's, so Lumigram carries its
+own: `Lumigram/LumigramText` holds every text a user sees, in each language Telegram's iOS app offers in Settings >
+Language. `LumigramStrings(presentationData.strings)` picks the table for the language Telegram shows (a custom
+language pack's own code first, then the official language it is based on) and falls back to English for a text a
+table lacks. Places without Telegram's strings, such as the notification service, use `LumigramStrings.app`, the
+language the app showed last.
+
+To add a text:
+
+1. Add a case to `LumigramStrings.Key` in `Sources/Keys.swift`, under its screen. The case name is the text's
+   stable id; don't reuse or rename one for a different meaning.
+2. Add the English text to `Sources/Languages/en.swift`, with a comment saying where it appears when that isn't
+   obvious, then the text in every other file in `Sources/Languages`. Use the word Telegram itself uses in that
+   language for things it has names for (Chats, Saved Messages, Stories, Privacy and so on): Telegram's
+   [translation platform](https://translations.telegram.org) shows its wording for each key.
+3. Read it with `strings[.key]`. Values go in as named placeholders, `strings[.key, ["name": value]]` for
+   "Use “{name}” as their key?"; every translation keeps the same placeholders. Write texts so a number needs no
+   plural agreement ("Earlier keys: {count}").
+4. Run `swift test` in `Lumigram/`: `LumigramTextTests` fails for a language that lacks a text or changes its
+   placeholders.
+
+A new language Telegram adds gets a case in `LumigramLanguage` (its Telegram code as the raw value) and a table file.
+
 ## On-device AI, Invisible Ink, Hide Previews
 
 - On-Device AI uses only Foundation Models' `SystemLanguageModel` (`LumigramUI/Sources/LumigramOnDeviceAI.swift`),
@@ -282,7 +307,7 @@ they weren't written for. `.github/workflows/lumigram-pgp.yml` runs them with `c
 `rust/.cargo/audit.toml` lists the known advisories in rPGP's dependencies with the reason each doesn't apply.
 
 The Swift decisions run on Linux too: `cd Lumigram && swift test` (Swift 6.2; `Package.swift` builds LumigramBase,
-LumigramCore and `LumigramPGP/Sources/Keys`, with `Tests/Shims` standing in for ImageIO). The same
+LumigramText, LumigramCore and `LumigramPGP/Sources/Keys`, with `Tests/Shims` standing in for ImageIO). The same
 workflow runs them.
 
 Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp`, run the tests, and commit

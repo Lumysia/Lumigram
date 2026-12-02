@@ -1,5 +1,6 @@
 import XCTest
 @testable import LumigramCore
+import LumigramText
 
 /// What previews (the chat list, notifications) say for what can't be shown decrypted: plain words, no emoji.
 final class PreviewTextTests: XCTestCase {
@@ -7,19 +8,19 @@ final class PreviewTextTests: XCTestCase {
     private let key = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZ\n-----END PGP PUBLIC KEY BLOCK-----"
 
     func testEncryptedTextFilesAndKeysAreNamed() {
-        let english = LumigramEncryptionStrings(languageCode: "en")
+        let english = LumigramStrings(languageCode: "en")
         XCTAssertEqual(english.named(self.armored), "Encrypted message")
         XCTAssertEqual(english.named(LumigramEncryption.mediaFileName), "Encrypted message")
         XCTAssertEqual(english.named("🔑 My OpenPGP key\n\n" + self.key), "Encryption key")
         XCTAssertNil(english.named("see you at 5"))
-        let chinese = LumigramEncryptionStrings(languageCode: "zh-Hans")
+        let chinese = LumigramStrings(languageCode: "zh-Hans")
         XCTAssertEqual(chinese.named(self.armored), "加密消息")
         XCTAssertEqual(chinese.named(self.key), "加密密钥")
     }
 
     /// A notification's body from Telegram's server puts the sender's name before the text in groups.
     func testANotificationBodyWithAPrefixIsNamedToo() {
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "en").named("Ann: " + self.armored), "Encrypted message")
+        XCTAssertEqual(LumigramStrings(languageCode: "en").named("Ann: " + self.armored), "Encrypted message")
     }
 
     func testChatListFallbackHasNoEmoji() {
@@ -42,7 +43,7 @@ final class PreviewTextTests: XCTestCase {
         let context = NSObject()
         XCTAssertEqual(lumigramListedMessage("encrypted.pgp", context: context), "encrypted.pgp")
         XCTAssertEqual(lumigramResendable(["encrypted.pgp", "notes.pdf"]), ["encrypted.pgp", "notes.pdf"])
-        LumigramEncryption.listed = { message, _ in (message as? String) == LumigramEncryption.mediaFileName ? LumigramEncryptionStrings(languageCode: "en").encryptedFile : message }
+        LumigramEncryption.listed = { message, _ in (message as? String) == LumigramEncryption.mediaFileName ? LumigramStrings(languageCode: "en")[.encryptedFile] : message }
         LumigramEncryption.resendable = { messages in messages.filter { ($0 as? String) != LumigramEncryption.mediaFileName } }
         defer {
             LumigramEncryption.listed = nil
@@ -51,17 +52,17 @@ final class PreviewTextTests: XCTestCase {
         XCTAssertEqual(lumigramListedMessage("encrypted.pgp", context: context), "Encrypted file")
         XCTAssertEqual(lumigramListedMessage("notes.pdf", context: context), "notes.pdf")
         XCTAssertEqual(lumigramResendable(["encrypted.pgp", "notes.pdf"]), ["notes.pdf"])
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "zh-Hans").encryptedFile, "加密文件")
+        XCTAssertEqual(LumigramStrings(languageCode: "zh-Hans")[.encryptedFile], "加密文件")
     }
 
     func testMediaIsNamedInTelegramsWords() {
-        let english = LumigramEncryptionStrings(languageCode: "en")
+        let english = LumigramStrings(languageCode: "en")
         XCTAssertEqual(english.media("photo"), "Photo")
         XCTAssertEqual(english.media("round"), "Video Message")
         XCTAssertEqual(english.media("voice"), "Voice Message")
         XCTAssertEqual(english.media("sticker", emoji: "😀"), "Sticker 😀")
         XCTAssertEqual(english.media("sticker", emoji: ""), "Sticker")
         XCTAssertEqual(english.media("something new"), "File")
-        XCTAssertEqual(LumigramEncryptionStrings(languageCode: "zh").media("photo"), "图片")
+        XCTAssertEqual(LumigramStrings(languageCode: "zh").media("photo"), "图片")
     }
 }

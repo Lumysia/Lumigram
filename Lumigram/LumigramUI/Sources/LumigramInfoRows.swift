@@ -10,6 +10,7 @@ import ContextUI
 import UndoUI
 import AppBundle
 import LumigramCore
+import LumigramText
 
 public struct LumigramInfoRow {
     public let label: String
@@ -105,18 +106,18 @@ public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id,
     guard LumigramSettings.shared[.showUserInfo] else {
         return privacy
     }
-    var rows = [LumigramInfoRow(label: lumigramStrings.userId, text: "\(userId)")]
+    var rows = [LumigramInfoRow(label: lumigramStrings[.userId], text: "\(userId)")]
     if let datacenterId {
-        rows.append(LumigramInfoRow(label: lumigramStrings.dataCenter, text: "DC \(datacenterId)"))
+        rows.append(LumigramInfoRow(label: lumigramStrings[.dataCenter], text: "DC \(datacenterId)"))
     }
     if let date = lumigramEstimatedRegistrationDate(userId: userId) {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: strings.baseLanguageCode)
         formatter.setLocalizedDateFormatFromTemplate("yMMMM")
-        rows.append(LumigramInfoRow(label: lumigramStrings.registered, text: "≈ " + formatter.string(from: date)))
+        rows.append(LumigramInfoRow(label: lumigramStrings[.registered], text: "≈ " + formatter.string(from: date)))
     }
     if isMutualContact {
-        rows.append(LumigramInfoRow(label: "", text: lumigramStrings.mutualContact, copyable: false))
+        rows.append(LumigramInfoRow(label: "", text: lumigramStrings[.mutualContact], copyable: false))
     }
     return rows + privacy
 }

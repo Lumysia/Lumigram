@@ -8,6 +8,7 @@ on:
     paths:
       - Lumigram/LumigramPGP/rust/**
       - Lumigram/LumigramBase/**
+      - Lumigram/LumigramText/**
       - Lumigram/LumigramCore/**
       - Lumigram/LumigramPGP/Sources/**
       - Lumigram/Tests/**

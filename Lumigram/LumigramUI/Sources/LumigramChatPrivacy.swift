@@ -4,13 +4,7 @@ import TelegramCore
 import AccountContext
 import LumigramCore
 import LumigramPGP
-
-extension LumigramStrings {
-    var invisibleInk: String { self.text("Invisible Ink", zh: "隐形墨水") }
-    var invisibleInkFooter: String { self.text("Messages stay blurred until you tap them.", zh: "消息保持模糊，点一下才显示。") }
-    var hidePreviews: String { self.text("Hide Previews", zh: "隐藏预览") }
-    var hidePreviewsFooter: String { self.text("Notifications and the chat list say only “New message”.", zh: "通知和聊天列表只显示“新消息”。") }
-}
+import LumigramText
 
 /// Invisible Ink: a chat's messages drawn under Telegram's spoiler dust until tapped. The text bubble and the reply
 /// header cover all text with a spoiler as they lay it out (`lumigramInvisibleInk`); photos and videos are marked as
@@ -51,14 +45,14 @@ func lumigramChatOptionsSections(context: AccountContext, peerId: EnginePeer.Id,
     let settings = LumigramSettings.shared
     return [
         LumigramListSection(header: nil, rows: [
-            .toggle(strings.invisibleInk, settings.isOn(.invisibleInk, account: account, chat: chat), { on in
+            .toggle(strings[.invisibleInk], settings.isOn(.invisibleInk, account: account, chat: chat), { on in
                 settings.set(.invisibleInk, account: account, chat: chat, on: on)
                 LumigramInvisibleInk.redraw(context: context, chat: peerId)
                 handle.reload()
             }),
-        ], footer: strings.invisibleInkFooter),
+        ], footer: strings[.invisibleInkFooter]),
         LumigramListSection(header: nil, rows: [
-            .toggle(strings.hidePreviews, settings.isOn(.hidePreviews, account: account, chat: chat), { on in
+            .toggle(strings[.hidePreviews], settings.isOn(.hidePreviews, account: account, chat: chat), { on in
                 settings.set(.hidePreviews, account: account, chat: chat, on: on)
                 // The chat list row is drawn again when its last message is.
                 let _ = (context.account.postbox.transaction { transaction in
@@ -71,7 +65,7 @@ func lumigramChatOptionsSections(context: AccountContext, peerId: EnginePeer.Id,
                 })
                 handle.reload()
             }),
-        ], footer: strings.hidePreviewsFooter),
+        ], footer: strings[.hidePreviewsFooter]),
     ]
 }
 
@@ -79,10 +73,10 @@ func lumigramChatOptionsSections(context: AccountContext, peerId: EnginePeer.Id,
 func lumigramChatOptionNames(account: Int64, chat: Int64, strings: LumigramStrings) -> [String] {
     var names: [String] = []
     if LumigramSettings.shared.isOn(.invisibleInk, account: account, chat: chat) {
-        names.append(strings.invisibleInk)
+        names.append(strings[.invisibleInk])
     }
     if LumigramSettings.shared.isOn(.hidePreviews, account: account, chat: chat) {
-        names.append(strings.hidePreviews)
+        names.append(strings[.hidePreviews])
     }
     return names
 }

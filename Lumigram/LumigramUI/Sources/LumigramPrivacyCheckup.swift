@@ -8,6 +8,7 @@ import ItemListUI
 import AccountContext
 import PresentationDataUtils
 import SettingsUI
+import LumigramText
 
 private enum Audience: Int {
     case everybody
@@ -110,8 +111,8 @@ func lumigramPrivacyCheckupScreen(context: AccountContext) -> ViewController {
             }
             return Entry(stableId: index, content: .row(title: check.title(presentationData.strings), value: value))
         }
-        entries.append(Entry(stableId: entries.count, content: .footer(strings.privacyCheckupFooter)))
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(strings.privacyCheckup), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        entries.append(Entry(stableId: entries.count, content: .footer(strings[.privacyCheckupFooter])))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(strings[.privacyCheckup]), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
         return (controllerState, (listState, openSettings as Any))
     }

@@ -1,5 +1,6 @@
 import XCTest
 @testable import LumigramCore
+import LumigramText
 
 final class ChatOptionsTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -53,7 +54,7 @@ final class ChatOptionsTests: XCTestCase {
     }
 
     func testNewMessageText() {
-        XCTAssertEqual(lumigramNewMessageText(languageCode: "en-CA"), "New message")
-        XCTAssertEqual(lumigramNewMessageText(languageCode: "zh-Hans-CN"), "新消息")
+        XCTAssertEqual(LumigramStrings(languageCode: "en-CA")[.newMessage], "New message")
+        XCTAssertEqual(LumigramStrings(languageCode: "zh-Hans-CN")[.newMessage], "新消息")
     }
 }

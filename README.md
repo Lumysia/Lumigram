@@ -45,7 +45,7 @@ Open it from the chat's profile, or by holding the lock.
 - **Translation** on the device with Apple's Translation framework, without Premium.
 - **Forward to Saved Messages** in every message's menu.
 - **User Info** on profiles: ID, data center, mutual contact, and an estimated registration month.
-- **Nine app icons**, and Lumigram's settings in English and Chinese.
+- **Nine app icons**, and Lumigram's own screens in every language Telegram offers.
 - **Settings sync** to your other Apple devices through iCloud.
 
 Switches in Settings > Lumigram, off unless marked:

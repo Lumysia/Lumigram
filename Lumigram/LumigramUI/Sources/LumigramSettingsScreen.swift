@@ -10,6 +10,7 @@ import PresentationDataUtils
 import LumigramCore
 import LumigramBase
 import LumigramPGP
+import LumigramText
 
 private let sourceCodeUrl = "https://github.com/Lumysia/Lumigram"
 
@@ -39,52 +40,52 @@ private struct Section {
 /// Every Lumigram setting, in screen order. A feature adds its rows here.
 private func sections(_ strings: LumigramStrings) -> [Section] {
     // Hidden entirely where Apple's on-device model can't run.
-    let onDeviceAI = LumigramOnDeviceModel.isSupported ? [Section(header: nil, rows: [.toggle(strings.onDeviceAI, .onDeviceAI)], footer: strings.onDeviceAIFooter)] : []
+    let onDeviceAI = LumigramOnDeviceModel.isSupported ? [Section(header: nil, rows: [.toggle(strings[.onDeviceAI], .onDeviceAI)], footer: strings[.onDeviceAIFooter])] : []
     return [
-        Section(header: strings.chatsHeader, rows: [
-            .toggle(strings.secondsInTimestamps, .secondsInTimestamps),
-            .toggle(strings.sendWithReturn, .sendWithReturn),
-            .toggle(strings.deletionEffect, .deletionEffect),
-            .toggle(strings.aiButton, .aiButton),
-            .toggle(strings.hideReactions, .hideReactions),
-            .toggle(strings.nextChannelSwipe, .nextChannelSwipe),
-            .toggle(strings.hideChannelBar, .hideChannelBar),
-            .toggle(strings.roundVideoRearCamera, .roundVideoRearCamera),
-            .toggle(strings.forwardWithoutNames, .forwardWithoutNames),
-            .toggle(strings.forwardDates, .forwardDates),
-            .toggle(strings.jumpToFirstMessage, .jumpToFirstMessage),
+        Section(header: strings[.chatsHeader], rows: [
+            .toggle(strings[.secondsInTimestamps], .secondsInTimestamps),
+            .toggle(strings[.sendWithReturn], .sendWithReturn),
+            .toggle(strings[.deletionEffect], .deletionEffect),
+            .toggle(strings[.aiButton], .aiButton),
+            .toggle(strings[.hideReactions], .hideReactions),
+            .toggle(strings[.nextChannelSwipe], .nextChannelSwipe),
+            .toggle(strings[.hideChannelBar], .hideChannelBar),
+            .toggle(strings[.roundVideoRearCamera], .roundVideoRearCamera),
+            .toggle(strings[.forwardWithoutNames], .forwardWithoutNames),
+            .toggle(strings[.forwardDates], .forwardDates),
+            .toggle(strings[.jumpToFirstMessage], .jumpToFirstMessage),
         ], footer: nil),
     ] + onDeviceAI + [
-        Section(header: strings.chatListHeader, rows: [.toggle(strings.hideStories, .hideStories)], footer: strings.appliesAfterRestart),
-        Section(header: strings.profilesHeader, rows: [.toggle(strings.showUserInfo, .showUserInfo)], footer: strings.showUserInfoFooter),
-        Section(header: strings.notificationsHeader, rows: [
-            .toggle(strings.silentPinnedNotifications, .silentPinnedNotifications),
-            .toggle(strings.silentMentionNotifications, .silentMentionNotifications),
-        ], footer: strings.notificationsFooter),
-        Section(header: strings.privacyHeader, rows: [
-            .toggle(strings.hideInAppSwitcher, .hideInAppSwitcher),
-            .toggle(strings.keepChatsOutOfSiri, .keepChatsOutOfSiri),
-            .toggle(strings.cleanLinks, .cleanLinks),
-            .toggle(strings.stripFileMetadata, .stripFileMetadata),
-            .toggle(strings.linkPreviews, .linkPreviews),
-            .toggle(strings.confirmCalls, .confirmCalls),
-            .screen(strings.privacyCheckup, .privacyCheckup),
+        Section(header: strings[.chatListHeader], rows: [.toggle(strings[.hideStories], .hideStories)], footer: strings[.appliesAfterRestart]),
+        Section(header: strings[.profilesHeader], rows: [.toggle(strings[.showUserInfo], .showUserInfo)], footer: strings[.showUserInfoFooter]),
+        Section(header: strings[.notificationsHeader], rows: [
+            .toggle(strings[.silentPinnedNotifications], .silentPinnedNotifications),
+            .toggle(strings[.silentMentionNotifications], .silentMentionNotifications),
+        ], footer: strings[.notificationsFooter]),
+        Section(header: strings[.privacyHeader], rows: [
+            .toggle(strings[.hideInAppSwitcher], .hideInAppSwitcher),
+            .toggle(strings[.keepChatsOutOfSiri], .keepChatsOutOfSiri),
+            .toggle(strings[.cleanLinks], .cleanLinks),
+            .toggle(strings[.stripFileMetadata], .stripFileMetadata),
+            .toggle(strings[.linkPreviews], .linkPreviews),
+            .toggle(strings[.confirmCalls], .confirmCalls),
+            .screen(strings[.privacyCheckup], .privacyCheckup),
         ], footer: nil),
-        Section(header: strings.encryptionHeader, rows: [
-            .screen(strings.yourKey, .encryptionKey),
-            .screen(strings.contactsKeys, .encryptionContacts),
-        ] + (LumigramSettings.shared[.encryptedSearch] ? [.screen(strings.searchEncrypted, .encryptionSearch)] : []), footer: strings.encryptionFooter),
+        Section(header: strings[.encryptionHeader], rows: [
+            .screen(strings[.yourKey], .encryptionKey),
+            .screen(strings[.contactsKeys], .encryptionContacts),
+        ] + (LumigramSettings.shared[.encryptedSearch] ? [.screen(strings[.searchEncrypted], .encryptionSearch)] : []), footer: strings[.encryptionFooter]),
         Section(header: nil, rows: [
-            .toggle(strings.notificationText, .encryptedNotificationText),
-            .toggle(strings.searchIndex, .encryptedSearch),
-            .toggle(strings.strictDefault, .encryptionStrictDefault),
-        ], footer: strings.encryptionOptionsFooter),
-        Section(header: nil, rows: [.screen(strings.resetEncryption, .encryptionReset)], footer: nil),
-        Section(header: strings.speedBoostHeader, rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
+            .toggle(strings[.notificationText], .encryptedNotificationText),
+            .toggle(strings[.searchEncrypted], .encryptedSearch),
+            .toggle(strings[.strictDefault], .encryptionStrictDefault),
+        ], footer: strings[.encryptionOptionsFooter]),
+        Section(header: nil, rows: [.screen(strings[.resetEncryption], .encryptionReset)], footer: nil),
+        Section(header: strings[.speedBoostHeader], rows: LumigramSpeedBoost.allCases.map { boost -> Section.Row in
             .choice(strings.speedBoost(boost), .speedBoost, value: boost.rawValue)
-        }, footer: strings.speedBoostFooter),
-        Section(header: nil, rows: [.toggle(strings.settingsSync, .settingsSync)], footer: strings.settingsSyncFooter),
-        Section(header: strings.aboutHeader, rows: [.link(strings.sourceCode, url: sourceCodeUrl)], footer: strings.aboutFooter),
+        }, footer: strings[.speedBoostFooter]),
+        Section(header: nil, rows: [.toggle(strings[.settingsSync], .settingsSync)], footer: strings[.settingsSyncFooter]),
+        Section(header: strings[.aboutHeader], rows: [.link(strings[.sourceCode], url: sourceCodeUrl)], footer: strings[.aboutFooter]),
     ]
 }
 
@@ -213,7 +214,7 @@ public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, settingsChanged, lumigramSettingsSynced())
     |> map { presentationData, _, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = LumigramStrings(presentationData.strings)
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(strings.settingsTitle), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(lumigramSettingsTitle), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries(sections(strings)), style: .blocks, animateChanges: false)
         return (controllerState, (listState, arguments as Any))
     }
