@@ -136,7 +136,11 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   `enabled` and whether their key is known (`LumigramEncryptionRules.lock`, `groupLock`). The lock is a round glass
   button in the chat's top bar, between the title and the avatar (`LumigramChatLockButton`): a bar button item with
   a section of its own that the chat puts inside its other right buttons (`updateRightNavigationButtons`), so the bar
-  lays it out, tints it and hides it with the rest of its row during search. Its node changes in place when the lock
+  lays it out, tints it and hides it with the rest of its row during search. Telegram's chat-to-profile expansion
+  takes the avatar out of the bar morph, and the morph used to close the gap, which put the lock in the avatar's
+  place until the bar came back (Telegram never has a second item there). The morph now keeps the room of what the
+  expansion took (`NavigationBarPlatterTransitionView.Side.vacantButtonIds`, set by `NavigationBarTransitionRenderer`).
+  Its node changes in place when the lock
   does and takes the long press, which opens the chat's Privacy screen. Its tap and the Privacy screen's encryption switch
   both call `lumigramToggleEncryption`. Turning on creates the account's key when
   it has none (`turnOnAction`) and sends ours unless it went there already (`sentOwnKey`, `turnsOnWithoutSending`);
