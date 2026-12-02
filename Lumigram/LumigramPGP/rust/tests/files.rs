@@ -250,8 +250,13 @@ fn hostile_files_are_refused_quickly() {
         let v = timed(|| decrypt_file(&path, &out, &[&bob.secret], &[]));
         let got = v["error"]["code"].as_str().unwrap_or("ok");
         assert!(got != "ok", "{name}: {v}");
-        // A flood stops in the middle of a packet, which rPGP reports as a broken stream.
-        let accepted: &[&str] = if code == "malformed" { &["malformed", "integrityFailure"] } else { &[code] };
+        // A flood stops in the middle of a packet, which rPGP reports as a broken stream. Random bytes now and then
+        // start with a valid header of a packet that isn't encrypted data.
+        let accepted: &[&str] = match (name, code) {
+            ("garbage", _) => &["malformed", "integrityFailure", "notEncrypted"],
+            (_, "malformed") => &["malformed", "integrityFailure"],
+            _ => &[code],
+        };
         assert!(accepted.contains(&got), "{name}: expected {code}, got {v}");
         assert!(!Path::new(&out).exists(), "{name} left output");
         let _ = std::fs::remove_file(&path);
