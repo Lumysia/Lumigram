@@ -210,6 +210,7 @@ final class FeedEventReporter {
     }
 
     func enqueue(_ event: PendingFeedEvent) {
+        guard AppLogEventCollection.allowsLegacyEvents else { return } // MARK: Lumigram
         if event.held != true {
             Logger.shared.log("FeedEvents", event.logDescription)
         }

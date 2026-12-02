@@ -14,7 +14,7 @@ On by default:
 - Photos sent as files lose their location and camera details.
 - Calls ask before they ring someone.
 
-Link previews for links you send are off by default. Telegram's usage events, network statistics, diagnostic logs and read-time tracking are always off, with no switch.
+Link previews for links you send are off by default. Telegram's usage events, network statistics, diagnostic logs, read-time tracking and News activity reports are always off, with no switch.
 
 Privacy Checkup shows who can see your phone number, last seen, photo, bio and more, next to a suggested setting, and opens Telegram's own setting for each.
 
