@@ -25,6 +25,8 @@ root `CLAUDE.md` for how Telegram's code is built and organised.
     sets Lumigram apart. It is not a precedent. Each of its hooks is still one line calling one function of ours, and none touches
     Postbox.
 - No Postbox schema changes, and nothing restored that upstream deleted.
+- A fix Telegram already shipped after our base is copied line for line, without a mark, which would conflict with
+  the same line once the base catches up; the commit body says "Backport of upstream <sha>".
 - A new setting is a `LumigramSettings.Key` plus a row (a toggle or a choice) in `LumigramUI`'s section list, and an
   entry in `LumigramSettings.sync` unless it only makes sense on one device. Every option does something; no
   placeholders.
