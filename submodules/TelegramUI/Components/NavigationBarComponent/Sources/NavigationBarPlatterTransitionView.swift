@@ -59,6 +59,9 @@ public final class NavigationBarPlatterTransitionView: UIView {
         public var hidesColumnButtons: Bool
         /// The title's glass pill (the chat header), its frame in this view: the bar's second right platter.
         public var titlePill: NavigationBarTransitionTitlePill?
+        /// Buttons another view draws through the transition (the chat's avatar in an expansion): a row pill of only these
+        /// keeps its room and its index from the edge but gets no capsule, so the pills beside it stay where they are.
+        public var vacantButtonIds = Set<AnyHashable>() // MARK: Lumigram
 
         public init(content: NavigationBarComponent.Content, theme: NavigationBarTheme, strings: NavigationBarStrings, leftInset: CGFloat, rightInset: CGFloat, trailingButtonsInset: CGFloat, placesLeadingButtonsOnRight: Bool = false, rowFrame: CGRect, leadingPressScale: CGFloat = 1.0, leadingPressGlow: CGFloat = 0.0, trailingPressScales: [CGFloat] = [], trailingPressGlows: [CGFloat] = [], columnFrame: CGRect? = nil, hidesColumnButtons: Bool = false, titlePill: NavigationBarTransitionTitlePill? = nil) {
             self.titlePill = titlePill
@@ -486,10 +489,12 @@ public final class NavigationBarPlatterTransitionView: UIView {
         }
         // Every pill is a right platter, by UIKit's section index from the edge.
         let rightPills = navigationBarRightPillMetrics(widths: contentView.rightPillWidths)
+        let rightSections = side.vacantButtonIds.isEmpty ? [] : navigationBarButtonPlacement(leftButton: side.content.leftButton, rightButtons: side.content.rightButtons, hasBack: side.content.back != nil, columnLength: side.columnFrame?.height).rowRightSections // MARK: Lumigram
         var outerExtent: CGFloat = 0.0
         for (index, pill) in rightPills.enumerated() {
             let maxX = rowMaxX - outerExtent
             outerExtent += pill.extent
+            if index < rightSections.count && rightSections[index].allSatisfy({ side.vacantButtonIds.contains($0.id) }) { continue } // MARK: Lumigram
             let role: Role = .trailing(index)
             layout.frames[role] = CGRect(x: maxX - pill.width, y: side.rowFrame.minY, width: pill.width, height: 44.0)
             let container = contentView.rightPillContainer(at: index)
