@@ -9,6 +9,7 @@ import AccountContext
 import PresentationDataUtils
 import SettingsUI
 import LumigramText
+import LumigramCore
 
 private enum Audience: Int {
     case everybody
@@ -38,11 +39,24 @@ private enum Audience: Int {
     }
 }
 
-/// One privacy setting of the account and the audience Lumigram suggests for it.
+/// One setting of the account, the value Telegram shows for it and the one Lumigram suggests.
 private struct Check {
     let title: (PresentationStrings) -> String
-    let current: (AccountPrivacySettings) -> SelectivePrivacySettings
-    let suggested: Audience
+    /// The current value, followed by ✓ when it matches the suggestion, otherwise by an arrow to the suggestion.
+    let value: (AccountPrivacySettings, PresentationStrings) -> String
+
+    init(title: @escaping (PresentationStrings) -> String, current: @escaping (AccountPrivacySettings) -> SelectivePrivacySettings, suggested: Audience) {
+        self.title = title
+        self.value = { settings, strings in
+            let audience = Audience(current(settings))
+            return audience.rawValue >= suggested.rawValue ? "\(audience.title(strings)) ✓" : "\(audience.title(strings)) → \(suggested.title(strings))"
+        }
+    }
+
+    init(title: @escaping (PresentationStrings) -> String, value: @escaping (AccountPrivacySettings, PresentationStrings) -> String) {
+        self.title = title
+        self.value = value
+    }
 }
 
 private let checks = [
@@ -55,6 +69,13 @@ private let checks = [
     Check(title: { $0.Privacy_Calls }, current: { $0.voiceCalls }, suggested: .contacts),
     Check(title: { $0.Privacy_Calls_P2P }, current: { $0.voiceCallsP2P }, suggested: .nobody),
     Check(title: { $0.PrivacySettings_InviteItem }, current: { $0.groupInvitations }, suggested: .contacts),
+    Check(title: { $0.PrivacySettings_DeleteAccountIfAwayFor }, value: { settings, strings in
+        let current = strings.MessageTimer_Months(AccountDeletionCheckup.months(settings.accountRemovalTimeout))
+        if AccountDeletionCheckup.matches(settings.accountRemovalTimeout) {
+            return "\(current) ✓"
+        }
+        return "\(current) → \(strings.MessageTimer_Months(AccountDeletionCheckup.months(AccountDeletionCheckup.suggestedSeconds)))"
+    }),
 ]
 
 private struct Entry: ItemListNodeEntry {
@@ -102,13 +123,7 @@ func lumigramPrivacyCheckupScreen(context: AccountContext) -> ViewController {
     |> map { presentationData, current -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = LumigramStrings(presentationData.strings)
         var entries = checks.enumerated().map { index, check -> Entry in
-            let value: String
-            if let current {
-                let audience = Audience(check.current(current))
-                value = audience.rawValue >= check.suggested.rawValue ? "\(audience.title(presentationData.strings)) ✓" : "\(audience.title(presentationData.strings)) → \(check.suggested.title(presentationData.strings))"
-            } else {
-                value = presentationData.strings.Channel_NotificationLoading
-            }
+            let value = current.map { check.value($0, presentationData.strings) } ?? presentationData.strings.Channel_NotificationLoading
             return Entry(stableId: index, content: .row(title: check.title(presentationData.strings), value: value))
         }
         entries.append(Entry(stableId: entries.count, content: .footer(strings[.privacyCheckupFooter])))
