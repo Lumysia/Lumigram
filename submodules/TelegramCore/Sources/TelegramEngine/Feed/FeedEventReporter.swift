@@ -210,7 +210,7 @@ final class FeedEventReporter {
     }
 
     func enqueue(_ event: PendingFeedEvent) {
-        guard AppLogEventCollection.allowsLegacyEvents else { return } // MARK: Lumigram
+        guard AppLogEventCollection.allowsLegacyEvents || (event.action == "hide_channel" && event.durationMs == nil && event.held != true) else { return } // MARK: Lumigram: only the user's own "don't show this channel", untimed, is sent
         if event.held != true {
             Logger.shared.log("FeedEvents", event.logDescription)
         }

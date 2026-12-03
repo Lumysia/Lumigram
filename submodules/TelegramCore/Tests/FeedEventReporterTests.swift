@@ -147,6 +147,39 @@ final class FeedEventReporterTests: XCTestCase {
         }
     }
 
+    /// Lumigram sends no News activity; only the user's own "don't show this channel" goes out, untimed.
+    func testOnlyAnExplicitChannelChoiceIsSent() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("outbox.json")
+        let sent = Atomic<[PendingFeedEvent]>(value: [])
+        let delivered = expectation(description: "the choice is delivered")
+        let reporter = FeedEventReporter(file: file, batchDelay: 0.01, send: { events in
+            sent.modify { $0 + events }
+            delivered.fulfill()
+            return .single(.accepted)
+        })
+        func make(_ id: Int64, _ action: EngineFeedAction, durationMs: Int32? = nil, held: Bool = false) throws -> PendingFeedEvent {
+            return try XCTUnwrap(PendingFeedEvent(peerId: self.peer, messageId: 12, action: action, surface: .feed, attribution: nil, durationMs: durationMs, eventTime: 1_800_000_000, randomId: id, held: held))
+        }
+        reporter.enqueue(try make(1, .openPost))
+        reporter.enqueue(try make(2, .openChannel))
+        reporter.enqueue(try make(3, .openLink(.inApp), durationMs: 4_000))
+        reporter.enqueue(try make(4, .openMedia(.photo), held: true))
+        reporter.enqueue(try make(5, .listView, durationMs: 2_500))
+        reporter.enqueue(try make(6, .expand))
+        reporter.enqueue(try make(7, .forward(.copyLink)))
+        reporter.enqueue(try make(8, .hideChannel, durationMs: 1_000))
+        reporter.enqueue(try make(9, .hideChannel, held: true))
+        reporter.enqueue(try make(10, .hideChannel))
+        wait(for: [delivered], timeout: 3)
+        withExtendedLifetime(reporter) { self.assertOutboxDrained(file) }
+        XCTAssertEqual(sent.with { $0 }.map(\.randomId), [10])
+        XCTAssertEqual(sent.with { $0 }.first?.action, "hide_channel")
+        XCTAssertNil(sent.with { $0 }.first?.durationMs)
+    }
+
     func testIsolatesABadPeerWithoutDroppingGoodEvents() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
