@@ -14,7 +14,7 @@ On by default:
 - Photos sent as files lose their location and camera details.
 - Calls ask before they ring someone.
 
-Link previews for links you send are off by default. Telegram's usage events, network statistics, diagnostic logs, read-time tracking and News activity reports are always off, with no switch.
+Link previews for links you send are off by default. Telegram's usage events, network statistics, diagnostic logs, read-time tracking and News activity reports (opens, views, reading time) are always off, with no switch. The one exception is News's "Don't show posts from…": it is your own choice, so it is sent (without any timing) for Telegram to apply it. Likes, Not Interested, interests and read marks in News go out as ordinary requests, as in the official app.
 
 Privacy Checkup shows who can see your phone number, last seen, photo, bio and more, next to a suggested setting, and opens Telegram's own setting for each.
 
