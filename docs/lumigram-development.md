@@ -74,8 +74,10 @@ python3 build-system/Make/Make.py \
 ```
 
 `.github/workflows/lumigram-build.yml` does the same on GitHub's `xcode-27` runner and uploads the result to
-TestFlight. Before the app, it compiles the libraries that changed since the newest build
-(`.github/scripts/compile-check-targets.py`), so a compile error shows up within minutes.
+TestFlight. It keeps Bazel's disk cache between runs, so a change inside `Lumigram/` compiles only our modules and
+links the app again (the layers in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md) keep it that way); after the build it
+checks that every binary holding our hook modules also holds the code that registers their implementation
+(`.github/scripts/check-registration.py`).
 
 To replay locally:
 
