@@ -19,7 +19,7 @@ import TelegramAnimatedStickerNode
 import AnimatedStickerNode
 import ChatInputTextNode
 import UndoUI
-import LumigramCore
+import LumigramHooks
 
 func convertFrame(_ frame: CGRect, from fromView: UIView, to toView: UIView) -> CGRect {
     let sourceWindowFrame = fromView.convert(frame, to: nil)

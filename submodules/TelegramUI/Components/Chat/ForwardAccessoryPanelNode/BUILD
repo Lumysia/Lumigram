@@ -31,7 +31,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Chat/AccessoryPanelNode",
         "//submodules/ComponentFlow",
         "//submodules/TelegramUI/Components/AlertComponent",
-        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
     ],
     visibility = [
         "//visibility:public",

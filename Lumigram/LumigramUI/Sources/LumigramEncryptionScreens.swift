@@ -10,6 +10,7 @@ import PresentationDataUtils
 import LumigramCore
 import LumigramPGP
 import LumigramText
+import LumigramUIHooks
 
 // MARK: UIKit helpers
 

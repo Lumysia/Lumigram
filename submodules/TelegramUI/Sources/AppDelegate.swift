@@ -58,7 +58,7 @@ import LiquidGlassShapes
 import MTProtoRustEngine
 import ChatControllerInteraction
 import ChatMediaSend
-import LumigramUI
+import LumigramUIHooks
 
 #if DEBUG
 import AlertComponent

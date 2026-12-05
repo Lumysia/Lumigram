@@ -22,7 +22,7 @@ swift_library(
         "//submodules/AccountContext:AccountContext",
         "//submodules/AppLockState:AppLockState",
         "//submodules/PasscodeCore",
-        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
     ],
     visibility = [
         "//visibility:public",

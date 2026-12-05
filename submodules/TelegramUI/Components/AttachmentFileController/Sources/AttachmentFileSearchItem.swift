@@ -22,7 +22,7 @@ import GlassBackgroundComponent
 import ActivityIndicator
 import SearchBarNode
 import PeerMessagesMediaPlaylist
-import LumigramCore
+import LumigramHooks
 
 final class AttachmentFileSearchItem: ItemListControllerSearch {
     let context: AccountContext

@@ -28,7 +28,7 @@ import InteractiveTextComponent
 import ShimmeringMask
 import StreamingTextReveal
 import WalletContext
-import LumigramCore
+import LumigramHooks
 
 private final class CachedChatMessageText {
     let text: String

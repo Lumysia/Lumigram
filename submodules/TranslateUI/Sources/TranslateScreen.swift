@@ -7,7 +7,7 @@ import SwiftSignalKit
 import AccountContext
 import SwiftUI
 import TelegramUIPreferences
-import LumigramCore
+import LumigramHooks
 
 public func presentTranslateScreen(
     context: AccountContext,

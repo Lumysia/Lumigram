@@ -22,7 +22,7 @@ import AccessoryPanelNode
 import AppBundle
 import ComponentFlow
 import AlertComponent
-import LumigramCore
+import LumigramHooks
 
 func textStringForForwardedMessage(_ message: EngineRawMessage, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, hideCaptions: Bool) -> (text: NSAttributedString, entities: [MessageTextEntity], isMedia: Bool) {
     for attribute in message.attributes {

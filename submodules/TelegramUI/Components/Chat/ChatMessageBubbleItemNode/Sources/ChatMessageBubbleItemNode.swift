@@ -22,7 +22,7 @@ import GridMessageSelectionNode
 import AppBundle
 import Markdown
 import TelegramStringFormatting
-import LumigramCore
+import LumigramHooks
 import WallpaperBackgroundNode
 import ChatPresentationInterfaceState
 import ChatMessageBackground

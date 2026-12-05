@@ -34,7 +34,7 @@ import MetalEngine
 import MessageWidget
 import ChatListV2Model
 import SettingsModel
-import LumigramUI
+import LumigramUIHooks
 
 private final class DeviceSpecificContactImportContext {
     let disposable = MetaDisposable()

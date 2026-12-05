@@ -8,7 +8,7 @@ import TelegramUIPreferences
 import TelegramPresentationData
 import AvatarNode
 import AccountContext
-import LumigramCore
+import LumigramHooks
 
 private let savedMessagesAvatar: UIImage = {
     return generateImage(CGSize(width: 60.0, height: 60.0), rotatedContext: { size, context in

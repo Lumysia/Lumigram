@@ -82,8 +82,8 @@ swift_library(
         "//conditions:default": [],
     }),
     deps = [
-        "//Lumigram/LumigramCore:LumigramCore",
-        "//Lumigram/LumigramUI:LumigramUI",
+        "//Lumigram/LumigramHooks:LumigramHooks",
+        "//Lumigram/LumigramUIHooks:LumigramUIHooks",
         "//submodules/CrashReporting:CrashReporting",
         "//third-party/recaptcha:RecaptchaEnterprise",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",

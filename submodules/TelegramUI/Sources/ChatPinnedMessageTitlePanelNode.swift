@@ -27,7 +27,7 @@ import UIKitRuntimeUtils
 import ShimmerEffect
 import ComponentFlow
 import EmojiStatusComponent
-import LumigramCore
+import LumigramHooks
 
 private enum PinnedMessageAnimation {
     case slideToTop

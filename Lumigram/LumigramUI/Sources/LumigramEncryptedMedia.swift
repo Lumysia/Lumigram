@@ -1045,7 +1045,7 @@ enum LumigramEncryptedMedia {
 /// The message as the chat shows it: with decrypted media in place of an encrypted file (see
 /// `LumigramEncryptedMedia`) and an encrypted text's own formatting, its photo or video under dust with Invisible Ink
 /// on, and its decrypted text noted for search when that is on.
-public func lumigramShownMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
+func lumigramShownMessage(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
     lumigramPruneOnce(context: context)
     LumigramEncryptionSearch.note(message, context: context)
     let decrypted = LumigramEncryptionEngine.shownMessage(LumigramEncryptedMedia.shownMessage(message, context: context), account: context.account.peerId.toInt64())
@@ -1055,7 +1055,7 @@ public func lumigramShownMessage(_ message: EngineRawMessage, context: AccountCo
 /// Called with the messages on and just around the screen: decrypts their encrypted files when they fit the most
 /// generous of Telegram's automatic download limits (photos, videos, files) for this chat type, network and author.
 /// What a file holds is hidden until it is decrypted, and Telegram sees its size anyway; others wait for a tap.
-public func lumigramDecryptNearScreen(_ messages: [EngineRawMessage], associatedData: ChatMessageItemAssociatedData, context: AccountContext) {
+func lumigramDecryptNearScreen(_ messages: [EngineRawMessage], associatedData: ChatMessageItemAssociatedData, context: AccountContext) {
     let settings = context.sharedContext.currentAutomaticMediaDownloadSettings
     let network = associatedData.automaticDownloadNetworkType
     LumigramEncryptedMedia.nearScreen(messages, context: context, autoDownloadLimits: { message in
@@ -1080,7 +1080,7 @@ private func lumigramOpening(_ message: EngineRawMessage, context: AccountContex
 /// player): it opens as the chat shows it, on its own, since the gallery's and the player's neighbours come from
 /// storage as encrypted files. A file Lumigram encrypted that isn't decrypted yet is decrypted first under
 /// Telegram's loading indicator, then opened; one that can't be says why rather than opening the encrypted file.
-public func lumigramOpenChatMessage(_ params: OpenChatMessageParams, open: @escaping (OpenChatMessageParams) -> Bool) -> Bool {
+func lumigramOpenChatMessage(_ params: OpenChatMessageParams, open: @escaping (OpenChatMessageParams) -> Bool) -> Bool {
     let context = params.context
     let opened = { (message: EngineRawMessage) -> Bool in
         params.message = message
@@ -1132,7 +1132,7 @@ public func lumigramOpenChatMessage(_ params: OpenChatMessageParams, open: @esca
 }
 
 /// The media of a message read again from storage, as the chat shows it (Save to Files in the message menu).
-public func lumigramShownMedia(_ message: EngineRawMessage, context: AccountContext) -> [EngineRawMedia] {
+func lumigramShownMedia(_ message: EngineRawMessage, context: AccountContext) -> [EngineRawMedia] {
     if case let .shown(shown) = lumigramOpening(message, context: context) {
         return shown.media
     }
@@ -1142,7 +1142,7 @@ public func lumigramShownMedia(_ message: EngineRawMessage, context: AccountCont
 /// Every share sheet and every hand-off to other apps starts here: the messages shared go to Photos, Files and other
 /// apps as the chat shows them, with the decrypted media under its own name and kind. Forwarding still sends the
 /// messages themselves, by id.
-public func lumigramShared(_ subject: ShareControllerSubject, context: AccountContext) -> ShareControllerSubject {
+func lumigramShared(_ subject: ShareControllerSubject, context: AccountContext) -> ShareControllerSubject {
     guard case let .messages(messages) = subject else {
         return subject
     }

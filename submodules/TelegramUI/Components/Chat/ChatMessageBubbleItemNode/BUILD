@@ -95,7 +95,7 @@ swift_library(
         "//submodules/AnimatedStickerNode",
         "//submodules/TelegramAnimatedStickerNode",
         "//submodules/TelegramStringFormatting",
-        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
         "//submodules/AvatarNode",
         "//submodules/TelegramUI/Components/Chat/ChatMessageSuggestedPostInfoNode",
         "//submodules/TelegramUI/Components/PremiumAlertController",

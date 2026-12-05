@@ -9,7 +9,7 @@ private var callConfirmed = false
 
 /// Asks before a call starts when the setting is on. Returns true when it asked;
 /// `call` then runs again after the user confirms and goes through.
-public func lumigramAsksBeforeCalling(context: AccountContext, isVideo: Bool, call: @escaping () -> Void) -> Bool {
+func lumigramAsksBeforeCalling(context: AccountContext, isVideo: Bool, call: @escaping () -> Void) -> Bool {
     if callConfirmed {
         callConfirmed = false
         return false

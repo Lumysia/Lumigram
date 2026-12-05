@@ -11,6 +11,7 @@ import LumigramCore
 import LumigramBase
 import LumigramPGP
 import LumigramText
+import LumigramUIHooks
 
 private let sourceCodeUrl = "https://github.com/Lumysia/Lumigram"
 
@@ -179,7 +180,7 @@ private func entries(_ sections: [Section]) -> [Entry] {
     return entries
 }
 
-public func lumigramSettingsScreen(context: AccountContext) -> ViewController {
+func lumigramSettingsScreen(context: AccountContext) -> ViewController {
     let changed = ValuePipe<Void>()
     var pushImpl: ((ViewController) -> Void)?
     let arguments = Arguments(set: { key, value in

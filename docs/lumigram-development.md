@@ -153,8 +153,9 @@ in [Lumigram/AGENTS.md](../Lumigram/AGENTS.md)). The pieces:
   key message goes out again before the next message in each chat (`sentOwnKey` holds the fingerprint plus `+pq`).
   A message uses post-quantum keys only when every recipient has one, and then only those (one classic session key
   packet would make it classic); otherwise the classic subkeys, which GnuPG 2.4 reads. Signatures stay Ed25519.
-- `LumigramCore/Sources/Encryption.swift`: what Telegram's modules call, in plain types. LumigramUI registers the
-  decrypting closures at launch (`lumigramStart`). `EncryptionMarkGlyph.swift` draws the lock or warning
+- `LumigramHooks/Sources/Encryption.swift`: what Telegram's modules call, in plain types (the rest of the encryption
+  surface is in `LumigramCore/Sources/Encryption.swift`). LumigramUI registers the decrypting closures at launch
+  (`lumigramStart`). `LumigramHooks/Sources/EncryptionMarkGlyph.swift` draws the lock or warning
   before a decrypted message's time as an SF Symbol tinted with the time's colour, in room left in the date node's
   text; the time string itself keeps the emoji for VoiceOver.
 - One state per chat (`LumigramChatLock`: Encrypted, Not encrypted, Waiting for their key), from the entry's
@@ -307,7 +308,7 @@ they weren't written for. `.github/workflows/lumigram-pgp.yml` runs them with `c
 `rust/.cargo/audit.toml` lists the known advisories in rPGP's dependencies with the reason each doesn't apply.
 
 The Swift decisions run on Linux too: `cd Lumigram && swift test` (Swift 6.2; `Package.swift` builds LumigramBase,
-LumigramText, LumigramCore and `LumigramPGP/Sources/Keys`, with `Tests/Shims` standing in for ImageIO). The same
+LumigramText, LumigramHooks, LumigramCore and `LumigramPGP/Sources/Keys`, with `Tests/Shims` standing in for ImageIO). The same
 workflow runs them.
 
 Updating rPGP: change the version in `rust/Cargo.toml`, run `cargo update -p pgp`, run the tests, and commit

@@ -43,8 +43,8 @@ import ChatNewThreadInfoItem
 import PhoneNumberFormat
 import ChatHistoryListViewBackend
 import Postbox
-import LumigramCore
-import LumigramUI
+import LumigramHooks
+import LumigramUIHooks
 
 struct ChatTopVisibleMessageRange: Equatable {
     var lowerBound: MessageIndex

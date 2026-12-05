@@ -11,60 +11,43 @@ import UndoUI
 import AppBundle
 import LumigramCore
 import LumigramText
+import LumigramUIHooks
 
-public struct LumigramInfoRow {
-    public let label: String
-    public let text: String
-    public let copyable: Bool
-    let onTap: (() -> Void)?
-
-    public init(label: String, text: String, copyable: Bool = true) {
-        self.init(label: label, text: text, copyable: copyable, action: nil)
-    }
-
-    init(label: String, text: String, copyable: Bool, action: (() -> Void)?) {
-        self.label = label
-        self.text = text
-        self.copyable = copyable
-        self.onTap = action
-    }
-
-    /// A tap: the row's own action, else copying its text, with Telegram's "copied" note.
-    public func action(_ context: AccountContext) -> ((ASDisplayNode, Promise<Bool>?) -> Void)? {
-        if let onTap = self.onTap {
-            return { _, _ in onTap() }
-        }
-        guard self.copyable else {
-            return nil
-        }
-        let text = self.text
-        return { _, _ in lumigramCopy(context, text) }
-    }
-
-    /// A long press on a row with text to copy: a menu with Copy, as Telegram's own profile rows have.
-    public func contextAction(_ context: AccountContext) -> ((ASDisplayNode, ContextGesture?, CGPoint?) -> Void)? {
-        guard self.copyable, self.onTap == nil else {
-            return nil
-        }
-        let text = self.text
-        return { node, gesture, _ in
-            guard let sourceNode = node as? ContextExtractedContentContainingNode else {
-                gesture?.cancel()
-                return
+extension LumigramInfoRow {
+    /// A row whose tap copies its text, with Telegram's "copied" note, and whose long press offers Copy, as
+    /// Telegram's own profile rows do; or, with `action`, a row whose tap runs it.
+    init(label: String, text: String, copyable: Bool = true, action onTap: (() -> Void)? = nil) {
+        self.init(label: label, text: text, action: { context in
+            if let onTap {
+                return { _, _ in onTap() }
             }
-            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            let items: [ContextMenuItem] = [
-                .action(ContextMenuActionItem(text: presentationData.strings.Conversation_ContextMenuCopy, icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
-                }, action: { c, _ in
-                    c?.dismiss(completion: {
-                        lumigramCopy(context, text)
-                    })
-                })),
-            ]
-            let controller = makeContextController(presentationData: presentationData, source: .extracted(LumigramRowContentSource(sourceNode: sourceNode)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
-            context.sharedContext.mainWindow?.present(controller, on: .root)
-        }
+            guard copyable else {
+                return nil
+            }
+            return { _, _ in lumigramCopy(context, text) }
+        }, contextAction: { context in
+            guard copyable, onTap == nil else {
+                return nil
+            }
+            return { node, gesture, _ in
+                guard let sourceNode = node as? ContextExtractedContentContainingNode else {
+                    gesture?.cancel()
+                    return
+                }
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let items: [ContextMenuItem] = [
+                    .action(ContextMenuActionItem(text: presentationData.strings.Conversation_ContextMenuCopy, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
+                    }, action: { c, _ in
+                        c?.dismiss(completion: {
+                            lumigramCopy(context, text)
+                        })
+                    })),
+                ]
+                let controller = makeContextController(presentationData: presentationData, source: .extracted(LumigramRowContentSource(sourceNode: sourceNode)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+                context.sharedContext.mainWindow?.present(controller, on: .root)
+            }
+        })
     }
 }
 
@@ -100,7 +83,7 @@ private final class LumigramRowContentSource: ContextExtractedContentSource {
 /// Extra rows for a user's profile: the user id, the data center that holds
 /// their profile photo, the estimated registration month, mutual-contact status,
 /// and the chat's privacy (encryption, Invisible Ink, Hide Previews).
-public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
+func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id, userId: Int64, datacenterId: Int?, isMutualContact: Bool, strings: PresentationStrings) -> [LumigramInfoRow] {
     let lumigramStrings = LumigramStrings(strings)
     let privacy = lumigramPrivacyInfoRow(context: context, peerId: peerId, strings: lumigramStrings).map { [$0] } ?? []
     guard LumigramSettings.shared[.showUserInfo] else {
@@ -123,7 +106,7 @@ public func lumigramUserInfoRows(context: AccountContext, peerId: EnginePeer.Id,
 }
 
 /// A group's profile rows: its privacy; a tap opens the group's Privacy screen. Channels get none.
-public func lumigramGroupInfoRows(context: AccountContext, peer: EnginePeer?, strings: PresentationStrings) -> [LumigramInfoRow] {
+func lumigramGroupInfoRows(context: AccountContext, peer: EnginePeer?, strings: PresentationStrings) -> [LumigramInfoRow] {
     switch peer {
     case let .channel(channel)?:
         guard case .group = channel.info else {

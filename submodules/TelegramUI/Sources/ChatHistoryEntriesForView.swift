@@ -12,7 +12,7 @@ import TextFormat
 import Markdown
 import Display
 import TelegramStringFormatting
-import LumigramUI
+import LumigramUIHooks
 
 struct ChatHistoryEntriesForViewState {
     private var messageStableIdToLocalId: [UInt32: Int64] = [:]

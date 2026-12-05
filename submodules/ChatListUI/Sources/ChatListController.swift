@@ -64,7 +64,7 @@ import GlobalControlPanelsContext
 import AlertComponent
 import AlertHeaderComponent
 import AvatarComponent
-import LumigramCore
+import LumigramHooks
 
 private final class ContextControllerContentSourceImpl: ContextControllerContentSource {
     let controller: ViewController

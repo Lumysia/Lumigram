@@ -6,7 +6,7 @@ import TelegramStringFormatting
 import TextFormat
 import LocalizedPeerData
 import AccountContext
-import LumigramCore
+import LumigramHooks
 
 public enum MessageTimestampStatusFormat {
     case full

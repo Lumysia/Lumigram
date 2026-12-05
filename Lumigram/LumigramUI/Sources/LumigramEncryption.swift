@@ -1159,7 +1159,7 @@ func lumigramGroupedFingerprint(_ fingerprint: String) -> String {
 }
 
 /// Called once at launch, when the shared context exists.
-public func lumigramStart(sharedContext: SharedAccountContext) {
+func lumigramStart(sharedContext: SharedAccountContext) {
     LumigramEncryptionEngine.start(sharedContext: sharedContext)
     lumigramStartSettingsSync()
     LumigramOnDeviceModel.start(sharedContext: sharedContext)
@@ -1311,7 +1311,7 @@ private func lumigramOneOffSend(account: Int64, chat: Int64, plain: Bool, send: 
 /// as one piece with its formatting: TelegramCore holds it back and hands it to `LumigramEncryptedSend`.
 private var lumigramWaitingToldOnce = Set<String>()
 
-public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entities: [MessageTextEntity])], context: AccountContext, peerId: EnginePeer.Id?) -> [(text: NSAttributedString, entities: [MessageTextEntity])] {
+func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entities: [MessageTextEntity])], context: AccountContext, peerId: EnginePeer.Id?) -> [(text: NSAttributedString, entities: [MessageTextEntity])] {
     let account = context.account.peerId.toInt64()
     guard let peerId, !pieces.isEmpty else {
         return pieces
@@ -1359,7 +1359,7 @@ public func lumigramOutgoingPieces(_ pieces: [(text: NSAttributedString, entitie
 /// A reply typed into a notification, encrypted like any other message in an encrypted chat, ready for the caller
 /// to send and wait for (iOS may suspend the app once it says it's done). When it can't be encrypted it isn't sent,
 /// and a notification says so.
-public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, peerId: EnginePeer.Id) -> Signal<[EnqueueMessage], NoError> {
+func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, peerId: EnginePeer.Id) -> Signal<[EnqueueMessage], NoError> {
     let strings = LumigramStrings.app
     let notSent = { (reason: String) in
         let content = UNMutableNotificationContent()
@@ -1403,7 +1403,7 @@ public func lumigramQuickReply(_ messages: [EnqueueMessage], account: Account, p
 
 /// Whether the message field should look for link previews: never in an encrypted chat, where fetching one would
 /// send the typed link to Telegram's servers.
-public func lumigramAllowsLinkPreviews(context: AccountContext, peerId: EnginePeer.Id?) -> Bool {
+func lumigramAllowsLinkPreviews(context: AccountContext, peerId: EnginePeer.Id?) -> Bool {
     guard let peerId else {
         return true
     }
@@ -1412,21 +1412,10 @@ public func lumigramAllowsLinkPreviews(context: AccountContext, peerId: EnginePe
 
 /// Whether the message field sends as "Send Without Formatting": in a chat that encrypts, or for a Send Encrypted
 /// choice, where a formatted message would leave as it is.
-public func lumigramSendsWithoutFormatting(context: AccountContext, peerId: EnginePeer.Id?) -> Bool {
+func lumigramSendsWithoutFormatting(context: AccountContext, peerId: EnginePeer.Id?) -> Bool {
     guard let peerId else {
         return false
     }
     let account = context.account.peerId.toInt64()
     return LumigramEncryptionEngine.state(account: account, chat: peerId.toInt64()) != .off || LumigramEncryptedChats.hasEncryptOnce(account: account, peerId: peerId.toInt64())
-}
-
-/// Whether Edit is offered: not for a message shown decrypted (the editor would hold its text, and saving would put
-/// it on the server), and not at all in a chat that encrypts, where TelegramCore refuses every edit.
-public func lumigramAllowsEditing(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
-    return !LumigramEncryptedChats.peers(account: account).contains(chat) && !lumigramIsDecrypted(text, account: account, chat: chat, id: id)
-}
-
-/// Whether a message is shown decrypted (see `lumigramIsDecrypted`), for Telegram modules that see LumigramUI only.
-public func lumigramIsShownDecrypted(_ text: String, account: Int64, chat: Int64, id: Int32) -> Bool {
-    return lumigramIsDecrypted(text, account: account, chat: chat, id: id)
 }

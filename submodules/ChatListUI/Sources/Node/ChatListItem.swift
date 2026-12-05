@@ -29,7 +29,7 @@ import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import ShimmerEffect
 import GlassBackgroundComponent
-import LumigramCore
+import LumigramHooks
 
 public enum ChatListItemContent {
     public final class ThreadInfo: Equatable {

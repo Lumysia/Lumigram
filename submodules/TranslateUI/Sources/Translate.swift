@@ -8,7 +8,7 @@ import TelegramCore
 import SwiftUI
 import Translation
 import Combine
-import LumigramCore
+import LumigramHooks
 
 // Incuding at least one Objective-C class in a swift file ensures that it doesn't get stripped by the linker
 private final class LinkHelperClass: NSObject {

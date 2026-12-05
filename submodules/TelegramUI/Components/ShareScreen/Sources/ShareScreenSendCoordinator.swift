@@ -9,7 +9,7 @@ import TelegramStringFormatting
 import TextFormat
 import ChatMessagePaymentAlertController
 import AlertComponent
-import LumigramCore
+import LumigramHooks
 
 final class ShareScreenSendCoordinator {
     private enum SendError { case unavailable }

@@ -105,7 +105,7 @@ private func showInfo(_ context: AccountContext, note: String, chat: Int64, deta
 
 /// Our items in a message's menu: Suggest Replies where the user can reply (`interfaceInteraction` is given then), and
 /// the encryption items.
-public func lumigramMessageActions(context: AccountContext, message: EngineRawMessage, interfaceInteraction: ChatPanelInterfaceInteraction?) -> [ContextMenuItem] {
+func lumigramMessageActions(context: AccountContext, message: EngineRawMessage, interfaceInteraction: ChatPanelInterfaceInteraction?) -> [ContextMenuItem] {
     return (lumigramSuggestRepliesItem(context: context, message: message, interfaceInteraction: interfaceInteraction).map { [$0] } ?? []) + encryptionActions(context: context, message: message)
 }
 

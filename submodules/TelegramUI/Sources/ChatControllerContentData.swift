@@ -16,7 +16,7 @@ import TelegramUIPreferences
 import TranslateUI
 import TelegramNotices
 import PeerInfoData
-import LumigramCore
+import LumigramHooks
 
 extension ChatControllerImpl {
     final class ContentData {

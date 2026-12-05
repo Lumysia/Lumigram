@@ -21,7 +21,7 @@ import EdgeEffect
 import SaveToCameraRoll
 import PeerMessagesMediaPlaylist
 import ContextUI
-import LumigramCore
+import LumigramHooks
 
 private final class AttachmentFileControllerArguments {
     let context: AccountContext

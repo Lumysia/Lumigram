@@ -21,7 +21,7 @@ import ComponentDisplayAdapters
 import LocalMediaResources
 import AppBundle
 import TranslationLanguagesContextMenuContent
-import LumigramCore
+import LumigramHooks
 
 final class ChatTranslationPanelNode: ASDisplayNode {
     private let context: AccountContext

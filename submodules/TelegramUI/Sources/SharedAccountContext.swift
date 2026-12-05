@@ -141,8 +141,8 @@ import EmojiStatusSelectionComponent
 import EntityKeyboard
 import PeerInfoCommon
 import ProfileScreen
-import LumigramCore
-import LumigramUI
+import LumigramHooks
+import LumigramUIHooks
 
 private final class AccountUserInterfaceInUseContext {
     let subscribers = Bag<(Bool) -> Void>()

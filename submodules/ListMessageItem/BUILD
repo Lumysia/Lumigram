@@ -36,7 +36,7 @@ swift_library(
         "//submodules/ManagedAnimationNode:ManagedAnimationNode",
         "//submodules/WallpaperResources:WallpaperResources",
         "//submodules/ShimmerEffect:ShimmerEffect",
-        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
     ],
     visibility = [
         "//visibility:public",

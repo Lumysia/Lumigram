@@ -17,7 +17,7 @@ import UrlWhitelist
 import OpenUserGeneratedUrl
 import DebugSettingsUI
 import MessageWidget
-import LumigramUI
+import LumigramUIHooks
 
 public struct ParsedSecureIdUrl {
     public let peerId: EnginePeer.Id

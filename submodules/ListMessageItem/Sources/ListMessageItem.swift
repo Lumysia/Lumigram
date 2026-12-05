@@ -8,7 +8,7 @@ import TelegramPresentationData
 import AccountContext
 import TelegramUIPreferences
 import ItemListUI
-import LumigramCore
+import LumigramHooks
 
 public final class ListMessageItemInteraction {
     public let openMessage: (EngineRawMessage, ChatControllerInteractionOpenMessageMode) -> Bool

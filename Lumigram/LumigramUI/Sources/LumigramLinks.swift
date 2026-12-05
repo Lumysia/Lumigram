@@ -3,13 +3,13 @@ import TextFormat
 import LumigramCore
 
 /// A link without tracking parameters, or the link itself when the setting is off.
-public func lumigramCleanedLink(_ link: String) -> String {
+func lumigramCleanedLink(_ link: String) -> String {
     return LumigramSettings.shared[.cleanLinks] ? LumigramLinkCleaner.clean(link) : link
 }
 
 /// Message text with the tracking parameters removed from every web link in it,
 /// both typed or pasted ones and the targets of text links.
-public func lumigramCleanedLinks(in text: NSAttributedString) -> NSAttributedString {
+func lumigramCleanedLinks(in text: NSAttributedString) -> NSAttributedString {
     guard LumigramSettings.shared[.cleanLinks] else {
         return text
     }

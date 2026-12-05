@@ -19,7 +19,7 @@ import MessageInlineBlockBackgroundView
 import CheckNode
 import EmojiTextAttachmentView
 import ShimmerEffect
-import LumigramCore
+import LumigramHooks
 
 public enum ChatMessageReplyInfoType {
     case bubble(incoming: Bool)

@@ -33,7 +33,7 @@ import ChatRichTextEditorComposer
 import SettingsUI
 import TextNodeWithEntities
 import ChatControllerInteraction
-import LumigramUI
+import LumigramUIHooks
 import ChatMessageItemCommon
 import ChatMessageDateAndStatusNode
 import ChatMessageItemView

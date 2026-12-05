@@ -1,25 +1,12 @@
 import Foundation
 import LumigramBase
+import LumigramHooks
 
 public extension LumigramSettings.Keys {
-    static let secondsInTimestamps = LumigramSettings.Key<Bool>("secondsInTimestamps", default: false)
-    static let sendWithReturn = LumigramSettings.Key<Bool>("sendWithReturn", default: false)
-    static let deletionEffect = LumigramSettings.Key<Bool>("deletionEffect", default: true)
-    static let aiButton = LumigramSettings.Key<Bool>("aiButton", default: true)
-    static let hideReactions = LumigramSettings.Key<Bool>("hideReactions", default: false)
-    static let nextChannelSwipe = LumigramSettings.Key<Bool>("nextChannelSwipe", default: true)
-    static let hideChannelBar = LumigramSettings.Key<Bool>("hideChannelBar", default: false)
-    static let roundVideoRearCamera = LumigramSettings.Key<Bool>("roundVideoRearCamera", default: false)
-    static let forwardWithoutNames = LumigramSettings.Key<Bool>("forwardWithoutNames", default: false)
-    static let forwardDates = LumigramSettings.Key<Bool>("forwardDates", default: false)
     static let jumpToFirstMessage = LumigramSettings.Key<Bool>("jumpToFirstMessage", default: false)
-    static let hideStories = LumigramSettings.Key<Bool>("hideStories", default: false)
     static let showUserInfo = LumigramSettings.Key<Bool>("showUserInfo", default: true)
     static let silentPinnedNotifications = LumigramSettings.Key<Bool>("silentPinnedNotifications", default: false)
     static let silentMentionNotifications = LumigramSettings.Key<Bool>("silentMentionNotifications", default: false)
-    static let linkPreviews = LumigramSettings.Key<Bool>("linkPreviews", default: false)
-    static let hideInAppSwitcher = LumigramSettings.Key<Bool>("hideInAppSwitcher", default: true)
-    static let keepChatsOutOfSiri = LumigramSettings.Key<Bool>("keepChatsOutOfSiri", default: true)
     static let stripFileMetadata = LumigramSettings.Key<Bool>(LumigramMetadata.settingName, default: true)
     static let cleanLinks = LumigramSettings.Key<Bool>("cleanLinks", default: true)
     static let confirmCalls = LumigramSettings.Key<Bool>("confirmCalls", default: true)
@@ -33,9 +20,6 @@ public extension LumigramSettings.Keys {
     static let settingsSync = LumigramSettings.Key<Bool>("settingsSync", default: true)
     /// Summaries and suggested replies from Apple's on-device model, where the device can run it.
     static let onDeviceAI = LumigramSettings.Key<Bool>("onDeviceAI", default: true)
-    /// Per-chat switches (`LumigramChatOption`): the chats each is on for.
-    static let invisibleInkChats = LumigramSettings.Key<[String]>("invisibleInkChats", default: [])
-    static let hiddenPreviewChats = LumigramSettings.Key<[String]>("hiddenPreviewChats", default: [])
     /// A backup every week, to the folder chosen in Files when `backupToFiles`, else to Saved Messages.
     static let autoBackup = LumigramSettings.Key<Bool>("autoBackup", default: false)
     static let backupToFiles = LumigramSettings.Key<Bool>("backupToFiles", default: false)
@@ -68,4 +52,21 @@ public extension LumigramSettings {
         }
         return sync
     }()
+}
+
+public extension LumigramSettings {
+    /// What a backup carries: the settings that sync, by name.
+    func backup() -> [String: Any] {
+        return LumigramSettings.sync.keys.reduce(into: [:]) { values, name in
+            values[name] = self.value(name)
+        }
+    }
+
+    /// Takes a backup's settings as chosen here now, so they reach the user's other devices too.
+    func restore(_ values: [String: Any]) {
+        for (name, value) in values where LumigramSettings.sync[name] != nil {
+            self.apply(name, value: value)
+            self.chosen?(name, value)
+        }
+    }
 }
