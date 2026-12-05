@@ -20,10 +20,6 @@ on:
         description: Keep compiling after the first failure
         type: boolean
         default: false
-      check_base:
-        description: Compile the libraries changed since this commit first (empty for the newest build tag)
-        type: string
-        default: ""
   workflow_call:
     inputs:
       ref:
@@ -169,54 +165,26 @@ jobs:
           .BroadcastUpload:BroadcastUpload.mobileprovision
           PROFILES
 
+      # Named before the build: Bazel rewrites MODULE.bazel.lock while it builds.
+      - name: Name the Bazel cache
+        id: cache
+        run: echo "prefix=bazel-${{ steps.xcode.outputs.build }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}" >> "$GITHUB_OUTPUT"
+
       - name: Restore the Bazel cache
         uses: actions/cache/restore@v4
         with:
           path: ~/bazel-cache
-          key: bazel-${{ steps.xcode.outputs.build }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ steps.rev.outputs.sha }}
+          key: ${{ steps.cache.outputs.prefix }}-${{ steps.rev.outputs.sha }}
           restore-keys: |
-            bazel-${{ steps.xcode.outputs.build }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-
+            ${{ steps.cache.outputs.prefix }}-
             bazel-${{ steps.xcode.outputs.build }}-
-
-      - name: Compile the changed modules first
-        id: check
-        env:
-          CHECK_BASE: ${{ inputs.check_base }}
-        run: |
-          set -euo pipefail
-          touch "$RUNNER_TEMP/build-start"
-          build_number=$(( ($(date -u +%s) - 1767225600) / 60 ))
-          echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
-          # Libraries changed since the newest build go first, so a compile error
-          # fails here within minutes; the app build reuses their outputs.
-          if [ -n "${CHECK_BASE:-}" ]; then
-            git fetch --quiet --depth=1 origin "$CHECK_BASE"
-            base="$(git rev-parse FETCH_HEAD)"
-          else
-            tag="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9.]+-[0-9]+$' | sort -t- -k2 -n | tail -1)"
-            if [ -z "$tag" ] || ! git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"; then
-              echo "No release tag to compare with; skipping."
-              exit 0
-            fi
-            base="$tag"
-          fi
-          echo "Libraries changed since $base:"
-          python3 .github/scripts/compile-check-targets.py "$base" | sed 's/^/  /'
-          [ -f lumigram-check/BUILD ] || exit 0
-          python3 -u build-system/Make/Make.py \
-            --cacheDir "$HOME/bazel-cache" \
-            build \
-            --configurationPath build-input/configuration.json \
-            --codesigningInformationPath build-input/codesigning \
-            --buildNumber="$build_number" \
-            --configuration=release_arm64 \
-            --target //lumigram-check:check
 
       - name: Build
         id: build
         run: |
           set -euo pipefail
-          build_number="$BUILD_NUMBER"
+          touch "$RUNNER_TEMP/build-start"
+          build_number=$(( ($(date -u +%s) - 1767225600) / 60 ))
           echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
           python3 -u build-system/Make/Make.py \
             --cacheDir "$HOME/bazel-cache" \
@@ -258,17 +226,17 @@ jobs:
 
       - name: Save the Bazel cache
         id: save
-        if: always() && steps.check.outcome != 'skipped'
+        if: always() && steps.build.outcome != 'skipped'
         uses: actions/cache/save@v4
         with:
           path: ~/bazel-cache
-          key: bazel-${{ steps.xcode.outputs.build }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ steps.rev.outputs.sha }}-${{ github.run_attempt }}
+          key: ${{ steps.cache.outputs.prefix }}-${{ steps.rev.outputs.sha }}-${{ github.run_attempt }}
 
       - name: Delete superseded Bazel caches
         if: always() && steps.save.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: bazel-${{ steps.xcode.outputs.build }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ steps.rev.outputs.sha }}-${{ github.run_attempt }}
+          KEY: ${{ steps.cache.outputs.prefix }}-${{ steps.rev.outputs.sha }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           caches="$(gh cache list -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key bazel- --limit 100 --json id,key)"
@@ -278,6 +246,9 @@ jobs:
           fi
           jq -r --arg key "$KEY" '.[] | select(.key != $key) | .id' <<< "$caches" \
             | while read -r id; do gh cache delete -R "$GITHUB_REPOSITORY" "$id"; done
+
+      - name: Check that Lumigram's hooks are registered
+        run: python3 .github/scripts/check-registration.py build/artifacts/Telegram.ipa
 
       - name: Upload to TestFlight
         if: env.UPLOAD == 'true'
