@@ -18,8 +18,8 @@ import ComponentFlow
 import ComponentDisplayAdapters
 import ChatTitleView
 import EmojiStatusComponent
-import LumigramCore
-import LumigramUI
+import LumigramHooks
+import LumigramUIHooks
 
 extension ChatControllerImpl {
     func updateRightNavigationButtons(presentationInterfaceState: ChatPresentationInterfaceState, transition: ContainedViewLayoutTransition) {

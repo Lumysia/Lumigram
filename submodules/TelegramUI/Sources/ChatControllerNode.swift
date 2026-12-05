@@ -82,8 +82,8 @@ import ChatHistoryListViewBackend
 import MessageWidget
 import ChatCompanion
 import CompanionSettingsScreen
-import LumigramCore
-import LumigramUI
+import LumigramHooks
+import LumigramUIHooks
 import TabBarLayout
 
 final class VideoNavigationControllerDropContentItem: NavigationControllerDropContentItem {

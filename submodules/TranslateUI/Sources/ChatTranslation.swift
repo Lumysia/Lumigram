@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import TelegramUIPreferences
-import LumigramCore
+import LumigramHooks
 
 public struct ChatTranslationState: Codable, Equatable {
     enum CodingKeys: String, CodingKey {

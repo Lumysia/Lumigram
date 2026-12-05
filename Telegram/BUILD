@@ -842,6 +842,7 @@ framework_exported_symbols(
     ],
     clients = [
         "//submodules/TelegramUI:TelegramUI",
+        "//Lumigram/LumigramUI:LumigramUI", # MARK: Lumigram
         ":Main",
         ":Lib",
         ":ShareExtensionLib",
@@ -919,6 +920,7 @@ framework_exported_symbols(
     provided_by_frameworks = [],
     clients = [
         "//submodules/TelegramUI:TelegramUI",
+        "//Lumigram/LumigramUI:LumigramUI", # MARK: Lumigram
     ],
 )
 
@@ -1060,6 +1062,7 @@ framework_exported_symbols(
     name = "TelegramUIFrameworkExportedSymbols",
     framework_deps = [
         "//submodules/TelegramUI:TelegramUI",
+        "//Lumigram/LumigramUI:LumigramUI", # MARK: Lumigram
     ],
     provided_by_frameworks = [
         "//submodules/MtProtoKit:MtProtoKit",
@@ -1116,6 +1119,7 @@ ios_framework(
     ],
     deps = [
         "//submodules/TelegramUI:TelegramUI",
+        "//Lumigram/LumigramUI:LumigramUI", # MARK: Lumigram
     ] + debug_deps,
 )
 

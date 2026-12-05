@@ -9,6 +9,7 @@ on:
       - Lumigram/LumigramPGP/rust/**
       - Lumigram/LumigramBase/**
       - Lumigram/LumigramText/**
+      - Lumigram/LumigramHooks/**
       - Lumigram/LumigramCore/**
       - Lumigram/LumigramPGP/Sources/**
       - Lumigram/Tests/**

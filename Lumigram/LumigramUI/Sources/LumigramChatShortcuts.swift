@@ -11,15 +11,9 @@ import UndoUI
 import LumigramCore
 import LumigramText
 
-/// Whether a forward of these messages starts with sender names hidden. Hiding names on a rich-text message takes
-/// Premium, as in the forward options menu.
-public func lumigramForwardsWithoutNames(context: AccountContext, messages: [EngineRawMessage]) -> Bool {
-    return LumigramSettings.shared[.forwardWithoutNames] && (context.isPremium || !messages.contains { $0.richText != nil })
-}
-
 /// "Forward to Saved Messages" for a message's menu: forwards at once, with the sender shown, and says so like a
 /// forward picked in the chat list does.
-public func lumigramForwardToSavedItem(context: AccountContext, messages: [EngineRawMessage]) -> [ContextMenuItem] {
+func lumigramForwardToSavedItem(context: AccountContext, messages: [EngineRawMessage]) -> [ContextMenuItem] {
     let accountPeerId = context.account.peerId
     guard !messages.isEmpty, !messages.contains(where: { $0.id.peerId == accountPeerId }) else {
         return []
@@ -52,7 +46,7 @@ public func lumigramForwardToSavedItem(context: AccountContext, messages: [Engin
 }
 
 /// "Jump to First Message" for a chat's menu, when that setting is on.
-public func lumigramJumpToFirstMessageItem(context: AccountContext, jump: @escaping () -> Void) -> [ContextMenuItem] {
+func lumigramJumpToFirstMessageItem(context: AccountContext, jump: @escaping () -> Void) -> [ContextMenuItem] {
     guard LumigramSettings.shared[.jumpToFirstMessage] else {
         return []
     }

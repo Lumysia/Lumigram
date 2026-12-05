@@ -18,7 +18,7 @@ import PasswordSetupUI
 import InstantPageCache
 import WalletContext
 import UndoUI
-import LumigramUI
+import LumigramUIHooks
 
 extension PeerInfoScreenNode {
     func openSettings(section: PeerInfoSettingsSection) {

@@ -160,6 +160,10 @@ final class OneOffTokenTests: XCTestCase {
 final class ShareSheetTests: XCTestCase {
     private let account: Int64 = 7_100_003
 
+    override func setUp() {
+        lumigramRegisterCore()
+    }
+
     override func tearDown() {
         LumigramEncryptedChats.now = Date.init
         LumigramEncryptedChats.set([], account: self.account)

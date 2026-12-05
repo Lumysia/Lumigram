@@ -12,7 +12,7 @@ import Display
 import ChatPresentationInterfaceState
 import ChatControllerInteraction
 import ChatTextInputPanelNode
-import LumigramUI
+import LumigramUIHooks
 
 extension ChatControllerImpl {
     /// Whether the reply shortcuts may make `message` the reply: not an EphemeralLocal message whose bot is unknown,

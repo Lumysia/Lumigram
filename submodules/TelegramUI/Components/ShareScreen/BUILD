@@ -42,7 +42,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Stories/PeerListItemComponent",
         "//submodules/TelegramUI/Components/Chat/ChatMessagePaymentAlertController",
         "//submodules/TelegramUI/Components/AlertComponent",
-        "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
         "//submodules/Components/SheetComponent",
         "//submodules/UndoUI",
         "//submodules/TextFormat",

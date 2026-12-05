@@ -1,4 +1,13 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+
+objc_library(
+    name = "LumigramUIRegistration",
+    srcs = [
+        "Registration/LumigramUIRegistration.m",
+    ],
+    alwayslink = True,
+)
 
 swift_library(
     name = "LumigramUI",
@@ -31,8 +40,11 @@ swift_library(
         "//submodules/OverlayStatusController:OverlayStatusController",
         "//Lumigram/LumigramPGP:LumigramPGP",
         "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
+        "//Lumigram/LumigramUIHooks:LumigramUIHooks",
         "//Lumigram/LumigramBase:LumigramBase",
         "//Lumigram/LumigramText:LumigramText",
+        ":LumigramUIRegistration",
     ],
     visibility = [
         "//visibility:public",

@@ -21,7 +21,7 @@ import PremiumUI
 import PeerInfoStoryGridScreen
 import TelegramUIPreferences
 import TelegramStringFormatting
-import LumigramCore
+import LumigramHooks
 
 // Stories (reference 6.2), copied from `ChatListControllerImpl`: the strip's actions (CLC:3053-3396), the camera
 // (`openStoryCamera` CLC:2845-2997, `displayContinueLiveStream`, `storyCameraTransitionOut`), opening stories

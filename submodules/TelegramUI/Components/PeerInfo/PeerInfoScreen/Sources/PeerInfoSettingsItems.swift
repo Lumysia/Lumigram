@@ -15,7 +15,7 @@ import PeerNameColorItem
 import WalletContext
 import NewsFeedSupport
 import PeerInfoData
-import LumigramUI
+import LumigramUIHooks
 
 enum SettingsSection: Int, CaseIterable {
     case edit

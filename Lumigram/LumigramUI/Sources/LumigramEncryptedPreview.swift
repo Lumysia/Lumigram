@@ -83,6 +83,6 @@ enum LumigramEncryptedPreview {
 
 /// The messages of an in-app notification banner: decrypted as the chat shows them with Show Text in Notifications
 /// on, else named.
-public func lumigramNotificationMessages(_ messages: [EngineRawMessage], context: AccountContext) -> [EngineRawMessage] {
+func lumigramNotificationMessages(_ messages: [EngineRawMessage], context: AccountContext) -> [EngineRawMessage] {
     return LumigramEncryptedPreview.messages(messages, context: context, reading: LumigramSettings.shared[.encryptedNotificationText] ? .now : .never)
 }

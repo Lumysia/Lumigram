@@ -112,6 +112,7 @@ swift_library(
     deps = [
         ":LumigramPGPCore",
         "//Lumigram/LumigramCore:LumigramCore",
+        "//Lumigram/LumigramHooks:LumigramHooks",
         "//Lumigram/LumigramBase:LumigramBase",
         "//Lumigram/LumigramText:LumigramText",
     ],

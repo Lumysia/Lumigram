@@ -14,7 +14,7 @@ import ButtonComponent
 import AccountContext
 import AuthenticationServices
 import PresentationDataUtils
-import LumigramCore
+import LumigramHooks
 
 final class PasskeysScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment

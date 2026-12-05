@@ -30,6 +30,12 @@ final class PreviewTextTests: XCTestCase {
         XCTAssertEqual(lumigramChatListPreview("hello", languageCode: "en", account: 1, chat: 2, unread: false, isMessageRow: false), "hello")
     }
 
+    /// Telegram's chat list calls LumigramHooks, which reaches this once LumigramCore registered.
+    func testTheChatListReachesTheRegisteredPreview() {
+        lumigramRegisterCore()
+        XCTAssertEqual(LumigramImplementation.chatListPreview(self.armored, "en", 1, 2, true, false), "Encrypted message")
+    }
+
     func testHiddenPreviewsStillWinOverEncryptedText() {
         LumigramSettings.shared.set(.hidePreviews, account: 1, chat: 3, on: true)
         defer { LumigramSettings.shared.set(.hidePreviews, account: 1, chat: 3, on: false) }

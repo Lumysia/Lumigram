@@ -32,7 +32,7 @@ import ChatSendMessageActionUI
 import ChatControllerInteraction
 import LottieComponent
 import GlassBackgroundComponent
-import LumigramCore
+import LumigramHooks
 
 private func storeUneditedVideoMessage(
     path: String,

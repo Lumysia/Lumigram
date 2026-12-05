@@ -18,7 +18,7 @@ import LumigramText
 /// Privacy screen. None where chats can't be encrypted, while messages are selected, or in a group too large to
 /// encrypt that doesn't encrypt already. The button follows the lock by itself; `relayout` asks the chat to put its
 /// buttons together again when the lock comes or goes.
-public func lumigramChatLockItems(controller: ViewController, context: AccountContext, state: ChatPresentationInterfaceState, relayout: @escaping () -> Void) -> [UIBarButtonItem] {
+func lumigramChatLockItems(controller: ViewController, context: AccountContext, state: ChatPresentationInterfaceState, relayout: @escaping () -> Void) -> [UIBarButtonItem] {
     guard let peerId = lumigramChatLockPeer(state) else {
         return []
     }

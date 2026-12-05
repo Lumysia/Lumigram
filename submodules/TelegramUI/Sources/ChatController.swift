@@ -27,7 +27,7 @@ import AlertUI
 import AlertComponent
 import PresentationDataUtils
 import UndoUI
-import LumigramUI
+import LumigramUIHooks
 import TelegramCallsUI
 import TelegramNotices
 import GameUI

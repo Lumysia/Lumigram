@@ -14,7 +14,7 @@ import FastBlur
 import AppLockState
 import PassKit
 import PasscodeCore
-import LumigramCore
+import LumigramHooks
 
 private func isLocked(passcodeSettings: PresentationPasscodeSettings, state: LockState) -> Bool {
     if state.isManuallyLocked {

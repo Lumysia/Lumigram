@@ -8,7 +8,7 @@ import SwiftSignalKit
 import AppBundle
 import AccountContext
 import TelegramAudio
-import LumigramCore
+import LumigramHooks
 import TelegramVoip
 
 private let sharedProviderDelegate: CallKitProviderDelegate? = {

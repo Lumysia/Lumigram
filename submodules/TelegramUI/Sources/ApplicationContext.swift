@@ -33,8 +33,8 @@ import AttachmentUI
 import MinimizedContainer
 import BrowserUI
 import NewsFeedSupport
-import LumigramCore
-import LumigramUI
+import LumigramHooks
+import LumigramUIHooks
 
 final class UnauthorizedApplicationContext {
     let sharedContext: SharedAccountContextImpl
