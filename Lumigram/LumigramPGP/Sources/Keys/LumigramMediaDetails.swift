@@ -118,14 +118,18 @@ public struct LumigramMediaDetails: Codable, Equatable {
         }
     }
 
-    /// A MIME type as `type/subtype` in plain ASCII, else the generic one.
+    private static let mimeBytes = Set("abcdefghijklmnopqrstuvwxyz0123456789!#$&^_.+-/".utf8)
+
+    /// A MIME type as `type/subtype` in plain ASCII, lowercase, else the generic one. Checked byte by byte, with
+    /// nothing from Foundation: the earlier check, which used `CharacterSet`, refused every type in the app on
+    /// iOS 27.2.1, and every kind became a plain file.
     private static func cleanMime(_ mime: String) -> String {
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789!#$&^_.+-/")
-        let lower = mime.lowercased()
-        guard lower.utf8.count <= 127, lower.split(separator: "/", omittingEmptySubsequences: false).count == 2, !lower.hasPrefix("/"), !lower.hasSuffix("/"), lower.unicodeScalars.allSatisfy(allowed.contains) else {
+        let slash = UInt8(ascii: "/")
+        let lower = mime.utf8.map { (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains($0) ? $0 | 0x20 : $0 }
+        guard lower.count <= 127, lower.first != slash, lower.last != slash, lower.filter({ $0 == slash }).count == 1, lower.allSatisfy({ Self.mimeBytes.contains($0) }) else {
             return "application/octet-stream"
         }
-        return lower
+        return String(decoding: lower, as: UTF8.self)
     }
 
     private static func short(_ text: String, _ limit: Int) -> String {
