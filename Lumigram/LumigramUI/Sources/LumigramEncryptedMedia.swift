@@ -340,7 +340,6 @@ enum LumigramEncryptedMedia {
         case nil:
             if decryptedExists, let record = self.loadRecord(context.account, id: ids.record) {
                 if record.details.isReadAgain(storedBy: record.reading) {
-                    // Gone like a copy cleared with the cache, so the file is decrypted again.
                     self.removeCopies([ids.data], telegramAccount: context.account)
                 } else {
                     self.setState(key, .ready(record))
