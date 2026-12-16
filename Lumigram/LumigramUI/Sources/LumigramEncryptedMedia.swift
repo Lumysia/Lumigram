@@ -53,6 +53,8 @@ enum LumigramEncryptedMedia {
         /// The formatting of `text` or of the caption, as carried (`LumigramTextEntity`), shown only while the signer
         /// is the author's key.
         var entities: String?
+        /// Which reading of the sender's details made `details` (`LumigramMediaDetails.reading`).
+        var reading: Int?
     }
 
     /// The longest text shown as a text bubble; a longer one shows as a file.
@@ -337,8 +339,13 @@ enum LumigramEncryptedMedia {
             return message
         case nil:
             if decryptedExists, let record = self.loadRecord(context.account, id: ids.record) {
-                self.setState(key, .ready(record))
-                return self.substituted(message, account: account, record: record, ids: ids)
+                if record.details.isReadAgain(storedBy: record.reading) {
+                    // Gone like a copy cleared with the cache, so the file is decrypted again.
+                    self.removeCopies([ids.data], telegramAccount: context.account)
+                } else {
+                    self.setState(key, .ready(record))
+                    return self.substituted(message, account: account, record: record, ids: ids)
+                }
             }
         }
         // Without a tap, decrypting starts only for files near the screen (`nearScreen`).
@@ -855,7 +862,7 @@ enum LumigramEncryptedMedia {
         if case .readdressed = result.signature {
             resent = true
         }
-        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText, signer: result.signature.fingerprint, resent: resent, entities: notations[LumigramTextEntity.notation])
+        let record = Record(details: details, name: name, caption: notations[self.captionNotation] ?? "", size: result.size, trusted: trusted, quantumSafe: result.quantumSafe, recipients: result.recipients, text: shownText, signer: result.signature.fingerprint, resent: resent, entities: notations[LumigramTextEntity.notation], reading: LumigramMediaDetails.reading)
         guard let recordData = try? JSONEncoder().encode(record) else {
             try? FileManager.default.removeItem(atPath: output)
             return .failure("internal")

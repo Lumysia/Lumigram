@@ -49,6 +49,16 @@ final class MediaDetailsTests: XCTestCase {
         }
     }
 
+    func testAPlainFileFromAnEarlierReadingIsReadAgain() {
+        let plain = LumigramMediaDetails(kind: .file, mimeType: "application/octet-stream")
+        XCTAssertTrue(plain.isReadAgain(storedBy: nil))
+        XCTAssertTrue(plain.isReadAgain(storedBy: 1))
+        XCTAssertFalse(plain.isReadAgain(storedBy: LumigramMediaDetails.reading))
+        XCTAssertFalse(LumigramMediaDetails(kind: .file, mimeType: "application/pdf").isReadAgain(storedBy: nil))
+        XCTAssertFalse(LumigramMediaDetails(kind: .text, mimeType: "application/octet-stream").isReadAgain(storedBy: nil))
+        XCTAssertFalse(LumigramMediaDetails(kind: .voice, mimeType: "audio/ogg").isReadAgain(storedBy: nil))
+    }
+
     func testDetailsFromSomeoneElsesSignatureOnlyMakeAFile() {
         let photo = LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg", width: 10, height: 10)
         XCTAssertEqual(photo.validated(signedByAuthor: false), LumigramMediaDetails(kind: .file, mimeType: "image/jpeg"))
