@@ -75,6 +75,33 @@ final class MediaDetailsTests: XCTestCase {
         XCTAssertEqual(LumigramMediaDetails(kind: .sticker, mimeType: "image/webp", emoji: "🐱").validated(signedByAuthor: true).emoji, "🐱")
     }
 
+    /// What a phone writes for each kind it sends reads back as that kind: the details travel as JSON inside a string
+    /// of the OpenPGP core's own JSON, there and back.
+    func testEveryKindSurvivesItsNotation() throws {
+        let sent: [LumigramMediaDetails] = [
+            LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg", width: 1280, height: 960),
+            LumigramMediaDetails(kind: .video, mimeType: "video/mp4", width: 1280, height: 720, duration: 12.5),
+            LumigramMediaDetails(kind: .round, mimeType: "video/mp4", width: 384, height: 384, duration: 4.2),
+            LumigramMediaDetails(kind: .gif, mimeType: "video/mp4", width: 320, height: 240, duration: 2),
+            LumigramMediaDetails(kind: .voice, mimeType: "audio/ogg", duration: 3, waveform: Data((0 ..< 63).map { UInt8(($0 * 37 + 255) & 0xff) }).base64EncodedString()),
+            LumigramMediaDetails(kind: .audio, mimeType: "audio/mpeg", duration: 200, title: "Clair de lune", performer: "Debussy"),
+            LumigramMediaDetails(kind: .sticker, mimeType: "image/webp", width: 512, height: 512, emoji: "🥺"),
+            LumigramMediaDetails(kind: .sticker, mimeType: "application/x-tgsticker", width: 512, height: 512, emoji: "🥺"),
+            LumigramMediaDetails(kind: .sticker, mimeType: "video/webm", width: 512, height: 512, duration: 2.967, emoji: "😭"),
+            LumigramMediaDetails(kind: .file, mimeType: "application/pdf"),
+            LumigramMediaDetails(kind: .text, mimeType: "text/plain"),
+        ]
+        for details in sent {
+            let notation = try XCTUnwrap(String(data: JSONEncoder().encode(details), encoding: .utf8))
+            let request = try JSONSerialization.data(withJSONObject: ["notations": [["name": "media@lumigram.lumysia.net", "value": notation]]])
+            let carried = try XCTUnwrap(((try JSONSerialization.jsonObject(with: request) as? [String: Any])?["notations"] as? [[String: String]])?.first?["value"])
+            XCTAssertEqual(carried, notation)
+            let read = try JSONDecoder().decode(LumigramMediaDetails.self, from: Data(carried.utf8))
+            XCTAssertEqual(read.validated(signedByAuthor: true), details, "\(details.kind) \(details.mimeType)")
+            XCTAssertEqual(read.validated(signedByAuthor: false).kind, details.kind == .text ? .text : .file)
+        }
+    }
+
     /// Details are kept as checked for the author and made a file only when shown from a signer not trusted (yet):
     /// validating again must give what validating once would.
     func testValidatingAgainChangesNothing() {

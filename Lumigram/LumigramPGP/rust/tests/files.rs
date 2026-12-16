@@ -78,9 +78,13 @@ fn decrypt_file(input: &str, output: &str, secrets: &[&str], senders: &[&str]) -
     call(json!({ "op": "decryptFile", "input": input, "output": output, "secretKeys": secrets, "senders": senders }))
 }
 
+// Media details as the app writes them: Foundation's JSON escapes the slash, and a sticker names its emoji.
+const MEDIA: &str =
+    r#"{"kind":"sticker","mimeType":"video\/webm","width":512,"height":512,"duration":2.967,"emoji":"😭"}"#;
+
 fn notations(caption: &str) -> Value {
     json!([
-        { "name": "media@lumigram.lumysia.net", "value": "{\"kind\":\"photo\",\"width\":1280,\"height\":960}" },
+        { "name": "media@lumigram.lumysia.net", "value": MEDIA },
         { "name": "caption@lumigram.lumysia.net", "value": caption },
     ])
 }
@@ -103,6 +107,7 @@ fn round_trip_with_caption_and_media_details() {
     assert_eq!(ok["signature"]["status"], "verified");
     assert_eq!(ok["signature"]["fingerprint"], alice.fingerprint.as_str());
     assert_eq!(ok["signature"]["addressed"], true);
+    assert_eq!(ok["notations"][0]["value"], MEDIA);
     assert_eq!(ok["notations"][1]["value"], caption);
     assert_eq!(ok["notations"][2]["value"], "photo.jpg");
     assert_eq!(std::fs::read(dir.file("plain")).unwrap(), data);
