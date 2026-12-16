@@ -243,7 +243,7 @@ and a row keeps its kind for as long as its id, so `ChatHistoryEntry.stableId` m
 decrypted sticker gets a new row; a bubble swaps its content nodes in place. Sending gives our own message the
 server's id and the server's copy of the encrypted file, so the copy decrypted while it was sent moves to the sent
 file's ids, or the sent file is decrypted at once (`LumigramEncryptionRules.sentCopy`). The kind the sender names is checked when the file is decrypted and kept; whether
-it shows as more than a file follows the signer's trust each time it is shown. Nothing starts from there: `ChatHistoryListNode` passes the
+it shows as more than a file follows the signer's trust each time it is shown. The stored details carry which reading made them (`LumigramMediaDetails.reading`): a plain file of no known type from an earlier reading is dropped and decrypted again, since a faulty type check once kept every kind as one. Nothing starts from there: `ChatHistoryListNode` passes the
 messages on and two entries around the screen to `lumigramDecryptNearScreen`, which decrypts a file when it fits the most
 generous of Telegram's automatic download limits (photo, video, file) on for that chat type, network and author, up
 to 50 MB (`decryptsWithoutTap`), or once it is downloaded by hand; the rest waits for Decrypt. The decrypted copy is removed with the chat's encryption, the key or the account.
