@@ -337,6 +337,7 @@ enum LumigramEncryptedMedia {
             return message
         case nil:
             if decryptedExists, let record = self.loadRecord(context.account, id: ids.record) {
+                Logger.shared.log("Lumigram", "decrypted file kept from before as \(record.details.kind.rawValue) \(record.details.mimeType)")
                 self.setState(key, .ready(record))
                 return self.substituted(message, account: account, record: record, ids: ids)
             }
@@ -391,6 +392,7 @@ enum LumigramEncryptedMedia {
             earlier = .done(copyKept: mediaBox.completedResourcePath(id: LocalFileMediaResource(fileId: thenIds.data).id) != nil)
         }
         let decision = LumigramEncryptionRules.sentCopy(wasBeingSent: self.sendingNamespaces.contains(then.id.namespace), sameId: then.id == message.id, sizeThen: then.size, sizeNow: file.size, earlier: earlier)
+        Logger.shared.log("Lumigram", "sent file: decrypted before \(earlier), now \(decision.map { "\($0)" } ?? "as any file")")
 
         self.lock.lock()
         guard self.sending[name]?.key == then.key, self.states[key] == nil else {
@@ -549,9 +551,13 @@ enum LumigramEncryptedMedia {
 
     private static func substituted(_ message: EngineRawMessage, account: Int64, record stored: Record, ids: (data: Int64, record: Int64)) -> EngineRawMessage {
         var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-        let trusted = self.signer(stored, message: message, account: account).isTrusted
+        let signer = self.signer(stored, message: message, account: account)
+        let trusted = signer.isTrusted
         var record = stored
         record.details = stored.details.validated(signedByAuthor: trusted)
+        if record.details.kind != stored.details.kind {
+            Logger.shared.log("Lumigram", "decrypted \(stored.details.kind.rawValue) shown as \(record.details.kind.rawValue), signer \(signer)")
+        }
         if trusted, let value = stored.entities {
             let entities = LumigramEncryptedEntities.entities(value, text: record.details.kind == .text ? record.text ?? "" : record.caption)
             if !entities.isEmpty {
@@ -830,8 +836,8 @@ enum LumigramEncryptedMedia {
         }
         let notations = Dictionary(result.notations.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
         let name = notations[self.fileNameNotation].map(self.cleanName) ?? (result.fileName.isEmpty ? "file" : result.fileName)
-        let described = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
-            ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
+        let named = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
+        let described = named ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
         let trusted: Bool
         if case let .verified(fingerprint, _) = result.signature, senders.match(fingerprint) == .theirs {
             trusted = true
@@ -842,6 +848,7 @@ enum LumigramEncryptedMedia {
         // that Lumigram can't show stays a file. Only the author's signature can make it more than a file, which is
         // decided each time it is shown (`substituted`), so a key trusted later shows the sticker it signed.
         var details = described.validated(signedByAuthor: true)
+        Logger.shared.log("Lumigram", "decrypted file: \(result.notations.count) notations, named \(named.map { "\($0.kind.rawValue) \($0.mimeType)" } ?? (notations[self.mediaNotation] == nil ? "nothing" : "something unreadable")), kept as \(details.kind.rawValue) \(details.mimeType)")
         var shownText: String?
         if details.kind == .text {
             // A long text: shown as text when it is small enough and really text, else as the file it is.
