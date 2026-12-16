@@ -836,7 +836,21 @@ enum LumigramEncryptedMedia {
         }
         let notations = Dictionary(result.notations.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
         let name = notations[self.fileNameNotation].map(self.cleanName) ?? (result.fileName.isEmpty ? "file" : result.fileName)
-        let named = notations[self.mediaNotation].flatMap { try? JSONDecoder().decode(LumigramMediaDetails.self, from: Data($0.utf8)) }
+        let named: LumigramMediaDetails?
+        let reading: String
+        if let value = notations[self.mediaNotation] {
+            do {
+                let details = try JSONDecoder().decode(LumigramMediaDetails.self, from: Data(value.utf8))
+                named = details
+                reading = "\(details.kind.rawValue) \(details.mimeType)"
+            } catch {
+                named = nil
+                reading = "\(value.utf8.count) bytes unreadable (\(self.decodingFailure(error)))"
+            }
+        } else {
+            named = nil
+            reading = "nothing among \(result.notations.map { String($0.name.prefix(while: { $0 != "@" })) })"
+        }
         let described = named ?? LumigramMediaDetails(kind: .file, mimeType: UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
         let trusted: Bool
         if case let .verified(fingerprint, _) = result.signature, senders.match(fingerprint) == .theirs {
@@ -848,7 +862,7 @@ enum LumigramEncryptedMedia {
         // that Lumigram can't show stays a file. Only the author's signature can make it more than a file, which is
         // decided each time it is shown (`substituted`), so a key trusted later shows the sticker it signed.
         var details = described.validated(signedByAuthor: true)
-        Logger.shared.log("Lumigram", "decrypted file: \(result.notations.count) notations, named \(named.map { "\($0.kind.rawValue) \($0.mimeType)" } ?? (notations[self.mediaNotation] == nil ? "nothing" : "something unreadable")), kept as \(details.kind.rawValue) \(details.mimeType)")
+        Logger.shared.log("Lumigram", "decrypted file: \(result.notations.count) notations, named \(reading), kept as \(details.kind.rawValue) \(details.mimeType), signer trusted \(trusted)")
         var shownText: String?
         if details.kind == .text {
             // A long text: shown as text when it is small enough and really text, else as the file it is.
@@ -871,6 +885,24 @@ enum LumigramEncryptedMedia {
         mediaBox.moveResourceData(LocalFileMediaResource(fileId: ids.data).id, fromTempPath: output)
         mediaBox.storeResourceData(LocalFileMediaResource(fileId: ids.record).id, data: recordData, synchronous: true)
         return .success(record)
+    }
+
+    private static func decodingFailure(_ error: Error) -> String {
+        guard let error = error as? DecodingError else {
+            return "\(type(of: error))"
+        }
+        switch error {
+        case let .typeMismatch(expected, context):
+            return "not \(expected) at \(context.codingPath.map(\.stringValue))"
+        case let .valueNotFound(expected, context):
+            return "no \(expected) at \(context.codingPath.map(\.stringValue))"
+        case let .keyNotFound(key, _):
+            return "no \(key.stringValue)"
+        case let .dataCorrupted(context):
+            return "corrupted at \(context.codingPath.map(\.stringValue))"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     /// A file name from a notation: a plain name, no folders.
