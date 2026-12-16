@@ -129,9 +129,7 @@ public struct LumigramMediaDetails: Codable, Equatable {
 
     private static let mimeBytes = Set("abcdefghijklmnopqrstuvwxyz0123456789!#$&^_.+-/".utf8)
 
-    /// A MIME type as `type/subtype` in plain ASCII, lowercase, else the generic one. Checked byte by byte, with
-    /// nothing from Foundation: the earlier check, which used `CharacterSet`, refused every type in the app on
-    /// iOS 27.2.1, and every kind became a plain file.
+    /// A MIME type as `type/subtype` in plain ASCII, lowercase, else the generic one.
     private static func cleanMime(_ mime: String) -> String {
         let slash = UInt8(ascii: "/")
         let lower = mime.utf8.map { (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains($0) ? $0 | 0x20 : $0 }
