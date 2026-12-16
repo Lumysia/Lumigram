@@ -37,6 +37,18 @@ final class MediaDetailsTests: XCTestCase {
         XCTAssertEqual(LumigramMediaDetails(kind: .file, mimeType: "text/html; x=\"<b>\"").validated(signedByAuthor: true).mimeType, "application/octet-stream")
     }
 
+    func testATypeIsPlainTypeSlashSubtype() {
+        let cleaned = { (mime: String) in LumigramMediaDetails(kind: .file, mimeType: mime).validated(signedByAuthor: true).mimeType }
+        for mime in ["text/plain", "audio/ogg", "image/webp", "video/webm", "application/vnd.ms-excel", "image/svg+xml", "application/x-7z-compressed", "a/b"] {
+            XCTAssertEqual(cleaned(mime), mime)
+        }
+        XCTAssertEqual(cleaned("Audio/OGG"), "audio/ogg")
+        XCTAssertEqual(cleaned("application/" + String(repeating: "a", count: 115)).count, 127)
+        for mime in ["", "/", "audio", "audio/", "/ogg", "audio/ogg/x", "audio//ogg", "audio/ogg; codecs=opus", "audio /ogg", "audio/ogg\n", "audio/ögg", "аudio/ogg", "audio/\u{212A}", "audio/ogg\u{0}", "application/" + String(repeating: "a", count: 116)] {
+            XCTAssertEqual(cleaned(mime), "application/octet-stream", mime)
+        }
+    }
+
     func testDetailsFromSomeoneElsesSignatureOnlyMakeAFile() {
         let photo = LumigramMediaDetails(kind: .photo, mimeType: "image/jpeg", width: 10, height: 10)
         XCTAssertEqual(photo.validated(signedByAuthor: false), LumigramMediaDetails(kind: .file, mimeType: "image/jpeg"))
