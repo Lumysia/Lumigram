@@ -79,6 +79,15 @@ public struct LumigramMediaDetails: Codable, Equatable {
         return result
     }
 
+    /// Which reading of a sender's details a decrypted file's stored details come from now.
+    public static let reading = 2
+
+    /// Whether details stored by `reading` are read from the file again: a plain file of no known type from before
+    /// reading 2, which is what every kind became where the MIME type check refused every type.
+    public func isReadAgain(storedBy reading: Int?) -> Bool {
+        return (reading ?? 1) < Self.reading && self.kind == .file && self.mimeType == "application/octet-stream"
+    }
+
     /// What a decrypted file adds to the on-device search: a long text's text; else its caption, the name of a file,
     /// video or song and the song's title and performer. Names Lumigram makes up when a file has none say nothing.
     public func searchText(name: String, caption: String, text: String?) -> String {
