@@ -21,7 +21,7 @@ use pgp::{
         S2kParams, SecretParams, Seipdv1ReadMode, SigningKey, StringToKey, Tag, Timestamp,
     },
 };
-use rand::{Rng, rngs::ThreadRng, thread_rng};
+use rand::{RngExt, rng, rngs::ThreadRng};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -248,7 +248,7 @@ pub fn share_key(secret: &str, certifiers: &[&str]) -> Result<String> {
     let cert = key.to_public_key();
     let view = usable_view(&cert)?;
     let mut shared = cert::minimize(&cert, &view);
-    let mut rng = thread_rng();
+    let mut rng = rng();
     for certifier in certifiers {
         let Ok(old) = parse_secret(certifier) else { continue };
         if old.primary_key.secret_params().is_encrypted() || old.primary_key.fingerprint() == view.fingerprint {
@@ -327,11 +327,11 @@ pub fn clearsign(text: &str, secret: &str) -> Result<String> {
     let signer = secret_signer(&key, &view).ok_or_else(|| Failure::new(Code::NoSigningKey, "no secret signing key"))?;
     let fingerprint = signer.fingerprint();
     let signed = if fingerprint == key.primary_key.fingerprint() {
-        CleartextSignedMessage::sign(thread_rng(), text, &key.primary_key, &Password::empty())
+        CleartextSignedMessage::sign(&mut rng(), text, &key.primary_key, &Password::empty())
     } else {
         let sub =
             key.secret_subkeys.iter().find(|s| s.key.fingerprint() == fingerprint).expect("the signer is a subkey");
-        CleartextSignedMessage::sign(thread_rng(), text, &sub.key, &Password::empty())
+        CleartextSignedMessage::sign(&mut rng(), text, &sub.key, &Password::empty())
     };
     signed.and_then(|m| m.to_armored_string(ArmorOptions::default())).map_err(Failure::internal)
 }
@@ -395,7 +395,7 @@ pub fn generate(user_id: &str) -> Result<SecretInfo> {
         .feature_seipd_v1(true)
         .feature_seipd_v2(false)
         .subkeys(vec![encryption.build().map_err(Failure::internal)?]);
-    let mut key = params.build().map_err(Failure::internal)?.generate(thread_rng()).map_err(Failure::internal)?;
+    let mut key = params.build().map_err(Failure::internal)?.generate(&mut rng()).map_err(Failure::internal)?;
     add_pq_subkey(&mut key)?;
     secret_info(&key)
 }
@@ -451,7 +451,7 @@ fn add_pq_subkey(key: &mut SignedSecretKey) -> Result<bool> {
     flags.set_encrypt_storage(true);
     let primary = &key.primary_key;
     let mut config =
-        SignatureConfig::from_key(thread_rng(), primary, SignatureType::SubkeyBinding).map_err(Failure::internal)?;
+        SignatureConfig::from_key(&mut rng(), primary, SignatureType::SubkeyBinding).map_err(Failure::internal)?;
     let collect = |v: Vec<pgp::errors::Result<Subpacket>>| v.into_iter().collect::<pgp::errors::Result<Vec<_>>>();
     config.hashed_subpackets = collect(vec![
         Subpacket::regular(SubpacketData::SignatureCreationTime(created)),
@@ -503,14 +503,18 @@ pub fn export_secret(armored: &str, passphrase: &str) -> Result<String> {
 /// v4: AES-256 with iterated and salted SHA-256 at the largest count OpenPGP allows (about 65 MB hashed per
 /// guess, GnuPG reads it). v6 keys keep rPGP's Argon2 default.
 fn export_s2k(version: KeyVersion) -> S2kParams {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     match version {
-        KeyVersion::V6 => S2kParams::new_default(rng, version),
+        KeyVersion::V6 => S2kParams::new_default(&mut rng, version),
         _ => {
             let sym_alg = SymmetricKeyAlgorithm::AES256;
             let mut iv = vec![0u8; sym_alg.block_size()];
             rng.fill(&mut iv[..]);
-            S2kParams::Cfb { sym_alg, s2k: StringToKey::new_iterated(rng, HashAlgorithm::Sha256, 255), iv: iv.into() }
+            S2kParams::Cfb {
+                sym_alg,
+                s2k: StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 255),
+                iv: iv.into(),
+            }
         }
     }
 }
@@ -761,7 +765,7 @@ fn encrypt_one(
     signing: &dyn SigningKey,
     extra: Vec<Subpacket>,
 ) -> Result<String> {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut builder =
         MessageBuilder::from_bytes("", piece.as_bytes().to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     for target in targets {
@@ -898,7 +902,9 @@ pub fn decrypt(armored: &str, secret: &str, senders: &[String], chat: Option<&st
 
 pub fn signatures<'m>(message: &'m Message<'_>) -> Vec<&'m Signature> {
     match message {
-        Message::Signed { reader, .. } => (0..reader.num_signatures()).filter_map(|i| reader.signature(i)).collect(),
+        Message::Signed { reader, .. } => {
+            (0..reader.num_signatures().unwrap_or(0)).filter_map(|i| reader.signature(i).ok().flatten()).collect()
+        }
         _ => Vec::new(),
     }
 }

@@ -13,8 +13,8 @@
 //! Everything here is stateless: the app keeps the ephemeral secret (hex) in memory for the transaction.
 
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
-use rand::thread_rng;
+use hmac::{Hmac, KeyInit, Mac};
+use rand::rng;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
@@ -42,7 +42,7 @@ fn unhex32(text: &str, what: &str) -> Result<Zeroizing<[u8; 32]>> {
 /// showing it knows it.
 pub fn note_secret() -> String {
     let mut bytes = Zeroizing::new([0u8; 32]);
-    rand::RngCore::fill_bytes(&mut thread_rng(), &mut bytes[..]);
+    rand::Rng::fill_bytes(&mut rng(), &mut bytes[..]);
     hex(&bytes[..])
 }
 
@@ -69,7 +69,7 @@ pub fn check_note_mac(secret: &str, scanner: &str, shown: &str, mac: &str) -> Re
 
 /// A new ephemeral key pair: (secret, public), both hex.
 pub fn keypair() -> (String, String) {
-    let secret = StaticSecret::random_from_rng(thread_rng());
+    let secret = StaticSecret::random_from_rng(&mut rng());
     let public = PublicKey::from(&secret);
     (hex(secret.as_bytes()), hex(public.as_bytes()))
 }

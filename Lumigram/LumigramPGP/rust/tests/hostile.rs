@@ -12,7 +12,7 @@ use pgp::{
     packet::{PacketTrait, PublicKeyEncryptedSessionKey},
     types::{CompressionAlgorithm, KeyVersion},
 };
-use rand::{Rng, SeedableRng, rngs::StdRng, thread_rng};
+use rand::{RngExt, SeedableRng, rng, rngs::StdRng};
 use serde_json::json;
 
 fn public_key(armored: &str) -> SignedPublicKey {
@@ -51,11 +51,12 @@ fn tampered_ciphertext_shows_nothing() {
 fn unprotected_sed_packet_is_refused() {
     let alice = generate("Alice");
     let cert = public_key(&alice.public);
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let alg = SymmetricKeyAlgorithm::AES256;
     let session_key = alg.new_session_key(&mut rng);
     let pkesk =
-        PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &session_key, alg, enc_subkey(&cert)).unwrap();
+        PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &session_key, alg, enc_subkey(&cert), false)
+            .unwrap();
     let mut literal = vec![0xCB, 0, b'b', 0, 0, 0, 0, 0];
     literal.extend_from_slice(b"malleable secret");
     literal[1] = (literal.len() - 2) as u8;
@@ -79,7 +80,7 @@ fn unprotected_sed_packet_is_refused() {
 fn compression_bomb_is_capped() {
     let alice = generate("Alice");
     let cert = public_key(&alice.public);
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let zeros = vec![0u8; 2 * 1024 * 1024];
     let mut builder = MessageBuilder::from_bytes("", zeros).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     builder.compression(CompressionAlgorithm::ZLIB);
@@ -93,7 +94,7 @@ fn compression_bomb_is_capped() {
 fn too_many_session_keys_are_refused() {
     let alice = generate("Alice");
     let cert = public_key(&alice.public);
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut builder = MessageBuilder::from_bytes("", b"hi".to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     for _ in 0..257 {
         builder.encrypt_to_key(&mut rng, enc_subkey(&cert)).unwrap();
@@ -119,7 +120,7 @@ fn size_caps() {
 fn not_encrypted_and_not_for_us() {
     let alice = generate("Alice");
     let bob = generate("Bob");
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let plain =
         MessageBuilder::from_bytes("", b"plain".to_vec()).to_armored_string(&mut rng, ArmorOptions::default()).unwrap();
     assert_eq!(decrypt(&plain, &alice.secret, &[])["error"]["code"], "notEncrypted");
@@ -175,7 +176,7 @@ fn text_fits_one_message_or_is_refused() {
 
 #[test]
 fn v6_keys_and_seipdv2_are_read() {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut sub = SubkeyParamsBuilder::default();
     sub.version(KeyVersion::V6).key_type(KeyType::X25519).can_encrypt(EncryptionCaps::All);
     let mut params = SecretKeyParamsBuilder::default();
@@ -224,7 +225,7 @@ fn safety_code_is_symmetric() {
 
 #[test]
 fn key_without_encryption_subkey_is_refused() {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut params = SecretKeyParamsBuilder::default();
     params
         .version(KeyVersion::V4)
@@ -252,24 +253,24 @@ fn mutated_inputs_never_panic() {
     for round in 0..3000 {
         let source = if round % 3 == 0 { &key_packets } else { &packets };
         let mut data = source.clone();
-        match rng.gen_range(0..5) {
+        match rng.random_range(0..5) {
             0 => {
-                for _ in 0..rng.gen_range(1..8) {
-                    let i = rng.gen_range(0..data.len());
-                    data[i] ^= 1 << rng.gen_range(0..8);
+                for _ in 0..rng.random_range(1..8) {
+                    let i = rng.random_range(0..data.len());
+                    data[i] ^= 1 << rng.random_range(0..8);
                 }
             }
-            1 => data.truncate(rng.gen_range(0..data.len())),
+            1 => data.truncate(rng.random_range(0..data.len())),
             2 => {
-                let i = rng.gen_range(0..data.len());
-                let junk: Vec<u8> = (0..rng.gen_range(1..64)).map(|_| rng.r#gen()).collect();
+                let i = rng.random_range(0..data.len());
+                let junk: Vec<u8> = (0..rng.random_range(1..64)).map(|_| rng.random()).collect();
                 data.splice(i..i, junk);
             }
             3 => {
-                let i = rng.gen_range(0..data.len());
-                data[i] = [0x00, 0xFF, 0x7F, 0x80, 0xC0, 0xFE][rng.gen_range(0..6)];
+                let i = rng.random_range(0..data.len());
+                data[i] = [0x00, 0xFF, 0x7F, 0x80, 0xC0, 0xFE][rng.random_range(0..6)];
             }
-            _ => data = (0..rng.gen_range(0..600)).map(|_| rng.r#gen()).collect(),
+            _ => data = (0..rng.random_range(0..600)).map(|_| rng.random()).collect(),
         }
         let armored = armor(&data);
         let responses = if round % 3 == 0 {
@@ -312,7 +313,7 @@ fn garbage_text_never_panics() {
         assert_ne!(v["error"]["detail"], "panic");
     }
     for _ in 0..500 {
-        let body: String = (0..rng.gen_range(0..400)).map(|_| rng.gen_range(0x20u8..0x7f) as char).collect();
+        let body: String = (0..rng.random_range(0..400)).map(|_| rng.random_range(0x20u8..0x7f) as char).collect();
         let v =
             decrypt(&format!("-----BEGIN PGP MESSAGE-----\n\n{body}\n-----END PGP MESSAGE-----\n"), &alice.secret, &[]);
         assert_ne!(v["error"]["detail"], "panic");
