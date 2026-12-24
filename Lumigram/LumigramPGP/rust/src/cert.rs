@@ -111,10 +111,7 @@ fn newest<'s>(sigs: impl Iterator<Item = &'s Signature>) -> Option<&'s Signature
 }
 
 fn expiry(created: u32, sig: &Signature) -> Option<u32> {
-    match sig.key_expiration_time() {
-        Some(d) if d.as_secs() > 0 => Some(created.saturating_add(d.as_secs())),
-        _ => None,
-    }
+    sig.key_expiration_time().and_then(|d| d.as_secs()).map(|secs| created.saturating_add(secs))
 }
 
 fn is_certification(typ: Option<SignatureType>) -> bool {
