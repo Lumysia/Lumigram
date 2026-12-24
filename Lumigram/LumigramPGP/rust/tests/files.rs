@@ -12,7 +12,7 @@ use pgp::{
     crypto::sym::SymmetricKeyAlgorithm,
     packet::{PacketTrait, PublicKeyEncryptedSessionKey, SymEncryptedProtectedData},
 };
-use rand::{RngCore, thread_rng};
+use rand::{Rng, rng};
 use serde_json::{Value, json};
 
 struct Dir(PathBuf);
@@ -52,7 +52,7 @@ impl Drop for Dir {
 
 fn random(len: usize) -> Vec<u8> {
     let mut data = vec![0u8; len];
-    thread_rng().fill_bytes(&mut data);
+    rng().fill_bytes(&mut data);
     data
 }
 
@@ -183,13 +183,13 @@ fn tampered_files_leave_nothing_behind() {
 }
 
 fn seal_binary(inner: &[u8], to: &SignedPublicKey, pkesk_count: usize) -> Vec<u8> {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let alg = SymmetricKeyAlgorithm::AES256;
     let sk = alg.new_session_key(&mut rng);
     let mut out = Vec::new();
     for _ in 0..pkesk_count {
-        let pkesk =
-            PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0]).unwrap();
+        let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0], false)
+            .unwrap();
         pkesk.to_writer_with_header(&mut out).unwrap();
     }
     let seipd = SymEncryptedProtectedData::encrypt_seipdv1(&mut rng, alg, sk.as_ref(), inner).unwrap();

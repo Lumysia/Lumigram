@@ -15,7 +15,7 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce,
     aead::{Aead, KeyInit},
 };
-use rand::{RngCore, thread_rng};
+use rand::{Rng, rng};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -59,7 +59,7 @@ impl IndexKey {
             let s = std::str::from_utf8(pair).map_err(|_| bad())?;
             bytes[i] = u8::from_str_radix(s, 16).map_err(|_| bad())?;
         }
-        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&bytes));
+        let cipher = Aes256Gcm::new(&Key::<Aes256Gcm>::from(bytes));
         bytes.zeroize();
         Ok(IndexKey(cipher))
     }
@@ -67,8 +67,8 @@ impl IndexKey {
     fn seal(&self, record: &Record) -> Result<Vec<u8>> {
         let mut plain = serde_json::to_vec(record).map_err(Failure::internal)?;
         let mut nonce = [0u8; 12];
-        thread_rng().fill_bytes(&mut nonce);
-        let sealed = self.0.encrypt(Nonce::from_slice(&nonce), plain.as_slice()).map_err(|_| Failure::internal("seal"));
+        rng().fill_bytes(&mut nonce);
+        let sealed = self.0.encrypt(&Nonce::from(nonce), plain.as_slice()).map_err(|_| Failure::internal("seal"));
         plain.zeroize();
         let sealed = sealed?;
         let mut out = Vec::with_capacity(4 + 12 + sealed.len());
@@ -83,7 +83,7 @@ impl IndexKey {
             return None;
         }
         let (nonce, sealed) = body.split_at(12);
-        let mut plain = self.0.decrypt(Nonce::from_slice(nonce), sealed).ok()?;
+        let mut plain = self.0.decrypt(&Nonce::try_from(nonce).ok()?, sealed).ok()?;
         let record = serde_json::from_slice(&plain).ok();
         plain.zeroize();
         record

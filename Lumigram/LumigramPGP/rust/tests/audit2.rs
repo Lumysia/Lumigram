@@ -11,7 +11,7 @@ use pgp::{
     packet::{PacketTrait, PublicKeyEncryptedSessionKey, SymEncryptedProtectedData},
     types::KeyDetails,
 };
-use rand::thread_rng;
+use rand::rng;
 use serde_json::json;
 
 fn tmp(name: &str) -> String {
@@ -167,11 +167,11 @@ fn compressed_file(data: &[u8], to: &SignedPublicKey) -> Vec<u8> {
     let mut inner = header(8, z.len() + 1);
     inner.push(2);
     inner.extend(z);
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let alg = SymmetricKeyAlgorithm::AES256;
     let sk = alg.new_session_key(&mut rng);
     let mut out = Vec::new();
-    PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0])
+    PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0], false)
         .unwrap()
         .to_writer_with_header(&mut out)
         .unwrap();

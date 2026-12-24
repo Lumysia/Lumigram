@@ -17,7 +17,7 @@ use pgp::{
     crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     types::{Fingerprint, KeyDetails, Password, Seipdv1ReadMode},
 };
-use rand::thread_rng;
+use rand::rng;
 
 use crate::error::{Code, Failure, Result};
 use crate::ops;
@@ -147,7 +147,7 @@ pub fn encrypt_file(
     let (file, _) = open_input(input)?;
     let setup = ops::EncryptionSetup::new(recipients, signer)?;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let reader = BufReader::with_capacity(256 * 1024, file);
     let mut builder = MessageBuilder::from_reader("", reader).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
     for target in setup.targets() {
@@ -298,12 +298,15 @@ fn read_out(
         return Err(Failure::new(Code::Unsupported, "nested message"));
     }
     if let Message::Signed { reader, .. } = &*message
-        && reader.num_signatures() > MAX_SIGNATURES
+        && reader.num_signatures().map_err(Failure::malformed)? > MAX_SIGNATURES
     {
         return Err(Failure::new(Code::TooLarge, "too many signatures"));
     }
-    let file_name =
-        message.literal_data_header().map(|h| String::from_utf8_lossy(h.file_name()).into_owned()).unwrap_or_default();
+    let file_name = message
+        .literal_data_header()
+        .map_err(Failure::malformed)?
+        .map(|h| String::from_utf8_lossy(h.file_name()).into_owned())
+        .unwrap_or_default();
     let (pending, mut writer) = Pending::create(output)?;
     let mut buf = vec![0u8; 256 * 1024];
     let mut copied: u64 = 0;

@@ -15,7 +15,7 @@ use pgp::{
     packet::{Packet, PacketParser, PacketTrait, PublicKeyEncryptedSessionKey, SymEncryptedProtectedData},
     types::{DecryptionKey, EskType, KeyVersion, Password, Seipdv1ReadMode},
 };
-use rand::thread_rng;
+use rand::rng;
 use serde_json::{Value, json};
 
 fn public_key(armored: &str) -> SignedPublicKey {
@@ -24,10 +24,11 @@ fn public_key(armored: &str) -> SignedPublicKey {
 
 /// PKESK + SEIPDv1 around raw packets: a well-formed, integrity-protected message with any content.
 fn seal(inner: &[u8], to: &SignedPublicKey) -> String {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let alg = SymmetricKeyAlgorithm::AES256;
     let sk = alg.new_session_key(&mut rng);
-    let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0]).unwrap();
+    let pkesk =
+        PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &sk, alg, &to.public_subkeys[0], false).unwrap();
     let seipd = SymEncryptedProtectedData::encrypt_seipdv1(&mut rng, alg, sk.as_ref(), inner).unwrap();
     let mut out = Vec::new();
     pkesk.to_writer_with_header(&mut out).unwrap();
@@ -120,7 +121,7 @@ fn small_message_cannot_expand_into_a_huge_text() {
 }
 
 fn rsa_key() -> (SignedSecretKey, String) {
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut sub = SubkeyParamsBuilder::default();
     sub.version(KeyVersion::V4).key_type(KeyType::Rsa(2048)).can_encrypt(EncryptionCaps::All);
     let mut params = SecretKeyParamsBuilder::default();
@@ -142,7 +143,7 @@ fn weak_hash_signatures_are_not_verified() {
     let bob = generate("Bob");
     let cert = public_key(&bob.public);
     let signed_with = |hash: HashAlgorithm| {
-        let mut rng = thread_rng();
+        let mut rng = rng();
         let mut b = MessageBuilder::from_bytes("", b"weak".to_vec()).seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
         b.encrypt_to_key(&mut rng, &cert.public_subkeys[0]).unwrap();
         b.sign(&key.primary_key, Password::empty(), hash);
